@@ -6,7 +6,6 @@ import com.sal7one.common_jni.desktop.DesktopWhisperNative
 import com.sal7one.common_jni.translation.Ct2Native
 import com.sal7one.common_jni.translation.LocalTranslationNative
 import com.sal7one.hearth.core.*
-import com.sal7one.hearth.core.modules.InstalledCt2Routes
 import com.sal7one.hearth.desktop.media.DesktopMediaDecoder
 import com.sal7one.hearth.tts.chatterbox.ChatterboxCatalog
 import com.sal7one.hearth.tts.chatterbox.ChatterboxGraph
@@ -400,20 +399,7 @@ class DesktopEngines(
         if (selection.engineId == "openai-translation") return cloud.translate(text, selection, sourceLanguage, targetLanguage)
         if (selection.engineId == "marian-local") {
             requireCpuAcceleration(selection)
-            val routes = selection.options[InstalledCt2Routes.KEY]
-            if (routes == null) return translateCt2(text, selection, sourceLanguage, targetLanguage)
-            val installed = InstalledCt2Routes.decode(routes)
-            val path = requireNotNull(OfflineTranslationRoutes.find(installed.map(InstalledCt2Routes::model), sourceLanguage, targetLanguage)) {
-                "Install models connecting the selected languages"
-            }
-            var result = text
-            for (step in path) {
-                currentCoroutineContext().ensureActive()
-                val route = installed.single { it.modelId == step.modelId }
-                requireCpuAcceleration(route)
-                result = translateCt2(result, route, step.source, step.target)
-            }
-            return result
+            return translateCt2(text, selection, sourceLanguage, targetLanguage)
         }
         require(selection.engineId == "llama-translation-local") { "Unknown translation engine: ${selection.engineId}" }
         if (selection.modelId.startsWith("gguf-local-")) {

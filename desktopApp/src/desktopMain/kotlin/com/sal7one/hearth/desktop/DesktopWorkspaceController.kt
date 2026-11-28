@@ -59,6 +59,7 @@ internal class DesktopWorkspaceController(
     },
     private val readingService: IntegrationReadingService? = null,
     private val integrationOrigins: () -> Set<String> = { emptySet() },
+    private val resolveConfig: (PipelineConfig) -> PipelineConfig = { it },
 ) {
     private val owner = SupervisorJob(scope.coroutineContext[Job])
     private val scope = CoroutineScope(scope.coroutineContext + owner)
@@ -108,14 +109,12 @@ internal class DesktopWorkspaceController(
         mutableState.update { it.copy(notice = "Credential removed") }
     }
 
-    fun start(input: WorkspaceInput, text: String, audioPath: String, deviceId: String?) = start(input,text,audioPath,deviceId,null)
-
-    fun start(input: WorkspaceInput, text: String, audioPath: String, deviceId: String?, routedConfig: PipelineConfig?) {
+    fun start(input: WorkspaceInput, text: String, audioPath: String, deviceId: String?) {
         if (!owner.isActive) return
         if (state.value.importingSetup) { showError("Wait for setup verification to finish"); return }
         if (state.value.active) { showError("Finish or cancel the current session first"); return }
         retryRequest = WorkspaceRequest(input, text, audioPath, deviceId)
-        val requestConfig = routedConfig ?: config.value
+        val requestConfig = try { resolveConfig(config.value) } catch (e: Exception) { showError(e.message ?: e.toString()); return }
         startFailed = false
         mutableState.update { it.copy(starting = true, error = null, notice = null, finishing = false, cancelling = false,
             microphone = false, systemAudio = false, input = input, sessionConfig = requestConfig) }

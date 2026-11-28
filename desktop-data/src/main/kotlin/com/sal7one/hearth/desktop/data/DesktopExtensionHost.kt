@@ -1,6 +1,7 @@
 package com.sal7one.hearth.desktop.data
 
 import com.sal7one.hearth.core.modules.OfflineExtensionProtocol as Protocol
+import com.sal7one.hearth.core.modules.OfflineTaskOutput
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.io.File
@@ -28,7 +29,7 @@ object DesktopExtensionHost {
     private val shaPattern = Regex("[a-f0-9]{64}")
     data class Pin(val path: String, val bytes: Long, val sha256: String)
     data class Provider(val root: Path, val descriptor: Protocol.Descriptor, val entrypoint: String, val files: List<Pin>, val manifest: String)
-    data class Output(val text: String, val file: Path?, val work: Path) : AutoCloseable {
+    data class Output(override val text: String, val file: Path?, val work: Path) : OfflineTaskOutput {
         override fun close() { deleteWork(work) }
     }
 

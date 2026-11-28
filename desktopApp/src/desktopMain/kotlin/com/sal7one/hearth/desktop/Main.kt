@@ -126,11 +126,13 @@ private fun launchDesktop() = application {
                 val models = DesktopModelLibrary(directory)
                 val runtime = DesktopEngines(credentials, directory)
                 engines = runtime
-                val pipeline = HearthPipeline(runtime, scope)
-                val capabilities = pipeline.capabilities()
+                val capabilities = runtime.capabilities()
+                lateinit var modelController: DesktopModelController
+                val pipeline = HearthPipeline(runtime, scope, resolveConfig = { config ->
+                    if (config.translationCandidates.isNotEmpty()) config else modelController.routingConfig(config,capabilities)
+                })
                 val resolved = store.config.value.withDetectedCompute(capabilities)
                 if (resolved != store.config.value) store.save(resolved)
-                lateinit var modelController: DesktopModelController
                 val readingService = DesktopReadingService(pipeline, scope, selection = {
                     val id = selectedReadingModel(store.ui.value)
                     modelController.verifiedSelection(id)?.modelPath?.let { Path.of(it) to id }
@@ -144,7 +146,8 @@ private fun launchDesktop() = application {
                         store.save(modelController.reconnectImportedSetup(store.config.value).withDetectedCompute(capabilities))
                     }, persistUi = { store.saveUi(it) }, capabilities = capabilities,
                     readingService = readingService,
-                    integrationOrigins = { setOfNotNull(store.ui.value["browser-extension-origin"]?.takeIf(String::isNotBlank)) })
+                    integrationOrigins = { setOfNotNull(store.ui.value["browser-extension-origin"]?.takeIf(String::isNotBlank)) },
+                    resolveConfig = { modelController.routingConfig(it,capabilities) })
                 modelController = DesktopModelController(models, scope, controller::showError, settings = store)
                 val reading = DesktopReadingController(pipeline, store.config, scope)
                 DesktopServices(store, credentials, runtime, modelController, controller, reading, readingService)

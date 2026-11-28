@@ -41,6 +41,8 @@ data class PipelineConfig(
     val targetLanguage: String = "en",
     val voiceId: String = "",
     val speakTranslatedText: Boolean = true,
+    /** Verified local model choices for this job, resolved from the installed library, never saved. */
+    val translationCandidates: List<EngineSelection> = emptyList(),
 )
 
 /** PCM frames are little-endian, mono PCM16 at 16 kHz. Producers retain bounded queues. */

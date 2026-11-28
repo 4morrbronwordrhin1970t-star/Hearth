@@ -5,13 +5,14 @@ import android.content.pm.PackageManager
 import android.os.*
 import android.net.Uri
 import com.sal7one.hearth.core.modules.OfflineExtensionProtocol as Protocol
+import com.sal7one.hearth.core.modules.OfflineTaskOutput
 import kotlinx.coroutines.*
 import java.io.File
 
 /** Explicitly selected installed service, no INTERNET-permission providers, no network transport. */
 object AndroidExtensionHost {
     data class Provider(val component: ComponentName, val label: String, val version: Long, val signerSha256: Set<String>)
-    data class Output(val text: String, val file: File?, val work: File) : AutoCloseable {
+    data class Output(override val text: String, val file: File?, val work: File) : OfflineTaskOutput {
         override fun close() { work.deleteRecursively() }
     }
     fun discover(context: Context): List<Provider> {

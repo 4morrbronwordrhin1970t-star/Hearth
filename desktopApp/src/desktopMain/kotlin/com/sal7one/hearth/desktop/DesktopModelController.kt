@@ -1,6 +1,9 @@
 package com.sal7one.hearth.desktop
 
 import com.sal7one.hearth.core.EngineSelection
+import com.sal7one.hearth.core.EngineDescriptor
+import com.sal7one.hearth.core.EngineKind
+import com.sal7one.hearth.core.OfflineTranslationRoutes
 import com.sal7one.hearth.core.PipelineConfig
 import com.sal7one.hearth.core.PipelineStage
 import com.sal7one.hearth.desktop.data.*
@@ -235,6 +238,27 @@ internal class DesktopModelController(
         // import lane while unrelated installed models are still being checked.
         if (key != modelCopyKey(id, managedPath(card).toString())) verify(id, path)
         return id
+    }
+
+    /** Resolve only verified local models; the preferred installed model wins equal-length paths.
+     * This snapshot is transient. Settings retain the explicit model selection, not the inventory.
+     */
+    fun routingConfig(config: PipelineConfig, capabilities: List<EngineDescriptor>): PipelineConfig {
+        val preferred = config.translation ?: return config
+        val local = capabilities.filter { it.stage == PipelineStage.TRANSLATION && it.kind == EngineKind.LOCAL && it.available }.map { it.id }.toSet()
+        if (preferred.engineId !in local) return config
+        val choices = library.catalog.asSequence().filter { it.stage == PipelineStage.TRANSLATION && it.engineId in local }
+            .mapNotNull { card -> verifiedSelection(card.id)?.let { selection ->
+                val codes = card.languages.filter { it.isNotBlank() && it !in setOf("auto","multilingual","und","mul") }.sorted().joinToString(",")
+                val enriched = selection.copy(options = selection.options + mapOf(
+                    "sources" to (selection.options["sources"] ?: codes),
+                    "targets" to (selection.options["targets"] ?: codes), "family" to card.family))
+                if (selection.modelId == preferred.modelId && selection.modelPath == preferred.modelPath)
+                    enriched.copy(options = enriched.options + preferred.options.filterKeys { it in setOf("acceleration","gpuDevice","threads") }) else enriched
+            } }.filter { OfflineTranslationRoutes.model(it).let { m -> m.sources.isNotEmpty() && m.targets.isNotEmpty() } }
+            .toList().sortedBy { it.modelId != preferred.modelId }.take(128)
+        return if (choices.none { it.modelId == preferred.modelId && it.modelPath == preferred.modelPath }) config
+            else config.copy(translationCandidates = choices)
     }
 
     /** Verification and activation remain separate; imports take precedence after an explicit pick. */

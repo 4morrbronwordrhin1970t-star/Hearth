@@ -21,6 +21,7 @@ class HearthPipeline(
     private val engines: PipelineEngines,
     private val scope: CoroutineScope,
     private val maxQueuedJobs: Int = 4,
+    private val resolveConfig: (PipelineConfig) -> PipelineConfig = { it },
 ) : PipelineService {
     private val work = Mutex()
     private val admitted = MutableStateFlow(0)
@@ -28,7 +29,7 @@ class HearthPipeline(
     override fun capabilities(): List<EngineDescriptor> = engines.capabilities()
 
     override fun start(request: PipelineRequest): PipelineSession {
-        val config = request.config.snapshot()
+        val config = resolveConfig(request.config).snapshot()
         require(config.sourceLanguage.length in 2..32 && config.targetLanguage.length in 2..32) { "Invalid language code" }
         when (val input = request.input) {
             is PipelineInput.Text -> require(input.text.isNotBlank() && input.text.length <= MAX_TEXT) { "Text must contain 1..$MAX_TEXT characters" }
@@ -42,6 +43,13 @@ class HearthPipeline(
                     ?: throw IllegalArgumentException("Unknown $stage engine: ${route!!.engineId}")
                 require(engine.available) { engine.unavailableReason ?: "${engine.name} is unavailable" }
             }
+        require(config.translationCandidates.size <= 128) { "Too many translation candidates" }
+        if (config.translationCandidates.isNotEmpty()) {
+            require(config.translation != null)
+            val available = capabilities().filter { it.stage == PipelineStage.TRANSLATION && it.kind == EngineKind.LOCAL && it.available }.map { it.id }.toSet()
+            require(config.translationCandidates.all { it.engineId in available && it.modelId.isNotBlank() }) { "Invalid local translation candidates" }
+            require(config.translationCandidates.map { it.modelId }.distinct().size == config.translationCandidates.size)
+        }
         while (true) {
             val count = admitted.value
             check(count < maxQueuedJobs) { "Pipeline queue is full ($maxQueuedJobs jobs). Finish or cancel a job first." }
@@ -74,6 +82,8 @@ class HearthPipeline(
     }
 
     private suspend fun execute(input: PipelineInput, config: PipelineConfig, session: OwnedSession) = coroutineScope {
+        val candidates = config.translationCandidates.associateBy { it.modelId }
+        val router = candidates.values.takeIf { it.isNotEmpty() }?.let { OfflineTranslationRoutes.Graph(it.map(OfflineTranslationRoutes::model)) }
         val finalized = mutableMapOf<String, String>()
         val captionsLock = Mutex()
         // Translation/voice cannot block capture: one active final plus eight queued finals.
@@ -84,7 +94,11 @@ class HearthPipeline(
             var spokenLanguage = segment.language ?: config.sourceLanguage
             config.translation?.let { route ->
                 session.update { it.copy(stage = PipelineStage.TRANSLATION) }
-                val translated = engines.translate(segment.text, route, segment.language ?: config.sourceLanguage, config.targetLanguage)
+                val source = segment.language ?: config.sourceLanguage
+                val translated = if (router == null) engines.translate(segment.text, route, source, config.targetLanguage)
+                    else router.execute(segment.text, source, config.targetLanguage) { step, text ->
+                        engines.translate(text, candidates.getValue(step.modelId), step.source, step.target)
+                    }
                 check(translated.isNotBlank()) { "Translation engine returned empty text" }
                 check(translated.length <= MAX_TEXT) { "Translation exceeds text limit" }
                 session.update { current ->
@@ -178,4 +192,5 @@ private fun PipelineConfig.snapshot() = copy(
     speech = speech?.copy(options = speech.options.toMap()),
     translation = translation?.copy(options = translation.options.toMap()),
     voice = voice?.copy(options = voice.options.toMap()),
+    translationCandidates = translationCandidates.map { it.copy(options = it.options.toMap()) },
 )

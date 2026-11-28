@@ -69,7 +69,15 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val requestPolicy=remember {TypedTranslationRequestPolicy()}
     val controller=remember {TypedTranslationController(context)};val state by controller.state.collectAsState()
     val voice=remember {VoicePlayer(context){active,error->speaking=active;if(error!=null)voiceError=error}}
-    val languages=remember(connectionRevision,localModelId,resumeRevision){ConversationTranslationSettings.languages(context,localModelId)}
+    val localGraph=remember(connectionRevision,localModelId,resumeRevision){ConversationTranslationSettings.localGraph(context,localModelId)}
+    val languages=remember(connectionRevision,localModelId,resumeRevision){localGraph?.languages ?: ConversationTranslationSettings.languages(context,localModelId)}
+    val selectableSources=remember(localGraph,languages,connectionRevision,localModelId){
+        if(localGraph!=null) languages.filter { localGraph.targets(it).isNotEmpty() }.toSet()
+        else languages.filter { a->languages.any { b->ConversationTranslationSettings.supports(context,localModelId,a,b) } }.toSet()
+    }
+    val selectableTargets=remember(localGraph,languages,source,connectionRevision,localModelId){
+        localGraph?.targets(source) ?: languages.filter { ConversationTranslationSettings.supports(context,localModelId,source,it) }.toSet()
+    }
     fun update(immediate: Boolean=false) {
         voice.stop();voiceError=null
         try {controller.update(text,source,target,if(text.isBlank())null else ConversationTranslationSettings.snapshot(context,localModelId),immediate)}catch(e: Exception){controller.clear();controller.error(e)}
@@ -128,7 +136,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     picker?.let {which->Dialog(onDismissRequest={picker=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {LanguagePickerContent(
             title=if(which=="source")uiText(UiR.string.ui_source_language_c951f) else uiText(UiR.string.ui_translate_to_a1ba6),selected=if(which=="source")source else target,
-            choices=CaptionLanguageChoices(if(which=="source")languages.filter {a->languages.any {b->ConversationTranslationSettings.supports(context,localModelId,a,b)}}.toSet() else languages.filter {ConversationTranslationSettings.supports(context,localModelId,source,it)}.toSet(),uiText(UiR.string.ui_1_s_choose_an_explicit_supported_language_eea04, label)),
+            choices=CaptionLanguageChoices(if(which=="source")selectableSources else selectableTargets,uiText(UiR.string.ui_1_s_choose_an_explicit_supported_language_eea04, label)),
             onSelect={if(which=="source")TypedTranslationSettings.source(context,it) else TypedTranslationSettings.target(context,it);picker=null},onDismiss={picker=null})}
     }}
     if(options)FeatureOptionsSheet(uiText(UiR.string.ui_translation_settings_2aee9), {options=false}, optionsScroll) {
