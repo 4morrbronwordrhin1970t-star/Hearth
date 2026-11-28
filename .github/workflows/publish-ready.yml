@@ -1,0 +1,53 @@
+name: Publish ready offline downloads
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Collect verified existing builds without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p downloads android windows models
+          fetch() {
+            local id="$1" sha="$2" dest="$3"
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$dest.zip"
+            echo "$sha  $dest.zip" | sha256sum -c -
+            unzip -q "$dest.zip" -d "$dest"
+          }
+          fetch 15247091570 0b8627d84c78b7dd4837b74fefefa67b81a726f5f025614d157fdd021b6cbeea android
+          fetch 15249495371 1950ec403124481445638bfd854d1106c2c0e766c14639884bd96e34db2c93e3 windows
+          fetch 15249121332 4397c9b62482c37b86cb24c7b41ead6f19755fb7499307b5e800a3b3d1b0b4b1 models
+          cp android/Hearth-Offline-Android-arm64.apk downloads/
+          cp android/Hearth-Offline-Extension-Example.apk downloads/
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          for ext in ("msi","exe"):
+              files=list(Path("windows").rglob("*."+ext))
+              assert len(files)==1,files
+              shutil.copy2(files[0],Path("downloads")/("Hearth-Offline-Windows-x64."+ext))
+          for name in ("small100-int8.zip","espeak-ng.zip","tesseract.zip","whisper.zip"):
+              src=list(Path("models").rglob(name));assert len(src)==1,src
+              shutil.copy2(src[0],Path("downloads")/name)
+          PY
+          cp docs/offline-setup-zh.md downloads/README-zh.md
+          (cd downloads; sha256sum * > SHA256SUMS.txt)
+      - name: Publish direct downloads on the existing offline release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload offline-modules-preview-1 downloads/*
+      - name: Confirm published files
+        run: gh release view offline-modules-preview-1 --json assets --jq '.assets[]|{name,size,url}'
