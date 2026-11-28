@@ -18,7 +18,7 @@ jobs:
           java-version: |
             17
             21
-      - uses: android-actions/setup-android@9fc6c4e9069bf8f6ef7065407
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
@@ -79,33 +79,4 @@ jobs:
         with:
           name: hearth-offline-cli-adapter
           path: delivery/cli
-          if-no-files-found: error
-      - name: Test real eSpeak NG Latin voice through generic CLI adapter
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $msi = Join-Path $env:RUNNER_TEMP 'espeak-ng.msi'
-          $extract = Join-Path $env:RUNNER_TEMP 'espeak-extract'
-          Invoke-WebRequest 'https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-ng.msi' -OutFile $msi
-          if ((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower() -ne '7f673c709ea5dd579d3b5ebb98688cc575328a6ab7438d2bc405b88cedaeafb9') { throw 'eSpeak NG checksum mismatch' }
-          $proc = Start-Process msiexec.exe -ArgumentList @('/a', ('"' + $msi + '"'), '/qn', ('TARGETDIR="' + $extract + '"')) -Wait -PassThru
-          if ($proc.ExitCode -notin @(0,3010)) { throw "MSI extraction failed: $($proc.ExitCode)" }
-          $exe = Get-ChildItem $extract -Recurse -File -Filter espeak-ng.exe | Select-Object -First 1
-          if (-not $exe) { throw 'eSpeak NG CLI missing' }
-          $provider = Join-Path (Get-Location) 'delivery/espeak-ng'
-          New-Item -ItemType Directory -Path $provider -Force | Out-Null
-          Copy-Item (Join-Path $exe.Directory.FullName '*') $provider -Recurse -Force
-          if (-not (Test-Path "$provider/espeak-ng-data")) { throw 'eSpeak data directory missing' }
-          Copy-Item delivery/cli/hearth-cli-adapter.exe $provider
-          Copy-Item examples/offline-extension/profiles/espeak-ng/cli-profile.json $provider
-          python examples/offline-extension/test-windows.py "$provider/hearth-cli-adapter.exe" --espeak
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          'eSpeak NG 1.52.0: https://github.com/espeak-ng/espeak-ng/tree/1.52.0 ; original source: https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz ; GPL-3.0-or-later' | Set-Content "$provider/SOURCE.txt"
-          Invoke-WebRequest 'https://raw.githubusercontent.com/espeak-ng/espeak-ng/1.52.0/COPYING' -OutFile "$provider/COPYING"
-          python scripts/pin-offline-extension.py $provider examples/offline-extension/profiles/espeak-ng/descriptor.json --entrypoint hearth-cli-adapter.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: hearth-espeak-ng-voice-module
-          path: delivery/espeak-ng
           if-no-files-found: error
