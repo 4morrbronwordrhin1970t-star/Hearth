@@ -143,7 +143,8 @@ object DesktopExtensionHost {
         require((input != null) == (operation.input == "file"))
         verify(provider)
         val owner = currentCoroutineContext()
-        val work = Files.createTempDirectory("hearth-extension-")
+        // Windows java.io.tmpdir can use an 8.3 alias; retain the canonical root.
+        val work = Files.createTempDirectory("hearth-extension-").toRealPath()
         var process: Process? = null
         try {
             val req = work.resolve("request.json")
@@ -193,7 +194,7 @@ object DesktopExtensionHost {
             Output(result.text, file, work)
         } catch (error: Throwable) {
             process?.let { p -> p.descendants().forEach { it.destroyForcibly() }; p.destroyForcibly() }
-            deleteWork(work)
+            try { deleteWork(work) } catch (cleanup: Throwable) { error.addSuppressed(cleanup) }
             throw error
         }
     }

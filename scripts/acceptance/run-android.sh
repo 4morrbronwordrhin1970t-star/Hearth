@@ -24,5 +24,14 @@ adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
 test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
 adb shell pm list instrumentation
-adb shell am instrument -w -r -e hearthAcceptance 1 -e class com.sal7one.transiber.extensions.OfflineAcceptanceTest com.sal7one.transiber.debug.test/androidx.test.runner.AndroidJUnitRunner | tee acceptance/instrumentation.txt
-grep -E '^OK \(5 tests\)' acceptance/instrumentation.txt
+# Run separately so a native crash cannot prevent the other engines from being tested.
+failed=0
+for method in realLatinPackageAndArchitectureSpecificInference separateProviderExecutesWithNoNetworkPermission installedOpenSourceVoiceProducesActualWav realPaddleOcrReadsLatinPrintedText realWhisperRecognizesSpeech; do
+ adb logcat -c
+ adb shell am instrument -w -r -e hearthAcceptance 1 -e class "com.sal7one.transiber.extensions.OfflineAcceptanceTest#$method" com.sal7one.transiber.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "acceptance/$method.txt"
+ if ! grep -E '^OK \(1 test\)' "acceptance/$method.txt"; then
+   failed=1
+   adb logcat -d -t 1500 | grep -E 'FATAL|Fatal signal|Abort message|backtrace|DEBUG|Whisper|GGML|TextToSpeech|eSpeak|espeak' | tail -160 || true
+ fi
+done
+exit "$failed"

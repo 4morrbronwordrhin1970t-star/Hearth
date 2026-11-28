@@ -77,20 +77,29 @@ public final class ExtensionService extends Service {
         });
         return true;
     }
+    private static boolean sameLanguage(Locale a,Locale b) {
+        if(a.getLanguage().equalsIgnoreCase(b.getLanguage()))return true;
+        try {return a.getISO3Language().equalsIgnoreCase(b.getISO3Language());}
+        catch(MissingResourceException ignored){return false;}
+    }
     private void speak(String text,String language,ParcelFileDescriptor output) throws Exception {
         if(text.trim().isEmpty() || text.length()>TextToSpeech.getMaxSpeechInputLength()) throw new IOException("Voice input empty or too long");
         CountDownLatch initialized=new CountDownLatch(1);
         AtomicInteger status=new AtomicInteger(TextToSpeech.ERROR);
-        TextToSpeech tts=new TextToSpeech(this,s->{status.set(s);initialized.countDown();});
+        String preferred=android.provider.Settings.Secure.getString(getContentResolver(),"tts_default_synth");
+        TextToSpeech tts=new TextToSpeech(this,s->{status.set(s);initialized.countDown();},preferred);
         File temp=File.createTempFile("speech-",".wav",getCacheDir());
         try {
             if(!initialized.await(20,TimeUnit.SECONDS)||status.get()!=TextToSpeech.SUCCESS)throw new IOException("Offline voice engine could not start");
             Locale locale=language.isEmpty()?Locale.getDefault():Locale.forLanguageTag(language);
-            Voice chosen=tts.getVoices().stream().filter(v->!v.isNetworkConnectionRequired() &&
-                v.getLocale().getLanguage().equals(locale.getLanguage()) &&
+            Set<Voice> voices=tts.getVoices();
+            if(voices==null)voices=Collections.emptySet();
+            String installed=voices.stream().filter(v->!v.isNetworkConnectionRequired()).map(v->v.getLocale().toLanguageTag()).distinct().sorted().collect(java.util.stream.Collectors.joining(","));
+            Voice chosen=voices.stream().filter(v->!v.isNetworkConnectionRequired() &&
+                sameLanguage(v.getLocale(),locale) &&
                 (locale.getCountry().isEmpty()||v.getLocale().getCountry().equals(locale.getCountry())))
                 .sorted(Comparator.comparingInt(Voice::getQuality).reversed()).findFirst()
-                .orElseThrow(()->new IOException("No installed offline voice for "+locale.toLanguageTag()));
+                .orElseThrow(()->new IOException("No installed offline voice for "+locale.toLanguageTag()+"; engine="+tts.getDefaultEngine()+"; available="+installed));
             if(tts.setVoice(chosen)!=TextToSpeech.SUCCESS)throw new IOException("Cannot select offline voice");
             CountDownLatch complete=new CountDownLatch(1);
             AtomicInteger success=new AtomicInteger(TextToSpeech.ERROR);
