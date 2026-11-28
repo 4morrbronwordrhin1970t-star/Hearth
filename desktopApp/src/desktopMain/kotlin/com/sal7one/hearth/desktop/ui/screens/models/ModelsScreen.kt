@@ -45,6 +45,13 @@ internal fun ModelsScreen(
             lede = ModelsCopy.LEDE,
             actions = {
                 HearthButton(
+                    text = if (actions.importingModule) "Verifying module…" else "Import local module",
+                    onClick = actions.onImportModule,
+                    tone = ButtonTone.Secondary,
+                    size = ButtonSize.Small,
+                    enabled = !actions.importingModule,
+                )
+                HearthButton(
                     text = if (state.refreshing) ModelsCopy.REFRESHING else ModelsCopy.REFRESH,
                     onClick = actions.onRefresh,
                     tone = ButtonTone.Secondary,

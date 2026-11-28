@@ -399,6 +399,13 @@ class DesktopEngines(
         if (selection.engineId == "openai-translation") return cloud.translate(text, selection, sourceLanguage, targetLanguage)
         if (selection.engineId == "marian-local") { requireCpuAcceleration(selection); return translateCt2(text, selection, sourceLanguage, targetLanguage) }
         require(selection.engineId == "llama-translation-local") { "Unknown translation engine: ${selection.engineId}" }
+        if (selection.modelId.startsWith("gguf-local-")) {
+            val sources = selection.options["sources"].orEmpty().split(',').filter(String::isNotBlank)
+            val targets = selection.options["targets"].orEmpty().split(',').filter(String::isNotBlank)
+            require(sourceLanguage != targetLanguage && sourceLanguage in sources && targetLanguage in targets) {
+                "The imported GGUF model does not declare $sourceLanguage → $targetLanguage"
+            }
+        }
         return translationGate.withLock {
             val path = Path.of(selection.modelPath).toAbsolutePath().normalize()
             val mode = when (selection.options["promptMode"] ?: "default") { "default" -> 0; "raw" -> 1; "euro" -> 2; "riva" -> 3; else -> error("Unknown local translation prompt mode") }

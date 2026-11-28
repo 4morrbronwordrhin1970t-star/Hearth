@@ -1,6 +1,8 @@
 package com.sal7one.common_jni.translation
 
 import com.sal7one.common_jni.model.ModelIntegrity
+import com.sal7one.hearth.core.modules.LocalModuleManifest
+import com.sal7one.hearth.core.modules.LocalModuleArchive
 import com.sal7one.common_jni.speech.TranslationDirection
 import java.io.File
 
@@ -14,16 +16,18 @@ data class Ct2DownloadArchive(val url: String, val bytes: Long, val sha256: Stri
 data class Ct2ModelSpec(val id: String, val label: String, val tokenizerMode: Int,
     val sources: Set<String>, val targets: Set<String>, val files: List<Ct2File>, val license: String, val modelCard: String,
     val downloadEnabled: Boolean = true, val groupId: String = id, val precisionLabel: String = "",
-    val archive: Ct2DownloadArchive? = null) {
+    val archive: Ct2DownloadArchive? = null, val localModule: LocalModuleManifest? = null) {
     val bytes get() = files.sumOf { it.bytes }
     val selectionLabel get() = label + precisionLabel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
     fun supports(source: String, target: String): Boolean {
-        val from=TranslationLanguages.normalize(source);val to=TranslationLanguages.normalize(target)
+        val from = if (localModule != null) source.trim().lowercase(java.util.Locale.ROOT).replace('_', '-') else TranslationLanguages.normalize(source)
+        val to = if (localModule != null) target.trim().lowercase(java.util.Locale.ROOT).replace('_', '-') else TranslationLanguages.normalize(target)
         return from!=to && from in sources && to in targets
     }
     val directions: Set<TranslationDirection> by lazy { sources.flatMap { a -> targets.filter { supports(a,it) }.map { TranslationDirection(a,it) } }.toSet() }
     fun verify(root: File) {
         check(root.isDirectory) { "Install $label in Models first" }
+        localModule?.let { it.verify(root); return }
         files.forEach { part -> val file=File(root,part.name)
             check(file.isFile && file.length()==part.bytes) { "Missing or truncated $label component: ${part.name}" }
             ModelIntegrity.inspect(file,part.sha256)
@@ -31,7 +35,7 @@ data class Ct2ModelSpec(val id: String, val label: String, val tokenizerMode: In
     }
 }
 object Ct2Catalog {
-    val models = listOf(
+    private val builtInModels = listOf(
         Ct2ModelSpec("ct2-quickmt-en-ar", "QuickMT · English → Arabic", 0, setOf("en"), setOf("ar"), listOf(
             Ct2File("model.bin", 360843109L, "2b053bf9e989a3685f902eafac1d8128f8fcf833b90fdd142254f08bd73ca5af", "quickmt/quickmt-en-ar", "37f2b37486c29b457971295d7711b5ac1869775d"),
             Ct2File("config.json", 223L, "66edc5d58ceb812a41b4b784497001f815c35400884f40984b19de29e1bc3d69", "quickmt/quickmt-en-ar", "37f2b37486c29b457971295d7711b5ac1869775d"),
@@ -103,5 +107,47 @@ object Ct2Catalog {
             archive = Ct2DownloadArchive("https://github.com/Sal7one/Hearth/releases/download/v0.27.3/ct2-jisr-50m-ar-en-int8-0.27.3.zip",
                 54612290L, "1574ea2162b8c3ad105114f68c239a1d7ff7443da8e0cd7f85fc50da75438e0f")),
     )
+    private val localState = kotlinx.coroutines.flow.MutableStateFlow<List<Ct2ModelSpec>>(emptyList())
+    val installedLocalModules: kotlinx.coroutines.flow.StateFlow<List<Ct2ModelSpec>> = localState
+    private var localModels: List<Ct2ModelSpec>
+        get() = localState.value
+        set(value) { localState.value = value }
+    val models: List<Ct2ModelSpec> get() = builtInModels + localModels
+
+    fun fromLocalModule(manifest: LocalModuleManifest): Ct2ModelSpec {
+        require(manifest.adapter == com.sal7one.hearth.core.modules.LocalModuleAdapters.CT2_MARIAN)
+        return Ct2ModelSpec(manifest.id, manifest.label, 0, manifest.sources, manifest.targets,
+            manifest.files.map { Ct2File(it.name, it.bytes, it.sha256, "", "", downloadUrl = manifest.origin) },
+            manifest.license, manifest.origin, downloadEnabled = false, localModule = manifest)
+    }
+
+    @Synchronized
+    fun registerLocal(spec: Ct2ModelSpec) {
+        require(spec.localModule != null && builtInModels.none { it.id == spec.id })
+        localModels = (localModels.filterNot { it.id == spec.id } + spec).sortedBy { it.id }
+    }
+
+    /** Restore data-only module metadata in every app process. Full hashes are verified before inference. */
+    @Synchronized
+    fun restoreLocal(parent: File, onInvalid: (String) -> Unit = {}) {
+        val restored = mutableListOf<Ct2ModelSpec>()
+        parent.listFiles().orEmpty().filter { it.name.startsWith("ct2-local-") }.forEach { root ->
+            try {
+                val manifest = LocalModuleArchive.readManifest(root)
+                require(root.name == manifest.id) { "Module directory identity mismatch" }
+                LocalModuleArchive.checkInventory(root, manifest)
+                restored += fromLocalModule(manifest)
+            } catch (error: Exception) {
+                onInvalid("${root.name}: ${error.message}")
+            }
+        }
+        localModels = restored.sortedBy { it.id }
+    }
+
+    fun localLanguageCode(code: String): String? {
+        val key = code.trim().lowercase(java.util.Locale.ROOT).replace('_', '-')
+        return key.takeIf { localModels.any { model -> key in model.sources || key in model.targets } }
+    }
+
     fun find(id: String): Ct2ModelSpec? = models.firstOrNull { it.id == id }
 }

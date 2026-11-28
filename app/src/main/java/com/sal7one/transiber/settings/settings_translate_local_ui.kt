@@ -62,7 +62,8 @@ internal fun SettingsTranslateLocalUi(
     val store = remember { LocalTranslationModels(File(context.filesDir, "translation-models")) }
     val registry = remember { ModelRegistry.getInstance(context) }
     val registryModels by registry.registeredModels.collectAsState()
-    val catalog = remember { translationBrowserItems() }
+    val localGguf by TranslationCatalog.installedLocalModules.collectAsState()
+    val catalog = remember(localGguf) { translationBrowserItems() }
     val languageModel = rememberCaptionLanguageModel(config)
     val spoken = CaptionLanguages.effectiveSource(config, CloudConfigStore.sttMode(context), languageModel)
     val browsePrefix=if(onLocalModelSelected!=null)"ocr-translation" else "translation"
@@ -167,6 +168,17 @@ internal fun SettingsTranslateLocalUi(
             }
         } catch (e: Exception) { error = e.message ?: e.toString() }
     }
+    val moduleImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) try {
+            val app = context.applicationContext
+            com.sal7one.transiber.models.ModelImportQueue.submit(app, "translation-gguf", uris) { source ->
+                com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(app, "local GGUF module import")
+                val (spec, imported) = source.open().use { store.importModule(it, source::checkActive) }
+                ModelSourceBindings.recordImported(app, spec.id, source.uri, listOf(imported))
+                spec.label
+            }
+        } catch (e: Exception) { error = e.message ?: e.toString() }
+    }
     LaunchedEffect(importBatch?.revision) {
         if (importBatch?.outcomes?.any { it.error.isBlank() } == true) {
             invalidInstalls = invalidInstalls - importBatch.outcomes.filter { it.error.isBlank() }.mapNotNull { outcome ->
@@ -175,7 +187,11 @@ internal fun SettingsTranslateLocalUi(
             refresh()
         }
     }
-    val languages = remember(catalog) { catalog.flatMap { it.sourceLanguages + it.targetLanguages }.distinct().sortedBy(TranslationLanguages::label) }
+    val localModules by Ct2Catalog.installedLocalModules.collectAsState()
+    val languages = remember(catalog, localModules) {
+        (catalog.flatMap { it.sourceLanguages + it.targetLanguages } +
+            Ct2Catalog.models.flatMap { it.sources + it.targets }).distinct().sortedBy(TranslationLanguages::label)
+    }
     val options = listOf("any" to uiText(UiR.string.model_browser_all_languages)) + languages.map { it to TranslationLanguages.label(it) }
     fun measured(id: String) = !measuredOnly || modelSpeedReferences(id, source, target).isNotEmpty()
     fun visibleVariants(item: TranslationBrowserItem) = item.matchingVariants(query, installed.takeIf { installedOnly })
@@ -227,6 +243,8 @@ internal fun SettingsTranslateLocalUi(
             Text(uiText(UiR.string.translation_browser_pivots), style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedButton(enabled = importBatch?.active != true, onClick = { importer.launch(arrayOf("*/*")) }) { Text(uiText(UiR.string.model_import_batch_translation)) }
+        OutlinedButton(enabled = importBatch?.active != true,
+            onClick = { moduleImporter.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Import local GGUF module (ZIP)") }
         com.sal7one.transiber.models.ModelImportStatus("translation-gguf")
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(onLocalModelSelected!=null && selectionSource!=null && selectionTarget!=null)Text(uiText(UiR.string.ocr_model_browser_pair,
@@ -301,7 +319,8 @@ internal fun SettingsTranslateLocalUi(
                     }
                     failed?.let { Text(it.error.ifBlank { uiText(UiR.string.ui_download_failed_reason_1_s_8bb99, it.reason) }, color = MaterialTheme.colorScheme.error) }
                     if (!selected) Button(modifier = Modifier.fillMaxWidth().heightIn(min = SettingsLayout.touchTarget), enabled = !busy && !active, onClick = {
-                        if (!ready && !ByokPolicy.FEATURE_BYOK) {
+                        if (!ready && spec?.localModule != null) { moduleImporter.launch(arrayOf("application/zip", "application/octet-stream")) }
+                        else if (!ready && !ByokPolicy.FEATURE_BYOK) {
                             if (spec != null) { importer.launch(arrayOf("*/*")) }
                             else { installedOnly = true; message = uiText(UiR.string.translation_browser_import_pair_hint) }
                         } else if (ready) scope.launch {
@@ -342,7 +361,7 @@ internal fun SettingsTranslateLocalUi(
                         selected -> uiText(UiR.string.model_browser_selected)
                         active -> uiText.downloadStage(checkNotNull(stage))
                         ready -> uiText(UiR.string.translation_browser_use)
-                        !ByokPolicy.FEATURE_BYOK -> uiText(UiR.string.translation_browser_import)
+                        spec?.localModule != null || !ByokPolicy.FEATURE_BYOK -> uiText(UiR.string.translation_browser_import)
                         stage == DownloadStage.PAUSED -> uiText(UiR.string.ui_resume_download)
                         failed != null -> uiText(UiR.string.ui_retry_download_install_e5444)
                         stage == DownloadStage.READY -> uiText(UiR.string.ui_install_downloaded_model_d458c)
@@ -350,7 +369,8 @@ internal fun SettingsTranslateLocalUi(
                         else -> uiText(UiR.string.model_browser_download_install)
                     }) }
                     ModelLibraryDisclosure(uiText(UiR.string.library_details), details, { details = !details }) {
-                    if (spec != null) ModelSourceLinks(spec.originalModelCard, spec.filesUrl, spec.licenseUrl, onError = { error = it })
+                    if (spec?.localModule != null) Text("Local module: ${spec.localModule?.origin}", style = MaterialTheme.typography.bodySmall)
+                    else if (spec != null) ModelSourceLinks(spec.originalModelCard, spec.filesUrl, spec.licenseUrl, onError = { error = it })
                     else (listOfNotNull(pair) + listOfNotNull(route?.first, route?.second)).distinctBy { it.id }.forEach { component ->
                         if (route != null) Text(
                             "${TranslationLanguages.label(component.source)} → ${TranslationLanguages.label(component.target)}",
@@ -370,7 +390,7 @@ internal fun SettingsTranslateLocalUi(
                             Text(uiText(UiR.string.model_browser_revision, spec.revision), style = MaterialTheme.typography.bodySmall)
                             Text(uiText(UiR.string.model_browser_integrity, spec.sha256), style = MaterialTheme.typography.bodySmall)
                             Text(spec.sourceLanguages.sortedBy(TranslationLanguages::label).joinToString(", ") { TranslationLanguages.label(it) }, style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(enabled = !busy, onClick = { importer.launch(arrayOf("*/*")) }) { Text(uiText(UiR.string.translation_browser_import)) }
+                            OutlinedButton(enabled = !busy, onClick = { if (spec.localModule != null) moduleImporter.launch(arrayOf("application/zip", "application/octet-stream")) else importer.launch(arrayOf("*/*")) }) { Text(uiText(UiR.string.translation_browser_import)) }
                         } else {
                             Text(uiText(UiR.string.translation_browser_file_count, parts.size), style = MaterialTheme.typography.bodySmall)
                             if (!ready) {

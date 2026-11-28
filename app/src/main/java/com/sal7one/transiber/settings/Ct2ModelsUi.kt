@@ -59,6 +59,11 @@ internal fun Ct2ModelsUi(query: String,source: String,target: String,kind: Strin
         revision++
     }
     com.sal7one.transiber.models.ModelImportStatus("translation-ct2")
+    OutlinedButton(
+        enabled = Ct2Package.runtimeSupported() && !busy && importBatch?.active != true,
+        onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Import local translation module (ZIP)") }
     LaunchedEffect(Unit) {
         var lastError: String? = null
         while(isActive) {
@@ -121,7 +126,10 @@ internal fun Ct2ModelsUi(query: String,source: String,target: String,kind: Strin
                     ModelLibraryDisclosure(text(UiR.string.model_browser_details),details,{details=!details}) {
                         if (variants.size>1) ModelFilterPicker(text(UiR.string.model_browser_precision),spec.id,
                             variants.map { it.id to it.precisionLabel },{variantId=it},enabled=!busy)
-                        ModelSourceLinks(spec.modelCard,"https://huggingface.co/${spec.files.first().repo}/tree/${spec.files.first().revision}",spec.modelCard,onError=onError)
+                        if (spec.localModule != null) {
+                            Text("Local module · user-provided model and SHA-256 pins", style=MaterialTheme.typography.bodySmall)
+                            Text(spec.modelCard, style=MaterialTheme.typography.bodySmall)
+                        } else ModelSourceLinks(spec.modelCard,"https://huggingface.co/${spec.files.first().repo}/tree/${spec.files.first().revision}",spec.modelCard,onError=onError)
                         Text(text(UiR.string.ct2_files_details,spec.license,spec.files.size),style=MaterialTheme.typography.bodySmall)
                         if(spec.tokenizerMode==0)Text(text(UiR.string.ct2_promoted_weights),style=MaterialTheme.typography.bodySmall)
                         Text(text(UiR.string.ct2_package_details,spec.id),style=MaterialTheme.typography.bodySmall)

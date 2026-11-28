@@ -20,4 +20,6 @@ internal class ModelsActions(
     val onRefresh: () -> Unit = {},
     val onOpenFolder: () -> Unit = {},
     val onNavigate: (DesktopScreen) -> Unit = {},
+    val onImportModule: () -> Unit = {},
+    val importingModule: Boolean = false,
 )

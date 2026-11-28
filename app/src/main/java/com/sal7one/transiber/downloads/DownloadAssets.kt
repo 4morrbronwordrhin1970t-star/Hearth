@@ -22,7 +22,7 @@ internal object DownloadAssets {
         com.sal7one.transiber.models.SpeechComponents.part(id)?.let { return it.asset() }
         Ct2Package.part(id)?.let { return it.asset() }
         MarianPackage.part(id)?.let { return it.asset() }
-        TranslationCatalog.models.firstOrNull { it.id == id }?.let {
+        TranslationCatalog.models.firstOrNull { it.id == id && it.localModule == null }?.let {
             return DownloadAsset(id, it.url, it.bytes, it.sha256, it.bytes)
         }
         SpeechDownloads.find(id)?.let {

@@ -8,7 +8,7 @@ internal object DesktopTranslationPrompts {
         fun name(code: String) = when (code) {
             "zh" -> "Chinese"; "yue" -> "Cantonese"; "fil" -> "Filipino"
             "auto" -> error("This local translation model needs an explicit source language")
-            else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).also { require(it.isNotBlank()) { "Invalid translation language" } }
+            else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifBlank { code }
         }
         val to = name(target)
         return when (family) {

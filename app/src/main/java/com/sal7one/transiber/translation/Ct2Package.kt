@@ -44,7 +44,13 @@ internal object Ct2Package {
     fun part(id: String) = Ct2Catalog.models.asSequence().flatMap { parts(it).asSequence() }.firstOrNull { it.id==id }
     fun directory(context: Context,spec: Ct2ModelSpec) = File(context.filesDir,"ct2-models/${spec.id}")
     fun installed(context: Context,spec: Ct2ModelSpec): Boolean = directory(context,spec).let { root ->
-        root.isDirectory && spec.files.all { File(root,it.name).let { file -> file.isFile && file.length()==it.bytes } }
+        if (spec.localModule != null) {
+            runCatching {
+                val module = com.sal7one.hearth.core.modules.LocalModuleArchive.readManifest(root)
+                check(module == spec.localModule)
+                com.sal7one.hearth.core.modules.LocalModuleArchive.checkInventory(root, module)
+            }.isSuccess
+        } else root.isDirectory && spec.files.all { File(root,it.name).let { file -> file.isFile && file.length()==it.bytes } }
     }
     fun enqueue(context: Context,downloads: FileDownloads,spec: Ct2ModelSpec) {
         requireRuntime(context)
@@ -55,6 +61,15 @@ internal object Ct2Package {
     private fun publish(context: Context,spec: Ct2ModelSpec,staged: File): File {
         requireRuntime(context)
         spec.verify(staged)
+        if (spec.localModule != null) {
+            val target = directory(context, spec)
+            require(!java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                "Local module already installed: ${spec.id}. Use a new ID for a new version."
+            }
+            java.nio.file.Files.move(staged.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            Ct2Catalog.registerLocal(spec)
+            return target
+        }
         val target=directory(context,spec); val backup=File(target.parentFile,".damaged-${UUID.randomUUID()}")
         if(target.exists()) Files.move(target.toPath(),backup.toPath())
         try { Files.move(staged.toPath(),target.toPath()) }
@@ -107,15 +122,15 @@ internal object Ct2Package {
         checkActive();return publish(context,spec,staged)
     }
     fun importZip(context: Context,input: InputStream,checkActive: () -> Unit = {}): Pair<Ct2ModelSpec,File> =
-        importZip(context, input, Ct2Catalog.models, checkActive)
+        importZip(context, input, Ct2Catalog.models, allowLocal = true, checkActive = checkActive)
 
     fun importZip(context: Context, input: InputStream, models: List<Ct2ModelSpec>,
-        checkActive: () -> Unit): Pair<Ct2ModelSpec,File> {
+        allowLocal: Boolean = false, checkActive: () -> Unit): Pair<Ct2ModelSpec,File> {
         requireRuntime(context)
         val parent=File(context.filesDir,"ct2-models").apply { check(isDirectory || mkdirs()) }
         val work=File(parent,".import-${UUID.randomUUID()}").apply { check(mkdir()) }
         try {
-            val (spec,staged)=com.sal7one.common_jni.translation.Ct2Archive.stage(work,input,models=models,checkActive=checkActive)
+            val (spec,staged)=com.sal7one.common_jni.translation.Ct2Archive.stage(work,input,models=models,checkActive=checkActive,allowLocal=allowLocal)
             checkActive();return spec to publish(context,spec,staged)
         } finally { work.deleteRecursively() }
     }

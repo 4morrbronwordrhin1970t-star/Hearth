@@ -153,7 +153,7 @@ object ModelSourceBindings {
             if (directory.exists() || spec.id in selectedTranslations) add(spec.id,directory,directory=true)
         }
         TranslationCatalog.models.forEach { spec ->
-            val file = File(context.filesDir, "translation-models/${spec.id}.gguf")
+            val file = com.sal7one.transiber.translation.LocalTranslationModels(File(context.filesDir, "translation-models")).file(spec)
             if (file.exists() || spec.id in selectedTranslations) add(spec.id, file, spec.bytes, directory = false)
         }
         val camera = UserPreferences.store(context, "camera-translate")

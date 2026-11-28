@@ -268,6 +268,7 @@ internal fun HearthDesktopRoot(
         engines = controller.capabilities,
     ).copy(refreshing = library.refreshing)
 
+    var importingLocalModule by remember { mutableStateOf(false) }
     val modelsActions = ModelsActions(
         onSearch = { query -> modelFilter = modelFilter.copy(query = query) },
         onFilterStage = { stage ->
@@ -319,6 +320,25 @@ internal fun HearthDesktopRoot(
                 val path = chooseFile(null, if (folder) "Locate complete ${card.name} folder" else "Locate ${card.artifacts.single().filename}",
                     directoriesOnly = folder)
                 if (path != null) models.verify(id, path)
+            }
+        },
+        importingModule = importingLocalModule,
+        onImportModule = {
+            if (!importingLocalModule) {
+                chooseFile(null, "Import an offline Hearth translation module", listOf("zip"))?.let { path ->
+                    importingLocalModule = true
+                    scope.launch {
+                        try {
+                            models.library.importLocalModule(path)
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            failure(error.message ?: error.toString())
+                        } finally {
+                            importingLocalModule = false
+                        }
+                    }
+                }
             }
         },
         onRefresh = { models.refresh(config) },

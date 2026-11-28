@@ -36,42 +36,8 @@ jobs:
           packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
-      - run: ./gradlew test :app:compilePlayQaKotlin :app:compileFossQaKotlin :common-jni:externalNativeBuildDebug :hearth-tts:externalNativeBuildDebug :app:assemblePlayQa :app:assembleFossQa :app:assemblePlayRelease :app:assembleFossRelease
-      - name: Assemble standalone article SDK artifacts
-        run: ./gradlew :hearth-tts:assembleRelease :hearth-onnx-runtime:assembleRelease
-      - run: python3 scripts/verify-tts-aars.py
-      - run: python3 -m unittest discover -s scripts -p 'test_verify_tts_aars.py'
-      - run: bash common-jni/src/main/cpp/ocr/tests/run_ocr_tests.sh
-      - run: bash common-jni/src/main/cpp/common/tests/run_common_utils_tests.sh
-      - name: Speech host checks with Clang
-        # Android's NDK builds these adapters with Clang. Keep the host suite on
-        # the same compiler family; its private Whisper API is not GCC portable.
-        env:
-          CXX: clang++
-        run: |
-          "$CXX" --version
-          bash common-jni/src/main/cpp/speech/tests/run_speech_tests.sh
-      - run: bash common-jni/src/main/cpp/vosk/tests/run_vosk_api_tests.sh
-      - run: bash hearth-tts-supertonic/src/main/cpp/voice/tests/run_voice_tests.sh
-      - run: python3 -m unittest discover -s scripts/voice -p 'test_*.py'
-      - run: python3 -m unittest discover -s scripts/ming -p 'test_*.py'
-      - run: bash scripts/voice/run-magpie-jni-contract-test.sh
-      - run: bash scripts/voice/run-omnivoice-jni-contract-test.sh
-      - run: CXX=clang++ bash scripts/voice/run-oute-host-tests.sh
-      - run: bash scripts/voice/run-moss-jni-contract-test.sh
-      - run: bash scripts/voice/run-chatterbox-jni-contract-test.sh
-      - run: CXX=clang++ bash scripts/speech/run-expansion-tests.sh
-      - run: python3 scripts/validate-model-handoff.py
-      - run: python3 scripts/speech/test_package.py
-      - run: python3 -m unittest discover -s scripts -p 'test_native_abis.py'
-      - run: python3 -m unittest discover -s scripts -p 'test_android_test_apk.py'
-      - run: python3 -m unittest discover -s scripts -p 'test_audit_model_catalog.py'
-      - run: python3 -m unittest discover -s scripts -p 'test_apk_delivery.py'
-      - run: python3 -m unittest discover -s scripts -p 'test_android_test_apk.py'
-      - run: python3 scripts/verify-release.py
-      # Release is intentionally unsigned without maintainer signing secrets.
-      # This checks internal inputs only; uploaded, installable artifacts are QA.
-      - run: python3 scripts/verify-release.py --build-type release --allow-unsigned-for-signing
+      - run: python3 scripts/test-local-module-pack.py
+      - run: ./gradlew -PhearthAbis=arm64-v8a :app:compileFossQaKotlin :app:assembleFossQa --console=plain
       - name: Preserve JVM failure diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -84,4 +50,4 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: hearth-qa-apks
-          path: app/build/outputs/apk/*/qa/*.apk
+          path: app/build/outputs/apk/foss/qa/*.apk

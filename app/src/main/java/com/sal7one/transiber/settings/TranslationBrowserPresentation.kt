@@ -49,7 +49,7 @@ internal data class TranslationBrowserItem(
 }
 
 internal fun translationBrowserItems(): List<TranslationBrowserItem> {
-    val gguf = TranslationCatalog.models.groupBy { it.family + ":" + it.label.substringBefore(" · ") }
+    val gguf = TranslationCatalog.models.groupBy { if (it.localModule != null) it.id else it.family + ":" + it.label.substringBefore(" · ") }
         .map { (key, variants) -> TranslationBrowserItem(key, variants.first().label.substringBefore(" · "), variants.sortedBy { it.bytes }) }
         .sortedWith(compareBy<TranslationBrowserItem> { if (it.variants.first().family == "index-translate") 0 else 1 }.thenBy { it.title })
     val direct = MarianPackage.pairs.map { pair ->

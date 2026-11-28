@@ -3,13 +3,19 @@ package com.sal7one.common_jni.translation
 import com.sal7one.common_jni.speech.SpeechLanguage
 import com.sal7one.common_jni.speech.TranslationDirection
 import java.util.Locale
+import java.io.File
+import com.sal7one.hearth.core.modules.LocalModuleManifest
+import com.sal7one.hearth.core.modules.LocalModuleArchive
+import com.sal7one.hearth.core.modules.LocalModuleAdapters
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Publisher-declared coverage, distinct from accuracy measured on a particular device. */
 object TranslationLanguages {
     private val explicitCode = Regex("[a-z]{2,3}(?:-[A-Z][a-z]{3})?")
     /** Syntax only. The chosen translator still decides whether a direction exists. */
-    fun isExplicitCode(code: String): Boolean = explicitCode.matches(code) && code !in setOf("und", "mul", "zxx")
-    fun normalize(code: String): String = IndexTranslationLanguages.knownCode(code) ?: when (val value = SpeechLanguage.normalize(code)) {
+    fun isExplicitCode(code: String): Boolean = (Ct2Catalog.localLanguageCode(code) != null || TranslationCatalog.localLanguageCode(code) != null) || (explicitCode.matches(code) && code !in setOf("und", "mul", "zxx"))
+    fun normalize(code: String): String = IndexTranslationLanguages.knownCode(code) ?: (Ct2Catalog.localLanguageCode(code) ?: TranslationCatalog.localLanguageCode(code))?.takeIf { '-' in it || it.length > 3 } ?: when (val value = SpeechLanguage.normalize(code)) {
         "tl" -> "fil"
         "auto", "mul", "und", "" -> value
         else -> value
@@ -44,8 +50,9 @@ object TranslationLanguages {
 data class TranslationModelSpec(
     val id: String, val label: String, val family: String, val quantization: String,
     val bytes: Long, val sha256: String, val repo: String, val revision: String, val fileName: String,
+    val localModule: LocalModuleManifest? = null,
 ) {
-    val sourceLanguages get() = when (family) {
+    val sourceLanguages get() = localModule?.sources ?: when (family) {
         "translategemma" -> TranslationLanguages.gemmaLanguages
         "milmmt-46" -> TranslationLanguages.milmmtNames.keys
         "index-translate" -> IndexTranslationLanguages.names.keys
@@ -53,8 +60,8 @@ data class TranslationModelSpec(
         "riva-translate" -> TranslationLanguages.rivaLanguages
         else -> TranslationLanguages.hyLanguages
     }
-    val targetLanguages get() = sourceLanguages
-    val license get() = when (family) { "translategemma", "milmmt-46" -> "Gemma terms"; "hy-mt2", "index-translate", "eurollm" -> "Apache-2.0"; "riva-translate" -> "NVIDIA Open Model License"; else -> "Tencent Hunyuan community license" }
+    val targetLanguages get() = localModule?.targets ?: sourceLanguages
+    val license get() = localModule?.license ?: when (family) { "translategemma", "milmmt-46" -> "Gemma terms"; "hy-mt2", "index-translate", "eurollm" -> "Apache-2.0"; "riva-translate" -> "NVIDIA Open Model License"; else -> "Tencent Hunyuan community license" }
     /** Versioned JNI prompt mode, separate from model architecture and execution backend. */
     val promptMode get() = when (family) { "milmmt-46" -> 1; "eurollm" -> 2; "riva-translate" -> 3; else -> 0 }
     val evaluationNote get() = when (family) {
@@ -67,8 +74,11 @@ data class TranslationModelSpec(
     val directions: Set<TranslationDirection> by lazy {
         sourceLanguages.flatMap { a -> targetLanguages.filter { it != a && supports(a, it) }.map { TranslationDirection(a, it) } }.toSet()
     }
-    val url get() = "https://huggingface.co/$repo/resolve/$revision/$fileName"
-    val modelCard get() = "https://huggingface.co/$repo"
+    val url get(): String {
+        check(localModule == null) { "User-provided local modules cannot be downloaded. Import the ZIP again." }
+        return "https://huggingface.co/$repo/resolve/$revision/$fileName"
+    }
+    val modelCard get() = localModule?.origin ?: "https://huggingface.co/$repo"
     val filesUrl get() = "$modelCard/tree/$revision"
     /** Attribute both the checkpoint author and the distributor of the selected quantization. */
     val originalModelCard get() = "https://huggingface.co/" + when (family) {
@@ -132,7 +142,7 @@ data class TranslationModelSpec(
     }
 }
 object TranslationCatalog {
-    val models = listOf(
+    private val builtInModels = listOf(
         TranslationModelSpec("eurollm-17b-q4", "EuroLLM 1.7B Instruct · Q4_K_M · experimental", "eurollm", "Q4_K_M", 1045156992L,
             "f22ab4b628f6e3cd12ec2e5aa6d1e460be2fa83f25cb6a8f5dd6d4d77b285b66", "QuantFactory/EuroLLM-1.7B-Instruct-GGUF", "4126f034ddfe7fd39ca3378ae58d3b1d74065315", "EuroLLM-1.7B-Instruct.Q4_K_M.gguf"),
         TranslationModelSpec("riva-translate-4b-v2-q4", "Riva-Translate 4B v2 · Q4_K_M · experimental", "riva-translate", "Q4_K_M", 2759302720L,
@@ -162,5 +172,36 @@ object TranslationCatalog {
         TranslationModelSpec("index-translate-2b-q4", "Index-Translate 2B · Q4_K_M · experimental", "index-translate", "Q4_K_M", 1312164352L,
             "044b313d29342bd3b2c77cbb64023ca0d209bd9b3247763f9d162767ef2d746a", "IndexTeam/Index-Translate-2B-GGUF", "3a0eca6ce931d88d00614d427ab3ed8ff0743902", "Index-Translate-2B.Q4_K_M.gguf"),
     )
+    private val localState = MutableStateFlow<List<TranslationModelSpec>>(emptyList())
+    val installedLocalModules: StateFlow<List<TranslationModelSpec>> = localState
+    val models: List<TranslationModelSpec> get() = builtInModels + localState.value
+
+    fun fromLocalModule(manifest: LocalModuleManifest): TranslationModelSpec {
+        LocalModuleAdapters.validate(manifest)
+        val profile = requireNotNull(LocalModuleAdapters.ggufProfile(manifest.adapter)) { "Not a GGUF module" }
+        val weight = manifest.files.single()
+        return TranslationModelSpec(manifest.id, manifest.label, profile.family, "User GGUF",
+            weight.bytes, weight.sha256, "", "local", weight.name, manifest)
+    }
+    @Synchronized fun registerLocal(spec: TranslationModelSpec) {
+        require(spec.localModule != null && builtInModels.none { it.id == spec.id })
+        localState.value = (localState.value.filterNot { it.id == spec.id } + spec).sortedBy { it.id }
+    }
+    @Synchronized fun restoreLocal(parent: File, onInvalid: (String) -> Unit = {}) {
+        val result = mutableListOf<TranslationModelSpec>()
+        parent.listFiles().orEmpty().filter { it.name.startsWith("gguf-local-") && it.isDirectory }.forEach { root ->
+            try {
+                val manifest = LocalModuleArchive.readManifest(root)
+                require(root.name == manifest.id)
+                LocalModuleArchive.checkInventory(root, manifest)
+                result += fromLocalModule(manifest)
+            } catch (error: Exception) { onInvalid("${root.name}: ${error.message}") }
+        }
+        localState.value = result.sortedBy { it.id }
+    }
+    fun localLanguageCode(code: String): String? {
+        val key = code.trim().lowercase(Locale.ROOT).replace('_', '-')
+        return key.takeIf { localState.value.any { model -> key in model.sourceLanguages || key in model.targetLanguages } }
+    }
     fun find(id: String): TranslationModelSpec = models.firstOrNull { it.id == id } ?: error("Select an installed local translation model")
 }

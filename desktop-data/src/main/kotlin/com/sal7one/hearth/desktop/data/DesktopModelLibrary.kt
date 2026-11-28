@@ -2,6 +2,10 @@ package com.sal7one.hearth.desktop.data
 
 import com.sal7one.hearth.core.EngineSelection
 import com.sal7one.hearth.core.PipelineStage
+import com.sal7one.hearth.core.modules.LocalModuleArchive
+import com.sal7one.hearth.core.modules.LocalModuleManifest
+import com.sal7one.hearth.core.modules.LocalModuleAdapters
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +61,7 @@ data class DesktopModelCard(
     val archive: DesktopModelArchive? = null,
     val rangePackage: DesktopRangePackage? = null,
     val platforms: Set<String>? = null,
+    val localModule: LocalModuleManifest? = null,
 ) {
     /** Bytes transferred from the model host. */
     val bytes: Long get() = artifacts.sumOf { it.bytes } + (rangePackage?.bytes ?: 0L)
@@ -70,15 +75,77 @@ enum class ModelInstallPhase { CHECKING, DOWNLOADING, EXTRACTING, VERIFYING }
 data class ModelInstallProgress(val phase: ModelInstallPhase, val completed: Long, val total: Long, val component: String = "")
 
 /** Downloads only pinned catalog artifacts. Requests contain no provider headers or credentials. */
-class DesktopModelLibrary internal constructor(val directory: Path, val catalog: List<DesktopModelCard>, private val transferEngine: DesktopArtifactTransfer = DesktopArtifactTransfer()) {
+class DesktopModelLibrary internal constructor(val directory: Path, catalog: List<DesktopModelCard>, private val transferEngine: DesktopArtifactTransfer = DesktopArtifactTransfer()) {
     constructor(directory: Path) : this(directory, (readCatalog()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
+    private val builtInCatalog = catalog
+    private val localCards = ConcurrentHashMap<String, DesktopModelCard>()
+    private val moduleImportLock = Mutex()
+    val catalog: List<DesktopModelCard> get() = builtInCatalog + localCards.values.sortedBy { it.id }
+
+    init {
+        // Metadata is loaded at startup; refresh and the runtime re-verify the component bytes.
+        directory.resolve("models").toFile().listFiles().orEmpty()
+            .filter { it.name.startsWith("ct2-local-") || it.name.startsWith("gguf-local-") }.forEach { root ->
+                try {
+                    val manifest = LocalModuleArchive.readManifest(root)
+                    require(root.name == manifest.id && builtInCatalog.none { it.id == manifest.id })
+                    LocalModuleArchive.checkInventory(root, manifest)
+                    localCards[manifest.id] = localCard(manifest)
+                } catch (error: Exception) {
+                    System.err.println("Invalid Hearth local module ${root.name}: ${error.message}")
+                }
+            }
+    }
+
+    private fun localCard(manifest: LocalModuleManifest): DesktopModelCard {
+        val gguf = LocalModuleAdapters.ggufProfile(manifest.adapter)
+        return DesktopModelCard(
+        manifest.id, manifest.label, gguf?.family ?: "ct2", PipelineStage.TRANSLATION,
+        if (gguf == null) "marian-local" else "llama-translation-local",
+        manifest.sources + manifest.targets, manifest.origin, manifest.license,
+        "User-imported offline model. Component hashes are supplied by the package, not publisher-signed.",
+        mapOf("profile" to "0", "sources" to manifest.sources.sorted().joinToString(","),
+            "targets" to manifest.targets.sorted().joinToString(","), "family" to (gguf?.family ?: "ct2")) +
+            (gguf?.let { mapOf("promptMode" to it.promptMode) } ?: emptyMap()),
+        manifest.files.map { DesktopModelArtifact(it.name, "", it.bytes, it.sha256) },
+        localModule = manifest,
+    )
+    }
+
+    /** Only explicit local imports create new catalog identities; no HTTP or executable plug-ins. */
+    suspend fun importLocalModule(zip: Path): EngineSelection = moduleImportLock.withLock {
+        withContext(Dispatchers.IO) {
+            val parent = directory.resolve("models").toFile()
+            require(parent.isDirectory || parent.mkdirs()) { "Cannot create local model directory" }
+            val context = currentCoroutineContext()
+            val (manifest, staged) = Files.newInputStream(zip).use {
+                LocalModuleArchive.stage(parent, it) { context.ensureActive() }
+            }
+            try {
+                require(builtInCatalog.none { it.id == manifest.id } && !localCards.containsKey(manifest.id)) {
+                    "Model ID already installed: ${manifest.id}. Use a new ID for a new revision."
+                }
+                context.ensureActive()
+                val target = LocalModuleArchive.publish(parent, staged, manifest).toPath()
+                val card = localCard(manifest)
+                installers.putIfAbsent(card.id, Mutex())
+                localCards[card.id] = card
+                val runtime = runtimePath(card, target)
+                mutableInstallations.update { it + (card.id to DesktopModelStatus(true, runtime)) }
+                selection(card, runtime)
+            } finally {
+                staged.deleteRecursively()
+            }
+        }
+    }
+
     private val mutableInstallations = MutableStateFlow<Map<String, DesktopModelStatus>>(emptyMap())
     val installations = mutableInstallations.asStateFlow()
     val downloads = DesktopDownloadStore(directory)
     private val transfers = DesktopTransferSlots(downloads.state.value.options.simultaneousFiles)
     private val verification = kotlinx.coroutines.sync.Semaphore(2)
     fun configureDownloads(options: DesktopDownloadOptions) { downloads.options(options); transfers.resize(options.simultaneousFiles) }
-    private val installers = catalog.associate { it.id to Mutex() }
+    private val installers = ConcurrentHashMap(this.catalog.associate { it.id to Mutex() })
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20))
         .followRedirects(HttpClient.Redirect.NEVER).build()
 
@@ -119,6 +186,7 @@ class DesktopModelLibrary internal constructor(val directory: Path, val catalog:
             catch (e: Exception) {
                 mutableInstallations.update { it + (id to DesktopModelStatus(false, null, e.message ?: e.toString())) }
             }
+            check(card.localModule == null) { "Local modules cannot be downloaded; import a verified ZIP from local storage" }
             fun transfer(done: Long) {
                 progress(done, card.bytes)
                 activity(ModelInstallProgress(ModelInstallPhase.DOWNLOADING, done, card.bytes))
@@ -186,7 +254,10 @@ class DesktopModelLibrary internal constructor(val directory: Path, val catalog:
         val card = find(id)
         val single = card.artifacts.size == 1 && card.archive == null && card.rangePackage == null
         val root = if (single) path.toAbsolutePath().parent else path.toAbsolutePath()
-        if (single) {
+        if (card.localModule != null) {
+            if (single) require(path.fileName.toString() == card.artifacts.single().filename) { "Select model.gguf from its complete local module folder" }
+            verifyFiles(card, root, activity)
+        } else if (single) {
             val artifact = card.artifacts.single()
             check(Files.isRegularFile(path) && Files.size(path) == artifact.bytes && digest(path) { done, total ->
                 activity(ModelInstallProgress(ModelInstallPhase.VERIFYING, done, total, artifact.filename))
@@ -243,6 +314,11 @@ class DesktopModelLibrary internal constructor(val directory: Path, val catalog:
         if (card.artifacts.size == 1 && card.archive == null && card.rangePackage == null) root.resolve(card.artifacts.single().filename) else root
     private suspend fun verifyFiles(card: DesktopModelCard, root: Path, activity: (ModelInstallProgress) -> Unit = {},
         phase: ModelInstallPhase = ModelInstallPhase.VERIFYING) {
+        card.localModule?.let { manifest ->
+            val context = currentCoroutineContext()
+            manifest.verify(root.toFile()) { context.ensureActive() }
+            return
+        }
         val archive = card.archive
         if (archive != null) {
             if (archive.format == "zip" && archive.root.isEmpty()) verifyFlatInventory(card, root)
