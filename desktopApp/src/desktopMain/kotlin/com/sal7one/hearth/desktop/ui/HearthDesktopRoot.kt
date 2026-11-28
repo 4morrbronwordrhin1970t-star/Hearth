@@ -205,10 +205,18 @@ internal fun HearthDesktopRoot(
 
     fun failure(message: String) = controller.showError(message)
 
+    fun autoTranslateConfig(current: PipelineConfig): PipelineConfig {
+        val selected = current.translation ?: return current
+        if (selected.engineId != "marian-local") return current
+        val available = models.library.catalog.filter { it.engineId == "marian-local" }
+            .mapNotNull { models.verifiedSelection(it.id) }
+        val preferred = available.firstOrNull { it.modelId == selected.modelId } ?: available.firstOrNull() ?: return current
+        return current.copy(translation = com.sal7one.hearth.core.modules.InstalledCt2Routes.combine(preferred,available))
+    }
     fun sourceLanguage(code: String) = controller.updateConfig { it.copy(sourceLanguage = code) }
     fun targetLanguage(code: String) = controller.updateConfig { it.copy(targetLanguage = code) }
     fun swapLanguages() = controller.updateConfig { current ->
-        val choices = com.sal7one.hearth.desktop.ui.language.pipelineLanguages(current, controller.capabilities, models.library.catalog,
+        val choices = com.sal7one.hearth.desktop.ui.language.pipelineLanguages(if (screen == DesktopScreen.TRANSLATE) autoTranslateConfig(current) else current, controller.capabilities, models.library.catalog,
             typedText = screen == DesktopScreen.TRANSLATE)
         if (choices.canSwap) current.copy(sourceLanguage = current.targetLanguage, targetLanguage = current.sourceLanguage) else current
     }
@@ -488,7 +496,8 @@ internal fun HearthDesktopRoot(
         onOpenCaptions = {navigate(DesktopScreen.CAPTIONS)},
     )
 
-    val translate = translateState(config, workspace, controller.capabilities, models.library.catalog, installations)
+    val typedConfig = autoTranslateConfig(config)
+    val translate = translateState(typedConfig, workspace, controller.capabilities, models.library.catalog, installations)
 
     val connections = connectionsState(
         capabilities = controller.capabilities,
@@ -892,7 +901,7 @@ internal fun HearthDesktopRoot(
                     onDraftChange = { translationDraft = it },
                     actions = TranslateActions(
                         onTranslate = { text ->
-                            if (text.isNotBlank() && translate.ready) controller.start(WorkspaceInput.TEXT, text, "", null)
+                            if (text.isNotBlank() && translate.ready) controller.start(WorkspaceInput.TEXT, text, "", null, typedConfig)
                             else failure(translate.readinessIssue ?: translate.languages.issue ?: "Configure translation first")
                         },
                         onSwapLanguages = ::swapLanguages,

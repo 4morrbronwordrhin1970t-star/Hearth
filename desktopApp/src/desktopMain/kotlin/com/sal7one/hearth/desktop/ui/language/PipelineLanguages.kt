@@ -33,7 +33,7 @@ internal fun languageLabel(code: String): String = languageNames.computeIfAbsent
 
 private fun Set<String>.concrete(): Set<String> = filter { it != "auto" && it != "multilingual" && it.isNotBlank() }.toSet()
 private fun EngineSelection?.codes(key: String, card: DesktopModelCard?): Set<String> =
-    (card?.options?.get(key) ?: this?.options?.get(key)).orEmpty().split(',').map(String::trim).toSet().concrete()
+    (if (this?.options?.containsKey(com.sal7one.hearth.core.modules.InstalledCt2Routes.KEY) == true) this.options[key] else card?.options?.get(key) ?: this?.options?.get(key)).orEmpty().split(',').map(String::trim).toSet().concrete()
 private fun selectedCard(route: EngineSelection?, catalog: List<DesktopModelCard>): DesktopModelCard? {
     if (route == null) return null
     return catalog.firstOrNull { it.id == route.modelId && it.engineId == route.engineId }
@@ -62,8 +62,14 @@ internal fun pipelineLanguages(
     var sourceCodes = explicitSources.ifEmpty { translationLanguages ?: if (!typedText) speechLanguages ?: broadLanguages else broadLanguages }
     if (!typedText && speechLanguages != null) sourceCodes = sourceCodes intersect speechLanguages
     var targetCodes = explicitTargets.ifEmpty { translationLanguages ?: broadLanguages }
+    val routeModels = translation?.options?.get(com.sal7one.hearth.core.modules.InstalledCt2Routes.KEY)?.let { raw ->
+        com.sal7one.hearth.core.modules.InstalledCt2Routes.decode(raw).map(com.sal7one.hearth.core.modules.InstalledCt2Routes::model)
+    }
     val reverseSources = sourceCodes
     val reverseTargets = targetCodes
+    if (routeModels != null && config.sourceLanguage in sourceCodes) {
+        targetCodes = targetCodes.filterTo(mutableSetOf()) { it != config.sourceLanguage && OfflineTranslationRoutes.find(routeModels, config.sourceLanguage,it) != null }
+    }
     val family = translationCard?.options?.get("family") ?: translation?.options?.get("family")
     if (family == "riva-translate" && config.sourceLanguage != "en") targetCodes = targetCodes intersect setOf("en")
     if (family == "riva-translate" && config.targetLanguage != "en") sourceCodes = sourceCodes intersect setOf("en")
@@ -91,7 +97,7 @@ internal fun pipelineLanguages(
         .sortedWith(compareBy<LanguageOption> { it.code != "auto" }.thenBy { it.label })
     val reverseRiva = family != "riva-translate" || config.sourceLanguage == "en" || config.targetLanguage == "en"
     return PipelineLanguageState(config.sourceLanguage, config.targetLanguage, options(sourceCodes), options(targetCodes),
-        config.targetLanguage in reverseSources && config.sourceLanguage in reverseTargets && config.sourceLanguage != "auto" && reverseRiva, issue)
+        config.targetLanguage in reverseSources && config.sourceLanguage in reverseTargets && config.sourceLanguage != "auto" && reverseRiva && (routeModels == null || OfflineTranslationRoutes.find(routeModels,config.targetLanguage,config.sourceLanguage) != null), issue)
 }
 
 /** Only explicit model/engine Use may repair a forced direction; supported choices and all stages stay intact. */

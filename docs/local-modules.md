@@ -35,3 +35,8 @@ The Python tests exercise package generation and invalid-package rejection using
 ## Verified host acceptance
 
 The VPS host tests compile the actual shared importer, Android CT2 catalog/archive and GGUF model store, and desktop model library. A real 61.2 MiB Latin-to-English CT2 package was imported and restored, and the CT2 model ran with networking isolated using the Python CTranslate2 4.6.2 runtime. GGUF tests use deliberately synthetic fixture bytes and prove only manifest, selection, persistence and integrity behavior. Full Android/Windows installation packages and native GGUF inference are not yet validated.
+
+
+### English to Latin
+
+Use `ct2-marian-latin-v1` for the OPUS-MT en-itc model targeting Latin. Native mode 6 supplies the trained `>>lat_Latn<<` token. The app routes among installed CT2 models automatically when a CT2 translator is selected; typed translation picks a direct path before a multi-hop path. Install the Latin-to-English, English-to-Latin and SMaLL-100 models for two-way Latin translation with all languages covered by SMaLL-100.

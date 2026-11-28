@@ -56,6 +56,8 @@ interface LocalModuleAdapter {
 
 object LocalModuleAdapters {
     const val CT2_MARIAN = "ct2-marian-v1"
+    const val CT2_LATIN = "ct2-marian-latin-v1"
+    fun ct2Mode(adapter: String): Int = when(adapter) { CT2_MARIAN -> 0; CT2_LATIN -> 6; else -> error("Not a CT2 adapter") }
     private val vocabulary = setOf("shared_vocabulary.json", "shared_vocabulary.txt",
         "source_vocabulary.json", "source_vocabulary.txt", "target_vocabulary.json", "target_vocabulary.txt")
     private val required = setOf("model.bin", "config.json", "src.spm.model", "tgt.spm.model")
@@ -106,7 +108,15 @@ object LocalModuleAdapters {
             }
         }
     }
-    private val adapters = (listOf(ct2) + ggufAdapters).associateBy { it.id }
+    private val latin = object : LocalModuleAdapter {
+        override val id = CT2_LATIN
+        override val kind = "translation"
+        override fun validate(manifest: LocalModuleManifest) {
+            ct2.validate(manifest)
+            require(manifest.sources == setOf("en") && manifest.targets == setOf("la"))
+        }
+    }
+    private val adapters = (listOf(ct2, latin) + ggufAdapters).associateBy { it.id }
     fun validate(manifest: LocalModuleManifest) {
         val adapter = adapters[manifest.adapter] ?: error("Unsupported local module adapter: ${manifest.adapter}")
         require(adapter.kind == manifest.kind) { "Module kind does not match its adapter" }

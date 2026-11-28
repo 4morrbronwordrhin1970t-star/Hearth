@@ -104,7 +104,7 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
         if (gguf == null) "marian-local" else "llama-translation-local",
         manifest.sources + manifest.targets, manifest.origin, manifest.license,
         "User-imported offline model. Component hashes are supplied by the package, not publisher-signed.",
-        mapOf("profile" to "0", "sources" to manifest.sources.sorted().joinToString(","),
+        mapOf("profile" to (if (gguf == null) LocalModuleAdapters.ct2Mode(manifest.adapter).toString() else "0"), "sources" to manifest.sources.sorted().joinToString(","),
             "targets" to manifest.targets.sorted().joinToString(","), "family" to (gguf?.family ?: "ct2")) +
             (gguf?.let { mapOf("promptMode" to it.promptMode) } ?: emptyMap()),
         manifest.files.map { DesktopModelArtifact(it.name, "", it.bytes, it.sha256) },

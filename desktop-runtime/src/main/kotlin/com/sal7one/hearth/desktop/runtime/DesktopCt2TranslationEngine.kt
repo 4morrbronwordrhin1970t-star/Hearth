@@ -48,7 +48,7 @@ internal class DesktopCt2TranslationEngine private constructor(
         const val PROTOCOL_VERSION = 2
 
         fun open(directory: Path, mode: Int): DesktopCt2TranslationEngine {
-            require(mode in 0..5) { "Unsupported CTranslate2 tokenizer mode: $mode" }
+            require(mode in 0..6) { "Unsupported CTranslate2 tokenizer mode: $mode" }
             check(Ct2Native.protocolVersion() == PROTOCOL_VERSION) { "Desktop CTranslate2 protocol mismatch; rebuild the native bundle" }
             val handle = Ct2Native.create(directory.toString().toByteArray(), mode)
             check(handle != 0L) { "CTranslate2 returned an invalid model handle" }

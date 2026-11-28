@@ -69,7 +69,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val requestPolicy=remember {TypedTranslationRequestPolicy()}
     val controller=remember {TypedTranslationController(context)};val state by controller.state.collectAsState()
     val voice=remember {VoicePlayer(context){active,error->speaking=active;if(error!=null)voiceError=error}}
-    val languages=remember(connectionRevision,localModelId){ConversationTranslationSettings.languages(context,localModelId)}
+    val languages=remember(connectionRevision,localModelId,resumeRevision){ConversationTranslationSettings.languages(context,localModelId)}
     fun update(immediate: Boolean=false) {
         voice.stop();voiceError=null
         try {controller.update(text,source,target,if(text.isBlank())null else ConversationTranslationSettings.snapshot(context,localModelId),immediate)}catch(e: Exception){controller.clear();controller.error(e)}

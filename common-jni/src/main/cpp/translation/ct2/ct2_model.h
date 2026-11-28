@@ -29,8 +29,8 @@ public:
         translator(directory, ctranslate2::Device::CPU,
                    mode >= 1 && mode <= 3 ? ctranslate2::ComputeType::INT8_FLOAT32 : ctranslate2::ComputeType::FLOAT32,
                    {0}, false, pool()) {
-        if (mode < 0 || mode > 5) throw std::invalid_argument("Unsupported CT2 tokenizer mode");
-        if (mode >= 2) {
+        if (mode < 0 || mode > 6) throw std::invalid_argument("Unsupported CT2 tokenizer mode");
+        if (mode >= 2 && mode <= 5) {
             bpe = std::make_unique<ByteBpe>(directory + "/tokenizer.json");
             return;
         }
@@ -61,6 +61,10 @@ public:
             if (!status.ok()) throw std::runtime_error("CT2 encode failed: " + status.ToString());
         }
         if (pieces.empty() || pieces.size() > 1022) throw std::invalid_argument("CT2 input exceeds 1022 tokens; split the text first");
+        if (mode == 6) {
+            if (language != "la") throw std::invalid_argument("Latin Marian model requires Latin output");
+            pieces.insert(pieces.begin(), ">>lat_Latn<<");
+        }
         if (small) {
             if (language.size() < 2 || language.size() > 3 || language.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos)
                 throw std::invalid_argument("Invalid CT2 target language");

@@ -12,11 +12,11 @@ internal object Ct2ModelIntegrity {
     private val metadata = setOf("LICENSE", "LICENSE.txt", "NOTICE", "README.md", "tokenizer_config.json", "special_tokens_map.json", "hearth-translation.json")
 
     private fun inventory(root: Path, mode: Int): ComponentModelIntegrity {
-        require(mode in 0..5) { "Unsupported CTranslate2 tokenizer mode" }
+        require(mode in 0..6) { "Unsupported CTranslate2 tokenizer mode" }
         fun present(name: String) = Files.exists(root.resolve(name), LinkOption.NOFOLLOW_LINKS)
         val required = mutableSetOf("model.bin", "config.json")
         required += when (mode) {
-            0 -> setOf("src.spm.model", "tgt.spm.model")
+            0, 6 -> setOf("src.spm.model", "tgt.spm.model")
             1 -> setOf("sentencepiece.bpe.model")
             else -> setOf("tokenizer.json")
         }

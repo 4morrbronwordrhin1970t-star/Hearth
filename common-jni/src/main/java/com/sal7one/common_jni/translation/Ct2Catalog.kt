@@ -115,8 +115,8 @@ object Ct2Catalog {
     val models: List<Ct2ModelSpec> get() = builtInModels + localModels
 
     fun fromLocalModule(manifest: LocalModuleManifest): Ct2ModelSpec {
-        require(manifest.adapter == com.sal7one.hearth.core.modules.LocalModuleAdapters.CT2_MARIAN)
-        return Ct2ModelSpec(manifest.id, manifest.label, 0, manifest.sources, manifest.targets,
+        val mode = com.sal7one.hearth.core.modules.LocalModuleAdapters.ct2Mode(manifest.adapter)
+        return Ct2ModelSpec(manifest.id, manifest.label, mode, manifest.sources, manifest.targets,
             manifest.files.map { Ct2File(it.name, it.bytes, it.sha256, "", "", downloadUrl = manifest.origin) },
             manifest.license, manifest.origin, downloadEnabled = false, localModule = manifest)
     }

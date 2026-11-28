@@ -20,12 +20,13 @@ META = {"LICENSE", "LICENSE.txt", "NOTICE", "README.md", "tokenizer_config.json"
 ALLOWED = REQUIRED | VOCAB | META
 ALIASES = {"src.spm.model": "source.spm", "tgt.spm.model": "target.spm"}
 CT2 = "ct2-marian-v1"
+CT2_LATIN = "ct2-marian-latin-v1"
 GGUF = {"gguf-hy-mt-v1", "gguf-hy-mt2-v1", "gguf-translategemma-v1", "gguf-eurollm-v1", "gguf-riva-v1"}
 
 def check_metadata(m):
     assert set(m) == {"schemaVersion", "modelId", "label", "kind", "adapter", "sources", "targets", "files", "license", "origin"}, "Unexpected manifest fields"
     assert type(m["schemaVersion"]) is int and m["schemaVersion"] == 2
-    assert m["kind"] == "translation" and m["adapter"] in GGUF|{CT2}
+    assert m["kind"] == "translation" and m["adapter"] in GGUF|{CT2,CT2_LATIN}
     gguf=m["adapter"] in GGUF
     assert re.fullmatch(r"(gguf-local-|ct2-local-)[a-z0-9_-]+", m["modelId"]) and len(m["modelId"]) <= 80
     assert m["modelId"].startswith("gguf-local-" if gguf else "ct2-local-")
@@ -37,6 +38,7 @@ def check_metadata(m):
         langs=m[key]
         assert isinstance(langs,list) and 1<=len(langs)<=500 and len(set(langs))==len(langs)
         assert all(re.fullmatch(r"(?:[a-z]{2,8}(?:-[a-z0-9]{1,8}){0,6}|x(?:-[a-z0-9]{1,8}){1,6})",lang) and lang not in {"und","mul","zxx","auto","model"} for lang in langs)
+    if m["adapter"] == CT2_LATIN: assert m["sources"] == ["en"] and m["targets"] == ["la"]
     if not gguf:
         assert len(m["targets"])==1 and not set(m["sources"])&set(m["targets"])
     else:
@@ -91,7 +93,7 @@ def create(args):
     if args.adapter in GGUF:
         assert root.is_file() and not args.model.is_symlink(), "Pass the GGUF weight file directly"
         components["model.gguf"]=root
-    for name in sorted(ALLOWED if args.adapter==CT2 else []):
+    for name in sorted(ALLOWED if args.adapter in {CT2,CT2_LATIN} else []):
         p=root/name
         if not p.exists() and name in ALIASES:
             p=root/ALIASES[name]
@@ -137,7 +139,7 @@ def main():
     p.add_argument("--label",required=True)
     p.add_argument("--source",nargs="+",required=True)
     p.add_argument("--target",nargs="+",required=True)
-    p.add_argument("--adapter",choices=sorted(GGUF|{CT2}),default=CT2)
+    p.add_argument("--adapter",choices=sorted(GGUF|{CT2,CT2_LATIN}),default=CT2)
     p.add_argument("--license",required=True)
     p.add_argument("--origin",required=True)
     v=sub.add_parser("verify")

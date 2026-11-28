@@ -1,6 +1,9 @@
 package com.sal7one.transiber.translation
 
 import android.content.Context
+import com.sal7one.common_jni.translation.Ct2Catalog
+import com.sal7one.common_jni.translation.Ct2ModelSpec
+import com.sal7one.hearth.core.OfflineTranslationRoutes as Routes
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -130,15 +133,20 @@ internal object ConversationTranslationSettings {
         val json = JSONObject().put("sources", JSONObject(languages.sourceCodes)).put("targets", JSONObject(languages.targetCodes)).put("pairs", pairs)
         return json.toString()
     }
-    fun label(context: Context, localId: String): String = provider(selected(context))?.label ?: TranslationOptions.label(localId)
+    internal fun installedCt2(context: Context, localId: String): List<Ct2ModelSpec> =
+        if (Ct2Catalog.find(localId) == null) emptyList() else Ct2Catalog.models.filter { Ct2Package.installed(context,it) }
+            .sortedBy { it.id != localId }
+    private fun routeModels(context: Context, localId: String) = installedCt2(context,localId).map { Routes.Model(it.id,it.sources,it.targets) }
+    fun label(context: Context, localId: String): String = provider(selected(context))?.label ?:
+        if (installedCt2(context,localId).size > 1) "Installed offline models · Auto" else TranslationOptions.label(localId)
     fun languages(context: Context, localId: String): Set<String> = provider(selected(context))?.let { p ->
         capabilities(context, p)?.let { it.sourceLanguages + it.targetLanguages }.orEmpty()
-    } ?: TranslationOptions.languages(localId)
+    } ?: routeModels(context,localId).takeIf { it.isNotEmpty() }?.let(Routes::languages) ?: TranslationOptions.languages(localId)
     fun supports(context: Context, localId: String, source: String, target: String): Boolean {
         if (source == target) return false
         return provider(selected(context))?.let { capabilities(context, it)?.supports(source, target) == true }
             ?: if (localId == TranslationOptions.ML_KIT) source in TranslationOptions.mlKitCodes && target in TranslationOptions.mlKitCodes
-            else TranslationOptions.supports(localId, source, target)
+            else routeModels(context,localId).takeIf { it.isNotEmpty() }?.let { Routes.find(it,source,target) != null } ?: TranslationOptions.supports(localId, source, target)
     }
     /** Snapshot credentials/capabilities once, before a turn. Later settings cannot reroute in-flight text. */
     @Synchronized
@@ -147,7 +155,7 @@ internal object ConversationTranslationSettings {
         check(providerId == LOCAL || providerId.isBlank() || provider(providerId) != null) { "Unknown translation provider: $providerId" }
         val provider = provider(providerId) ?: return ConversationTranslatorSnapshot(localId,
             acceleration = if (TranslationCatalog.models.any { it.id == localId }) acceleration(context) else TranslationAcceleration.CPU,
-            jisrDialect = jisrDialect(context))
+            jisrDialect = jisrDialect(context), installedCt2Ids = installedCt2(context,localId).map { it.id })
         return ConversationTranslatorSnapshot(localId, connection(context, provider), checkNotNull(capabilities(context, provider)) { "Check ${provider.label} languages in Translation settings first." })
     }
     private fun readKey(context: Context, provider: TextTranslationProvider): String {
@@ -175,6 +183,7 @@ internal data class ConversationTranslatorSnapshot(
     val languages: CloudTranslationLanguages? = null,
     val acceleration: TranslationAcceleration = TranslationAcceleration.CPU,
     val jisrDialect: String = "ar",
+    val installedCt2Ids: List<String> = emptyList(),
 ) {
     val label get() = cloud?.provider?.label ?: TranslationOptions.label(localId)
     fun open(context: Context): CancellableTextTranslator {
@@ -186,6 +195,7 @@ internal data class ConversationTranslatorSnapshot(
                 TranslationDirection(pair.source, pair.target), TranslationOptions.label(pair.id))
         }
         else if (MarianCascade.find(localId) != null) MarianCascade.open(context, checkNotNull(MarianCascade.find(localId)))
+        else if (installedCt2Ids.isNotEmpty()) { Ct2Package.requireRuntime(context); InstalledCt2Translator(context, installedCt2Ids.map { checkNotNull(Ct2Catalog.find(it)) }, jisrDialect) }
         else if (com.sal7one.common_jni.translation.Ct2Catalog.find(localId) != null) com.sal7one.common_jni.translation.Ct2Catalog.find(localId)!!.let { spec -> Ct2Package.requireRuntime(context);com.sal7one.common_jni.translation.Ct2TranslationSession.open(Ct2Package.directory(context,spec),spec,jisrDialect) }
         else TranslationCatalog.find(localId).let { spec -> LocalTranslationSession.open(LocalTranslationModels(File(context.filesDir, "translation-models")).file(spec), spec, acceleration, File(context.cacheDir, "translation-opencl")) }
     }
