@@ -29,7 +29,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends espeak-ng
           espeak-ng -v en -s 140 -w acceptance/speech-original.wav "Hello world. Hello world."
-          ffmpeg -v error -y -i acceptance/speech-original.wav -ar 16000 -ac 1 -f s16le acceptance/speech.pcm
+          python3 scripts/acceptance/resample-speech.py acceptance/speech-original.wav acceptance/speech.pcm
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose acceptance/espeak-android.apk
       - name: Build host, independent provider and instrumentation
         run: |
@@ -125,7 +125,7 @@ jobs:
           $prefix=(Get-Content acceptance/ucrt-prefix.txt).Trim()
           python scripts/acceptance/stage-windows-providers.py acceptance $prefix
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ffmpeg -v error -y -i acceptance/speech-original.wav -ar 16000 -ac 1 -c:a pcm_s16le acceptance/speech.wav
+          python scripts/acceptance/resample-speech.py acceptance/speech-original.wav acceptance/speech.wav
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run real native translation and independent OCR, ASR and TTS providers
         shell: pwsh
