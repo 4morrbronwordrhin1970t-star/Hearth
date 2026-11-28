@@ -11,6 +11,8 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.request
+import urllib.error
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,6 +78,70 @@ def extract(archive, destination):
                     raise ValueError('Unsupported runtime archive entry')
                 # Generic dylib symlinks are unnecessary: builds use the exact versioned file.
 
+
+def windows_nuget_ort(work):
+    """Official Microsoft package, exact version, cryptographically verified by NuGet.
+    Retains the upstream SDK layout; never substitutes an unverified mirror.
+    """
+    package = work / 'microsoft.ml.onnxruntime.1.20.1.nupkg'
+    url = ('https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/'
+           '1.20.1/microsoft.ml.onnxruntime.1.20.1.nupkg')
+    if not package.exists():
+        partial = package.with_suffix('.partial.nupkg')
+        try:
+            request = urllib.request.Request(url, headers={'User-Agent':'Hearth-desktop-build'})
+            with urllib.request.urlopen(request,timeout=120) as source,partial.open('wb') as sink:
+                count=0
+                while block:=source.read(1024*1024):
+                    count+=len(block)
+                    if count>512*1024*1024: raise ValueError('NuGet package exceeds size bound')
+                    sink.write(block)
+            # NuGet validates the repository/author signature and certificate chain before extraction.
+            subprocess.run(['dotnet','nuget','verify',str(partial),'--all'],check=True)
+            partial.replace(package)
+        finally: partial.unlink(missing_ok=True)
+    subprocess.run(['dotnet','nuget','verify',str(package),'--all'],check=True)
+    print('Verified Microsoft NuGet package SHA-256:', digest(package), flush=True)
+    ort = work / 'onnxruntime-win-x64-1.20.1-nuget'
+    with tempfile.TemporaryDirectory(prefix='ort-nuget-verified-', dir=work) as temporary:
+        staged=Path(temporary)/'sdk'
+        (staged/'include').mkdir(parents=True)
+        (staged/'lib').mkdir()
+        with zipfile.ZipFile(package) as z:
+            names=z.namelist()
+            if len(names)!=len(set(names)):raise ValueError('Duplicate NuGet archive entries')
+            nuspec=next(n for n in names if n.lower().endswith('.nuspec'))
+            meta=ET.fromstring(z.read(nuspec))
+            def field(key):
+                return next((x.text for x in meta.iter() if x.tag.rsplit('}',1)[-1]==key),None)
+            if field('id').lower()!='microsoft.ml.onnxruntime' or field('version')!='1.20.1':
+                raise ValueError('Unexpected signed NuGet package identity')
+            headers=[n for n in names if n.startswith('build/native/include/') and n.lower().endswith(('.h','.hpp'))]
+            if not headers:
+                headers=[n for n in names if n.startswith('buildTransitive/native/include/') and n.lower().endswith(('.h','.hpp'))]
+            libraries=[n for n in names if n.startswith('runtimes/win-x64/native/') and n.lower().endswith(('.dll','.lib'))]
+            for n in headers+libraries:
+                part=PurePosixPath(n)
+                if part.is_absolute() or '..' in part.parts or '\\' in n or ':' in n:raise ValueError('Unsafe NuGet member')
+                dest=staged/('include' if n in headers else 'lib')/part.name
+                if dest.exists():raise ValueError('Duplicate SDK component '+part.name)
+                if z.getinfo(n).file_size>512*1024*1024:raise ValueError('Oversized SDK component')
+                with z.open(n) as source,dest.open('wb') as sink:shutil.copyfileobj(source,sink)
+            for n in names:
+                if '/' not in n and n.lower() in ('license','license.txt','thirdpartynotices.txt','privacy.md'):
+                    (staged/n).write_bytes(z.read(n))
+        for required in ('include/onnxruntime_c_api.h','include/onnxruntime_cxx_api.h','lib/onnxruntime.dll','lib/onnxruntime.lib'):
+            if not (staged/required).is_file():raise ValueError('Signed package lacks '+required)
+        (staged/'VERSION_NUMBER').write_text('1.20.1\n')
+        (staged/'NUGET_SHA256').write_text(digest(package)+'\n')
+        if ort.exists():
+            for original in staged.rglob('*'):
+                if original.is_file():
+                    actual=ort/original.relative_to(staged)
+                    if not actual.is_file() or actual.is_symlink() or digest(actual)!=digest(original):
+                        raise ValueError('Cached SDK differs from verified NuGet package')
+        else:shutil.move(str(staged),str(ort))
+    return ort
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -158,32 +224,35 @@ def main():
         if ggml_pin!=MAGPIE_NEMO_GGML_PIN: raise RuntimeError(f'NeMo-Speech.cpp/llama.cpp must be {MAGPIE_NEMO_GGML_PIN}, found {ggml_pin}')
         if subprocess.check_output(['git','-C',str(ggml),'status','--porcelain'],text=True).strip():
             raise RuntimeError('NeMo-Speech.cpp/llama.cpp checkout has local changes')
-    name,expected=ASSETS[key];archive=work/name
-    if not archive.exists() or digest(archive)!=expected:
-        partial=archive.with_suffix(archive.suffix+'.part')
-        try:
-            request=urllib.request.Request(f'https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/{name}',headers={'User-Agent':'Hearth-desktop-build'})
-            with urllib.request.urlopen(request,timeout=60) as source,partial.open('wb') as sink:
-                count=0
-                while block:=source.read(1024*1024):
-                    count+=len(block)
-                    if count>100*1024*1024: raise ValueError('ONNX archive exceeds pinned release size bound')
-                    sink.write(block)
-            if digest(partial)!=expected: raise ValueError('Official ONNX Runtime archive checksum mismatch')
-            partial.replace(archive)
-        finally: partial.unlink(missing_ok=True)
-    ort=work/name.removesuffix('.tgz').removesuffix('.zip')
-    # Verify the extracted cache against fresh content from the hash-pinned archive, not just VERSION_NUMBER.
-    with tempfile.TemporaryDirectory(prefix='ort-verified-',dir=work) as temporary:
-        staged=Path(temporary);extract(archive,staged)
-        source=staged/ort.name
-        if ort.exists():
-            for original in source.rglob('*'):
-                if original.is_file():
-                    destination=ort/original.relative_to(source)
-                    if destination.is_symlink() or not destination.is_file() or digest(destination)!=digest(original):
-                        raise ValueError(f'Extracted ONNX Runtime cache differs from its pinned archive: {original.relative_to(source)}')
-        else: shutil.move(str(source),str(ort))
+    if key == 'windows-x64':
+        ort=windows_nuget_ort(work)
+    else:
+        name,expected=ASSETS[key];archive=work/name
+        if not archive.exists() or digest(archive)!=expected:
+            partial=archive.with_suffix(archive.suffix+'.part')
+            try:
+                request=urllib.request.Request(f'https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/{name}',headers={'User-Agent':'Hearth-desktop-build'})
+                with urllib.request.urlopen(request,timeout=60) as source,partial.open('wb') as sink:
+                    count=0
+                    while block:=source.read(1024*1024):
+                        count+=len(block)
+                        if count>100*1024*1024: raise ValueError('ONNX archive exceeds pinned release size bound')
+                        sink.write(block)
+                if digest(partial)!=expected: raise ValueError('Official ONNX Runtime archive checksum mismatch')
+                partial.replace(archive)
+            finally: partial.unlink(missing_ok=True)
+        ort=work/name.removesuffix('.tgz').removesuffix('.zip')
+        # Verify the extracted cache against fresh content from the hash-pinned archive, not just VERSION_NUMBER.
+        with tempfile.TemporaryDirectory(prefix='ort-verified-',dir=work) as temporary:
+            staged=Path(temporary);extract(archive,staged)
+            source=staged/ort.name
+            if ort.exists():
+                for original in source.rglob('*'):
+                    if original.is_file():
+                        destination=ort/original.relative_to(source)
+                        if destination.is_symlink() or not destination.is_file() or digest(destination)!=digest(original):
+                            raise ValueError(f'Extracted ONNX Runtime cache differs from its pinned archive: {original.relative_to(source)}')
+            else: shutil.move(str(source),str(ort))
     if (ort/'VERSION_NUMBER').read_text().strip()!='1.20.1': raise ValueError('Unexpected ONNX Runtime version')
     paths={'HEARTH_LLAMA_ROOT':str(llama),'HEARTH_SHERPA_ROOT':str(sherpa),'HEARTH_ORT_ROOT':str(ort)}
     if omnivoice is not None: paths['HEARTH_OMNIVOICE_ROOT']=str(omnivoice)
