@@ -18,7 +18,31 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --log-opts='bc6823b8ec8254eefa222d28e60d70ccdd7d67ce..HEAD' --redact=100 --no-banner .
-          "$RUNNER_TEMP/gitleaks" dir --redact=100 --no-banner .
+          # Compare the inherited public upstream source to this fork's current tree.
+          # Report only counts and paths/rules for newly introduced findings, never matched secrets.
+          git worktree add --detach "$RUNNER_TEMP/hearth-baseline" bc6823b8ec8254eefa222d28e60d70ccdd7d67ce
+          set +e
+          (cd "$RUNNER_TEMP/hearth-baseline" && "$RUNNER_TEMP/gitleaks" dir --redact=100 --no-banner --exit-code 23 --report-format json --report-path "$RUNNER_TEMP/base-findings.json" .)
+          base_rc=$?
+          "$RUNNER_TEMP/gitleaks" dir --redact=100 --no-banner --exit-code 23 --report-format json --report-path "$RUNNER_TEMP/current-findings.json" .
+          current_rc=$?
+          set -e
+          [[ "$base_rc" == 0 || "$base_rc" == 23 ]]
+          [[ "$current_rc" == 0 || "$current_rc" == 23 ]]
+          python3 - <<'CHECK'
+          import os, json, pathlib, collections
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          def findings(name):
+              data=json.loads((root/name).read_text()) or []
+              return collections.Counter((f['RuleID'],f['File'],f['StartLine'],f['EndLine'],f['StartColumn'],f['EndColumn']) for f in data)
+          before=findings('base-findings.json')
+          after=findings('current-findings.json')
+          new=after-before
+          print('Inherited scan findings:',sum(before.values()),'current:',sum(after.values()),'new:',sum(new.values()))
+          for k,count in new.items(): print('New finding:',k[0],k[1],k[2],count)
+          if new: raise SystemExit('New secret-scan findings must be resolved before build')
+          CHECK
+          git worktree remove --force "$RUNNER_TEMP/hearth-baseline"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
