@@ -41,13 +41,30 @@ jobs:
           jq -e --arg sha "$BUILD_SHA" '.conclusion=="success" and .head_sha==$sha and .path==".github/workflows/android.yml"' /tmp/android-run.json
           mkdir -p /tmp/hearth-release /tmp/android-artifacts
           gh run download "$ANDROID_RUN" --name hearth-qa-apks --dir /tmp/android-artifacts
-          mapfile -d '' apks < <(find /tmp/android-artifacts -type f -name '*.apk' -print0)
-          [[ "${#apks[@]}" == 1 ]]
-          apk="${apks[0]}"
+          find /tmp/android-artifacts -type f -printf '%P %s\n'
+          apk="$(python3 - <<'PYAPK'
+          from pathlib import Path
+          import zipfile
+          choices=[]
+          for p in Path('/tmp/android-artifacts').rglob('*.apk'):
+              with zipfile.ZipFile(p) as z:
+                  names=z.namelist()
+                  abis={n.split('/')[1] for n in names if n.startswith('lib/') and n.count('/')>=2}
+                  if 'AndroidManifest.xml' in names and 'arm64-v8a' in abis:
+                      choices.append((len(abis),p.stat().st_size,str(p)))
+          if not choices:raise SystemExit('No ARM64 Android APK found in successful build artifact')
+          print(min(choices)[2])
+          PYAPK
+          )"
+          echo "Selected APK: $apk"
           unzip -tq "$apk"
           signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
           test -n "$signer"
           "$signer" verify --verbose --print-certs "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          test -n "$aapt"
+          "$aapt" dump permissions "$apk" | tee /tmp/android-permissions.txt
+          ! grep -F 'android.permission.INTERNET' /tmp/android-permissions.txt
           cp "$apk" /tmp/hearth-release/Hearth-FOSS-Android-arm64-preview.apk
       - name: Collect verified Windows installers when supplied
         if: inputs.windows_run != ''
