@@ -57,15 +57,16 @@ import com.sal7one.transiber.caption.*
 import com.sal7one.transiber.translation.TranslationOptions
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLayoutChanged: (Boolean) -> Unit = {}, initialFaceToFace: Boolean = false, onVoices: () -> Unit = {}) {
+fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLayoutChanged: (Boolean) -> Unit = {}, initialFaceToFace: Boolean = false, onVoices: () -> Unit = {}, initialLanguages: Pair<String,String>? = null, startVoice: Boolean = false, onVoiceConsumed: () -> Unit = {}) {
     val uiText = rememberUiText()
 
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val controller = remember { ConversationController(context.applicationContext) }
+    val controller = remember { ConversationController(context.applicationContext,initialLanguages) }
     val state by controller.state.collectAsState()
     val config by remember { CaptionConfigStore.config(context) }.collectAsState(initial = CaptionOverlayConfig())
     val model = rememberCaptionLanguageModel(config)
@@ -137,10 +138,17 @@ fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLa
         if (granted && speaker != null && snapshot != null && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.speak(speaker, snapshot)
         else if (!granted) controller.reportError(uiText(UiR.string.ui_microphone_permission_was_not_granted_type_instead_remains_availa_76bd7))
     }
-    fun speak(side: Int) {
+    fun speak(side: Int, snapshot: CaptionOverlayConfig = config) {
         voice.stop(); voiceError = null
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) controller.speak(side, config)
-        else { pendingSpeaker = side; pendingConfig = config; permission.launch(Manifest.permission.RECORD_AUDIO) }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) controller.speak(side, snapshot)
+        else { pendingSpeaker = side; pendingConfig = snapshot; permission.launch(Manifest.permission.RECORD_AUDIO) }
+    }
+    LaunchedEffect(startVoice) {
+        if(startVoice) {
+            val snapshot=CaptionConfigStore.config(context).first()
+            onVoiceConsumed()
+            if(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) speak(0,snapshot)
+        }
     }
     DisposableEffect(owner, controller, voice) {
         val observer = LifecycleEventObserver { _, event ->
@@ -185,7 +193,7 @@ fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLa
     if (faceToFace) Column(Modifier.fillMaxSize()) {
         FaceToFacePanel(state = state.copy(error = voiceError ?: state.error, status = if (speaking) ConversationStatus.SPEAKING else state.status),
             textSize = textSize, showOriginal = showOriginal, canSpeak = ::canSpeak,
-            onSpeak = ::speak, onFinish = controller::finish, onLanguage = { picker = it },
+            onSpeak = {speak(it)}, onFinish = controller::finish, onLanguage = { picker = it },
             onHistory = { faceHistory = it }, onOptions = { options = true },
             onCancel = controller::cancel, onSwap = { controller.languages(state.session.second, state.session.first) })
     } else Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -12,4 +12,5 @@ internal class AppearanceActions(
     val onPalette: (AccentPreset) -> Unit = {},
     val onDark: (Boolean) -> Unit = {},
     val onReduceMotion: (Boolean) -> Unit = {},
+    val onQuickWorkspace: (Boolean) -> Unit = {},
 )

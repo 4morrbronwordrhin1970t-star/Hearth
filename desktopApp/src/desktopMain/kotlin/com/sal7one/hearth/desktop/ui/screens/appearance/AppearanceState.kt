@@ -17,12 +17,13 @@ internal data class AppearanceState(
     val selected: AccentPreset = AccentPreset.INK,
     val dark: Boolean = true,
     val reduceMotion: Boolean = false,
+    val quickWorkspace: Boolean = false,
 ) {
     val brightnessLabel: String get() = if (dark) "Dark" else "Light"
 }
 
 /** Every palette in the current brightness, resolved through the same token builder the app uses. */
-internal fun appearanceState(selected: AccentPreset, dark: Boolean, reduceMotion: Boolean): AppearanceState =
+internal fun appearanceState(selected: AccentPreset, dark: Boolean, reduceMotion: Boolean, quickWorkspace: Boolean = false): AppearanceState =
     AppearanceState(
         palettes = AccentPreset.entries.map { preset ->
             val colors = hearthColors(preset, dark)
@@ -31,4 +32,5 @@ internal fun appearanceState(selected: AccentPreset, dark: Boolean, reduceMotion
         selected = selected,
         dark = dark,
         reduceMotion = reduceMotion,
+        quickWorkspace = quickWorkspace,
     )

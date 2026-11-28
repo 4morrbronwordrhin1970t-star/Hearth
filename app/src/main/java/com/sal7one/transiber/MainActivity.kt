@@ -183,15 +183,16 @@ class MainActivity : AppCompatActivity() {
       isAppearanceLightNavigationBars = lightBars
      }
     }
+    val translationWorkspace = com.sal7one.transiber.ui.theme.rememberTranslationWorkspace() && !TvControls.isTvDevice(this@MainActivity)
     var route by rememberSaveable(stateSaver = listSaver(
      save = { state: AppNavigation -> state.save() }, restore = { AppNavigation.restore(it) }
-    )) { mutableStateOf(AppNavigation.initial(intent.getIntExtra("page", if (!ByokPolicy.FEATURE_BYOK && !TvControls.isTvDevice(this@MainActivity)) 11 else 0))) }
+    )) { mutableStateOf(AppNavigation.initial(intent.getIntExtra("page", if (translationWorkspace) 11 else 0))) }
     val layout = rememberNavigationLayout()
     val television = remember { TvControls.isTvDevice(this@MainActivity) }
     var fullInterface by rememberSaveable { mutableStateOf(false) }
     val tvUi = com.sal7one.transiber.ui.useTvInterface(television, fullInterface)
     val simple = tvUi || layout == NavigationLayout.SIMPLE
-    var showHome by rememberSaveable { mutableStateOf(!intent.hasExtra("page") && (ByokPolicy.FEATURE_BYOK || television)) }
+    var showHome by rememberSaveable { mutableStateOf(!intent.hasExtra("page") && !translationWorkspace) }
     var homeDestination by rememberSaveable { mutableStateOf<Int?>(null) }
     var homeEntry by rememberSaveable { mutableIntStateOf(0) }
     var quickSettings by rememberSaveable { mutableStateOf(false) }
@@ -212,7 +213,7 @@ class MainActivity : AppCompatActivity() {
      catch (e: Exception) { settingsConfigError = e.message ?: e.toString() }
     }
     fun retrySettingsConfig() { settingsConfigError = null; settingsConfigAttempt++ }
-    val atHome = simple && showHome
+    val atHome = simple && showHome && !translationWorkspace
     val page = route.page
     val tvHome = tvUi && (atHome || page == 0)
     val focus = LocalFocusManager.current
@@ -245,6 +246,23 @@ class MainActivity : AppCompatActivity() {
      requestedPage?.let { translationForOcr = false; if (it == 15) setupStep = setupEntry; if (it == 4) { speechLocation = SettingsLocation.CLOUD; speechEntry++ }; if (it == 12) { voiceLocation = captionVoiceLocation(); voiceEntry++ }; focus.clearFocus(); quickSettings = false; settingsReturns = emptyList(); route = AppNavigation.initial(it); homeDestination = null; showHome = false; navigation.value = null }
     }
     var faceLayout by rememberSaveable { mutableStateOf(false) }
+    var voiceRequested by rememberSaveable { mutableStateOf(false) }
+    var conversationSource by rememberSaveable { mutableStateOf<String?>(null) }
+    var conversationTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var previousWorkspace by rememberSaveable { mutableStateOf(translationWorkspace) }
+    LaunchedEffect(translationWorkspace) {
+     if (previousWorkspace != translationWorkspace) {
+      previousWorkspace = translationWorkspace
+      route = AppNavigation.initial(if(translationWorkspace) 11 else 0)
+      showHome = !translationWorkspace; homeDestination = null; quickSettings = false; settingsReturns = emptyList()
+      voiceRequested = false; conversationSource = null; conversationTarget = null
+     }
+    }
+    fun openConversation(face: Boolean, listen: Boolean, source: String, target: String) {
+     focus.clearFocus(); quickSettings = false; settingsReturns = emptyList()
+     faceLayout = face; voiceRequested = listen; conversationSource = source; conversationTarget = target
+     route = AppNavigation.initial(7); showHome = false
+    }
     LaunchedEffect(page, atHome, faceLayout) {
      if (!atHome) com.sal7one.transiber.home.HomeService.forPage(page, faceLayout)?.let {
       com.sal7one.transiber.home.HomeServiceStore.remember(this@MainActivity, it)
@@ -259,7 +277,7 @@ class MainActivity : AppCompatActivity() {
      voiceLocation = location ?: if (com.sal7one.transiber.voice.VoiceSettings.choice(this@MainActivity).backend == "remote") SettingsLocation.CLOUD else SettingsLocation.LOCAL
      voiceEntry++; go(12)
     }
-    fun home() { translationForOcr = false; focus.clearFocus(); quickSettings = false; settingsReturns = emptyList(); homeDestination = null; showHome = true }
+    fun home() { if(translationWorkspace) {translationForOcr=false;focus.clearFocus();quickSettings=false;settingsReturns=emptyList();route=AppNavigation.initial(11);showHome=false;homeDestination=null;voiceRequested=false;conversationSource=null;conversationTarget=null;return}; translationForOcr = false; focus.clearFocus(); quickSettings = false; settingsReturns = emptyList(); homeDestination = null; showHome = true }
     fun back() {
      focus.clearFocus()
      if (page == 15 && !tvUi) setupStep.back(setupEntry)?.let {
@@ -278,7 +296,8 @@ class MainActivity : AppCompatActivity() {
      if (intent.action == android.content.Intent.ACTION_PROCESS_TEXT && page == 11 && route.isRoot) { finish(); return }
      if (tvUi) { home(); return }
      if (intent.getBooleanExtra("returnToReading", false) && (route.isRoot || page == intent.getIntExtra("page", 0))) finish()
-     else if (simple && (route.isRoot || page == homeDestination)) home() else {
+     else if (translationWorkspace && route.isRoot) { if(page==11) finish() else home() }
+     else if (!translationWorkspace && simple && (route.isRoot || page == homeDestination)) home() else {
       val previous = route.back()
       if (previous.page !in setOf(1, 2)) translationForOcr = false
       route = previous
@@ -306,7 +325,7 @@ class MainActivity : AppCompatActivity() {
      if (simple && !preserveOrigin) { homeEntry++; home() }
      startActivity(android.content.Intent(this@MainActivity, com.sal7one.transiber.reading.ReadingStartActivity::class.java)) }
     LaunchedEffect(tvUi) { if (tvUi) { quickSettings = false; settingsReturns = emptyList() } }
-    BackHandler(enabled = !atHome && !tvHome && (simple || route.canGoBack || settingsReturns.isNotEmpty())) { back() }
+    BackHandler(enabled = !atHome && !tvHome && (if(translationWorkspace) page != 11 || !route.isRoot || settingsReturns.isNotEmpty() else simple || route.canGoBack || settingsReturns.isNotEmpty())) { back() }
     BackHandler(enabled = quickSettings && !tvUi && settingsConfig == null) { quickSettings = false }
     val readySettings = settingsConfig
     RetainedSettingsSheet(visible = quickSettings && !tvUi, ready = readySettings != null,
@@ -337,15 +356,15 @@ class MainActivity : AppCompatActivity() {
       8 -> uiText(R.string.ui_local_benchmark_3acfe); 9 -> uiText(R.string.label_settingsfeature_translation_label); 10 -> uiText(R.string.label_maintab_camera_title)
       11 -> uiText(R.string.label_maintab_translate_title); 12 -> uiText(R.string.label_settingsfeature_voices_label); 13 -> uiText(R.string.ui_appearance_navigation_433af); 14 -> uiText(R.string.overlay_shortcuts_title); 15 -> uiText(R.string.setup_presets_title); 16 -> uiText(R.string.caption_history_title); else -> uiText(R.string.nav_help)
      }, style = MaterialTheme.typography.titleMedium) },
-      navigationIcon = { if (!atHome && !tvHome && (simple || !route.isRoot || settingsReturns.isNotEmpty())) IconButton(modifier = Modifier.testTag("app-back"), onClick = { if (page == 16) onBackPressedDispatcher.onBackPressed() else back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, uiText(R.string.ui_back_b52b3)) } },
+      navigationIcon = { if (!atHome && !tvHome && ((if(translationWorkspace) page != 11 else simple) || !route.isRoot || settingsReturns.isNotEmpty())) IconButton(modifier = Modifier.testTag("app-back"), onClick = { if (page == 16) onBackPressedDispatcher.onBackPressed() else back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, uiText(R.string.ui_back_b52b3)) } },
       actions = {
-       if (simple && !atHome && !tvUi) IconButton(modifier = Modifier.testTag("app-home"), onClick = { home() }) { Icon(Icons.Default.Home, uiText(R.string.nav_home)) }
+       if (simple && !translationWorkspace && !atHome && !tvUi) IconButton(modifier = Modifier.testTag("app-home"), onClick = { home() }) { Icon(Icons.Default.Home, uiText(R.string.nav_home)) }
        if (television && fullInterface) TextButton(onClick = { fullInterface = false; home() }) { Text(uiText(R.string.tv_mode)) }
-       if (!tvUi) SetupModePicker()
+       if (!tvUi && !translationWorkspace) SetupModePicker()
        if (!tvUi) IconButton(modifier = Modifier.testTag("quick-settings-open"), onClick = { if (settingsConfigError != null) retrySettingsConfig(); quickSettingsSession++; quickSettings = true }) { Icon(Icons.Default.Settings, uiText(R.string.nav_quick_settings)) }
       })
     }, bottomBar = {
-     if (!simple) NavigationBar {
+     if (!simple && !translationWorkspace) NavigationBar {
       MainTab.entries.forEach { tab ->
        NavigationBarItem(
         selected = route.tab == tab,
@@ -420,12 +439,12 @@ class MainActivity : AppCompatActivity() {
         14 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) { SettingsShortcutsUi() }
         4 -> SettingsSpeechScreen(speechLocation, speechEntry, onHistory = { go(16) })
         5 -> CaptionScreen(onBrowseModels = { go(1) })
-        7 -> ConversationScreen(onModels = { go(1) }, onCloud = { speechSettings(SettingsLocation.CLOUD) }, onLayoutChanged = { faceLayout = it }, initialFaceToFace = faceLayout, onVoices={voiceSettings()})
+        7 -> ConversationScreen(onModels = { localModels("Speech") }, onCloud = { speechSettings(SettingsLocation.CLOUD) }, onLayoutChanged = { faceLayout = it }, initialFaceToFace = faceLayout, onVoices={voiceSettings()}, initialLanguages = if(translationWorkspace && conversationSource!=null && conversationTarget!=null) conversationSource!! to conversationTarget!! else null, startVoice = translationWorkspace && voiceRequested, onVoiceConsumed = {voiceRequested=false})
         10 -> com.sal7one.transiber.ocr.CameraTranslateScreen(onModels = { localModels("Camera") }, onConnections = { translationSettings(SettingsLocation.CLOUD) }, onDownloads = { go(2) },onVoices={voiceSettings()},sharedImage=sharedImage,onShareConsumed={sharedImage=null},onReading={reading(preserveOrigin = true)},onTranslationModels={
             com.sal7one.transiber.preferences.UserPreferences.store(this@MainActivity,"translation-browser").edit().putBoolean("open",true).apply()
             localModels("Translation",forOcr=true)
         })
-        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Translation")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false})
+        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Translation")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false}, quickWorkspace=translationWorkspace, onSpeak={a,b->openConversation(false,true,a,b)},onFace={a,b->openConversation(true,false,a,b)},onCamera={route=AppNavigation.initial(10);showHome=false},onLive={route=AppNavigation.initial(0);showHome=false})
         12 -> com.sal7one.transiber.voice.VoiceSetup(onDownloads={go(2)}, initialLocation=voiceLocation, entryRevision=voiceEntry)
         16 -> com.sal7one.transiber.caption.history.CaptionHistoryScreen()
         8 -> LocalBenchmarkScreen(onModels = { localModels(it) }, onDownloads = { go(2) })

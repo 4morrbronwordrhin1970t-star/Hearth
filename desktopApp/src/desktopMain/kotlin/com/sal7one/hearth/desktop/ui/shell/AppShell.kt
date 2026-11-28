@@ -31,6 +31,7 @@ internal fun AppShell(
     onToggleTheme: () -> Unit,
     onNavigate: (DesktopScreen) -> Unit,
     activity: @Composable () -> Unit = {},
+    quickWorkspace: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(HearthTheme.colors.bg)) {
@@ -41,6 +42,7 @@ internal fun AppShell(
             dark = dark,
             onToggleTheme = onToggleTheme,
             onNavigate = onNavigate,
+            quickWorkspace = quickWorkspace,
         )
         activity()
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }

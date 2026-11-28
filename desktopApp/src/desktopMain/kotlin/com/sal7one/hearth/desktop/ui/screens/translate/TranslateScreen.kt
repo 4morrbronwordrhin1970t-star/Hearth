@@ -33,6 +33,10 @@ internal fun TranslateScreen(
     actions: TranslateActions,
     modifier: Modifier = Modifier,
     setup: @Composable () -> Unit = {},
+    quickWorkspace: Boolean = false,
+    onSpeak: () -> Unit = {},
+    onTasks: () -> Unit = {},
+    onReading: () -> Unit = {},
 ) {
     PageScaffold(modifier, bottom = 40) {
         PageHeader(
@@ -45,7 +49,14 @@ internal fun TranslateScreen(
         )
 
         setup()
-        Spacer(Modifier.height(14.dp))
+        if(quickWorkspace) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                HearthButton("Speak",onSpeak,tone=ButtonTone.Ghost,icon=HearthIcons.Microphone,enabled=!state.busy)
+                HearthButton("Image & audio",onTasks,tone=ButtonTone.Ghost,icon=HearthIcons.Folder,enabled=!state.busy)
+                HearthButton("Read screen",onReading,tone=ButtonTone.Ghost,icon=HearthIcons.Display,enabled=!state.busy)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
 
         state.error?.let { message ->
             Banner(message, tone = BannerTone.Err)
@@ -56,7 +67,7 @@ internal fun TranslateScreen(
                 action = { HearthButton("Open live captions", actions.onOpenCaptions, tone = ButtonTone.Ghost, size = ButtonSize.Small) })
             Spacer(Modifier.height(14.dp))
         }
-        state.readinessIssue?.let { message ->
+        if(state.translationEnabled) state.readinessIssue?.let { message ->
             Banner(message, tone = BannerTone.Warn, action = {
                 HearthButton("Finish setup", actions.onOpenSetup, tone = ButtonTone.Secondary, size = ButtonSize.Small)
             })
@@ -72,8 +83,10 @@ internal fun TranslateScreen(
             TranslateResultCard(state, actions, Modifier.weight(1f))
         }
 
+        if(!quickWorkspace) {
         Spacer(Modifier.height(14.dp))
         Banner(if (state.voiceEnabled) "Speech is generated using your selected voice. Play it from the captions output when ready."
             else "Voice is optional. Translation works without setting up speech recognition or a voice.", tone = BannerTone.Neutral)
+        }
     }
 }

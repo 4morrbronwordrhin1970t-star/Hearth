@@ -15,6 +15,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.ClosedCaption
 import com.sal7one.transiber.ui.components.FeatureAction
 import com.sal7one.transiber.ui.components.FeatureOptionsSheet
 import androidx.compose.material.icons.Icons
@@ -38,7 +42,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable
-internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onVoices: ()->Unit,sharedText: String?=null,translateSharedTextImmediately: Boolean=false,onShareConsumed: ()->Unit={}) {
+internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onVoices: ()->Unit,sharedText: String?=null,translateSharedTextImmediately: Boolean=false,onShareConsumed: ()->Unit={}, quickWorkspace:Boolean=false, onSpeak:(String,String)->Unit={_,_->}, onFace:(String,String)->Unit={_,_->}, onCamera:()->Unit={}, onLive:()->Unit={}) {
     val uiText = rememberUiText()
 
     val scope=rememberCoroutineScope()
@@ -107,20 +111,14 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     }
     DisposableEffect(lifecycle){val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_STOP){voice.stop();controller.pause()};if(event==Lifecycle.Event.ON_START)resumeRevision++};lifecycle.lifecycle.addObserver(observer);onDispose {lifecycle.lifecycle.removeObserver(observer);voice.close();controller.close()}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        if(needsSetup || showStarter) StarterTranslationCard(onModels){showStarter=false;resumeRevision++}
-        if(!needsSetup) {
-            Text(t("文字翻译 · 离线模型","Text translation · offline models"),style=MaterialTheme.typography.titleMedium)
-            if(starterMissing && isLocal && !showStarter) TextButton(onClick={showStarter=true}){Text(t("补齐常用语言和拉丁语模型","Add common languages and Latin"))}
-        }
-        if(needsSetup) return@Column
-        if(!advanced) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick={showOfflineTasks=true}){Text(t("图片与语音任务","Image and voice tasks"))}
-            TextButton(onClick=onVoices){Text(t("朗读设置","Read aloud settings"))}
-        }
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             InputChip(false,{picker="source"},label={Text(LanguageCatalog.option(source).nativeName)},modifier=Modifier.semantics {contentDescription=uiText(UiR.string.ui_source_language_1_s_a8c77, uiText.languageName(source))})
             IconButton(onClick={TypedTranslationSettings.swap(context);text=state.output.takeIf(String::isNotBlank) ?: text}) {Icon(Icons.AutoMirrored.Filled.CompareArrows,uiText(UiR.string.ui_swap_languages_efa6c))}
             InputChip(false,{picker="target"},label={Text(LanguageCatalog.option(target).nativeName)},modifier=Modifier.semantics {contentDescription=uiText(UiR.string.ui_translation_language_1_s_3ac30, uiText.languageName(target))})
+        }
+        if(needsSetup) {
+            Text(t("需要先准备离线翻译模型。","Offline translation needs a model."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick={showStarter=true}){Text(t("准备翻译模型","Set up translation"))}
         }
         if(ConversationTranslationSettings.provider(ConversationTranslationSettings.selected(context))!=null)
             Text(if(automatic)uiText(UiR.string.ui_text_is_sent_to_1_s_after_you_pause_typing_4e428, label) else uiText(UiR.string.ui_text_is_sent_to_1_s_when_you_tap_translate_b5f12, label),style=MaterialTheme.typography.bodySmall)
@@ -131,6 +129,11 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             supportingText={if(text.length>2700)Text("${text.length}/3000")})
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick={update(true)},enabled=text.isNotBlank() && pairReady,modifier=Modifier.heightIn(min=52.dp)){Text(uiText(UiR.string.ui_translate_2be17))}
+            if(quickWorkspace) {
+                IconButton(onClick={if(needsSetup)showStarter=true else onSpeak(source,target)},enabled=needsSetup || pairReady) {Icon(Icons.Default.Mic,t("语音翻译","Speak to translate"))}
+                IconButton(onClick=onCamera) {Icon(Icons.Default.CameraAlt,t("相机翻译","Camera translation"))}
+                IconButton(onClick={if(needsSetup)showStarter=true else onFace(source,target)},enabled=needsSetup || pairReady) {Icon(Icons.Default.Forum,uiText(UiR.string.ui_face_to_face_c104d))}
+            }
             ReadAloudButtons(uiText(UiR.string.ui_original_c0a80),text.isNotBlank(),{system->voiceError=null;voice.speak(text,source,if(system)com.sal7one.transiber.voice.VoicePlaybackMode.SYSTEM else com.sal7one.transiber.voice.VoicePlaybackMode.CUSTOM)},onVoices)
         }
         Card(Modifier.fillMaxWidth().glassPanel(), colors=CardDefaults.cardColors(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface)) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -144,8 +147,8 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
                 TextButton(onClick={context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(uiText(UiR.string.ui_translation_ac26a),state.output))}){Text(uiText(UiR.string.ui_copy_af74f))}
             }
         }}
-        if(advanced) FeatureAction(uiText(UiR.string.ui_translation_settings_2aee9), Icons.Default.Tune, { options=true }, detail=label)
-        else TextButton(onClick={options=true}){Text(t("翻译和语音设置","Translation and voice settings"))}
+        if(advanced && !quickWorkspace) FeatureAction(uiText(UiR.string.ui_translation_settings_2aee9), Icons.Default.Tune, { options=true }, detail=label)
+        else TextButton(onClick={options=true}){Text(t("翻译设置","Translation settings"))}
         if(speaking)OutlinedButton(onClick=voice::stop){Text(uiText(UiR.string.ui_stop_speech_3f0d2))}
         (voiceError ?: state.error)?.let {Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics {liveRegion=LiveRegionMode.Polite})}
         if(state.canRetryOnCpu)OutlinedButton(onClick={
@@ -163,17 +166,18 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             choices=CaptionLanguageChoices(if(which=="source")selectableSources else selectableTargets,uiText(UiR.string.ui_1_s_choose_an_explicit_supported_language_eea04, label)),
             onSelect={if(which=="source")TypedTranslationSettings.source(context,it) else TypedTranslationSettings.target(context,it);picker=null},onDismiss={picker=null})}
     }}
-    if(showOfflineTasks) ModalBottomSheet(onDismissRequest={showOfflineTasks=false}) {
-        Column(Modifier.fillMaxWidth().heightIn(max=680.dp).verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text(t("图片识别需要相应的图片模型；录音识别需要语音模型；朗读需要离线语音。请按需要添加，不影响文字翻译。","Image recognition needs an OCR model; transcription needs a speech model; read aloud needs an offline voice. Add only what you need."))
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick={showOfflineTasks=false;onModels()}){Text(t("模型管理","Models"))}
-                TextButton(onClick={showOfflineTasks=false;onVoices()}){Text(t("语音设置","Voices"))}
-            }
-            com.sal7one.transiber.extensions.OfflineExtensionsPanel()
-        }
+    if(showStarter) FeatureOptionsSheet(t("准备翻译模型","Set up translation"),{showStarter=false}) {
+        StarterTranslationCard(onModels={showStarter=false;onModels()}){showStarter=false;resumeRevision++}
+    }
+    if(showOfflineTasks) FeatureOptionsSheet(t("图片与语音任务","Image and voice tasks"),{showOfflineTasks=false}) {
+        com.sal7one.transiber.extensions.OfflineExtensionsPanel()
     }
     if(options)FeatureOptionsSheet(uiText(UiR.string.ui_translation_settings_2aee9), {options=false}, optionsScroll) {
+        if(quickWorkspace) {
+            FeatureAction(t("实时字幕","Live captions"), Icons.Default.ClosedCaption, {options=false;onLive()})
+            FeatureAction(t("图片与语音文件","Image and audio files"), Icons.Default.CameraAlt, {options=false;showOfflineTasks=true})
+        }
+        if(starterMissing && isLocal) TextButton(onClick={options=false;showStarter=true}){Text(t("准备常用语言和拉丁语模型","Prepare common languages and Latin"))}
         if (!advanced) {
             Text(label, style=MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick=onModels,modifier=Modifier.fillMaxWidth()) {

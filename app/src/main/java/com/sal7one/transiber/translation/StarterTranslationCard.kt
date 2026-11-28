@@ -60,9 +60,7 @@ internal fun StarterTranslationCard(onModels:()->Unit,onReady:()->Unit) {
             }
         }
     }
-    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text(t("开始离线翻译","Start translating offline"),style=MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text(t("只需要准备一次基础模型。包含中、英、韩、法等常用语言和双向拉丁语。无需账号或 API 密钥。",
                 "Prepare the starter models once. Includes common languages and bidirectional Latin. No account or API key."))
             val alreadyReady=Ct2Catalog.find(StarterModels.MULTILINGUAL)?.let {Ct2Package.installed(context,it)}==true
@@ -78,18 +76,17 @@ internal fun StarterTranslationCard(onModels:()->Unit,onReady:()->Unit) {
                     finally {running=false;job=null}
                 }
             },modifier=Modifier.fillMaxWidth()){Text(t("使用已安装模型","Use installed models"))}
-            Text(t("1. 下载基础模型包（约 414 MB）","1. Download the starter models (about 414 MB)"))
+
             Button(enabled=!running,onClick={
                 try{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(StarterModels.DOWNLOAD)))}
                 catch(e:Exception){status=e.message}
-            },modifier=Modifier.fillMaxWidth()){Text(t("下载基础模型包","Download starter models"))}
-            Text(t("2. 选择下载的 ZIP，不需要解压","2. Select the downloaded ZIP; do not unzip"))
+            },modifier=Modifier.fillMaxWidth()){Text(t("下载模型包 · 414 MB","Download models · 414 MB"))}
+            Text(t("选择下载的 ZIP，无需解压。","Select the downloaded ZIP without extracting it."),style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!running,onClick={picker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))},
                 modifier=Modifier.fillMaxWidth()){Text(t("导入并启用","Import and activate"))}
             if(running){LinearProgressIndicator(progress={progress/3f},modifier=Modifier.fillMaxWidth());Text("$progress / 3");TextButton(onClick={job?.cancel()}){Text(t("取消","Cancel"))}}
             status?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
             Text(t("仅文字翻译不需要语音或图片识别模型。其他模型可稍后添加。","Voice and image recognition are optional. Add them later."))
             TextButton(enabled=!running,onClick=onModels){Text(t("高级模型管理","Advanced model library"))}
-        }
     }
 }

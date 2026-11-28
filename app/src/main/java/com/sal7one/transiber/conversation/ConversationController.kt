@@ -35,12 +35,12 @@ internal data class ConversationState(
 )
 
 /** Screen-owned microphone sessions; never creates an overlay or changes caption preferences. */
-internal class ConversationController(private val context: Context) : AutoCloseable {
+internal class ConversationController(private val context: Context, initialLanguages: Pair<String,String>? = null) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val disk = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val store = ConversationStore(context)
     private val prefs = com.sal7one.transiber.preferences.UserPreferences.store(context, "conversation-options")
-    private val _state = MutableStateFlow(ConversationState(saveHistory = prefs.getBoolean("save", true)))
+    private val _state = MutableStateFlow(ConversationState(session = initialLanguages?.let {ConversationSession(first=it.first,second=it.second)} ?: ConversationSession(), saveHistory = prefs.getBoolean("save", true)))
     val state: StateFlow<ConversationState> = _state.asStateFlow()
     private var engine: CaptionEngineController? = null
     private var recorder: AudioRecord? = null
@@ -55,7 +55,8 @@ internal class ConversationController(private val context: Context) : AutoClosea
         scope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) { store.list() }
-                if (!_state.value.busy && _state.value.session.turns.isEmpty()) _state.update { it.copy(
+                if (initialLanguages != null) _state.update { it.copy(history=saved) }
+                else if (!_state.value.busy && _state.value.session.turns.isEmpty()) _state.update { it.copy(
                     history = saved, session = saved.firstOrNull() ?: it.session.copy(
                         first = prefs.getString("first", "ar") ?: "ar", second = prefs.getString("second", "en") ?: "en")) }
             } catch (e: Exception) { _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) } }

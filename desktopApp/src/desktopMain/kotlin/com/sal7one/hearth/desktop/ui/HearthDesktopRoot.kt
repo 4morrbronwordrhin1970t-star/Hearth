@@ -115,7 +115,8 @@ internal fun HearthDesktopRoot(
     onHideWindow: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var screen by remember { mutableStateOf(DesktopScreen.fromId(initialUi["screen"] ?: "translate")) }
+    var quickWorkspace by remember { mutableStateOf(initialUi["translation-workspace"] == "translate") }
+    var screen by remember { mutableStateOf(DesktopScreen.fromId(if(quickWorkspace) "translate" else initialUi["screen"] ?: "home")) }
     var dark by remember { mutableStateOf(initialUi["theme"] != "light") }
     var preset by remember {
         mutableStateOf(AccentPreset.entries.firstOrNull { it.name == initialUi["palette"] } ?: AccentPreset.INK)
@@ -533,7 +534,7 @@ internal fun HearthDesktopRoot(
         onForgetKey = { credentialId -> controller.forgetCredential(credentialId) },
     )
 
-    val appearance = appearanceState(selected = preset, dark = dark, reduceMotion = reduceMotion)
+    val appearance = appearanceState(selected = preset, dark = dark, reduceMotion = reduceMotion, quickWorkspace = quickWorkspace)
 
     val appearanceActions = AppearanceActions(
         onNavigate = ::navigate,
@@ -544,6 +545,11 @@ internal fun HearthDesktopRoot(
         onDark = { isDark ->
             dark = isDark
             saveUi(mapOf("theme" to if (isDark) "dark" else "light"))
+        },
+        onQuickWorkspace = { chosen ->
+            quickWorkspace = chosen
+            screen = if(chosen) DesktopScreen.TRANSLATE else DesktopScreen.HOME
+            saveUi(mapOf("translation-workspace" to if(chosen) "translate" else "original", "screen" to screen.id))
         },
         onReduceMotion = { reduced ->
             reduceMotion = reduced
@@ -779,6 +785,7 @@ internal fun HearthDesktopRoot(
     HearthTheme(preset = preset, dark = dark, reduceMotion = reduceMotion) {
         AppShell(
             current = screen,
+            quickWorkspace = quickWorkspace,
             status = home.statusText,
             statusLive = home.statusLive,
             dark = dark,
@@ -899,6 +906,10 @@ internal fun HearthDesktopRoot(
                     state = translate,
                     draft = translationDraft,
                     onDraftChange = { translationDraft = it },
+                    quickWorkspace = quickWorkspace,
+                    onSpeak = { pickCaptureSource(WorkspaceInput.MICROPHONE); startLiveCapture() },
+                    onTasks = { quickOfflineTasks = true },
+                    onReading = { navigate(DesktopScreen.READING) },
                     setup = {
                         com.sal7one.hearth.desktop.ui.screens.translate.StarterTranslationCard(
                             controller, models,
@@ -906,7 +917,6 @@ internal fun HearthDesktopRoot(
                                 controller.capabilities, installations, models.library.catalog) != null,
                             missing = com.sal7one.hearth.core.modules.StarterModels.parts.any { models.verifiedSelection(it.id) == null },
                             onOpenModels = { navigate(DesktopScreen.MODELS) },
-                            onOpenTasks = { quickOfflineTasks = true },
                         )
                     },
                     actions = TranslateActions(

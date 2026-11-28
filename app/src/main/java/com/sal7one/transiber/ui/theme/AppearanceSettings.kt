@@ -29,6 +29,7 @@ private const val APPEARANCE_PREFS = "hearth-appearance"
 private const val THEME_KEY = "theme-mode"
 private const val ACCENT_KEY = "accent-preset"
 private const val LAYOUT_KEY = "navigation-layout"
+private const val WORKSPACE_KEY = "translation-workspace"
 
 enum class NavigationLayout(val label: String) {
     SIMPLE("Simple home"), TABS("Classic tabs");
@@ -60,6 +61,9 @@ fun rememberAccentPreset(): AccentPreset = AccentPreset.fromStored(rememberAppea
 fun rememberColorfulUi(): Boolean = rememberAppearanceValue("surface-style") != "minimal"
 
 @Composable
+fun rememberTranslationWorkspace(): Boolean = rememberAppearanceValue(WORKSPACE_KEY) == "translate"
+
+@Composable
 fun rememberNavigationLayout(): NavigationLayout = NavigationLayout.fromStored(rememberAppearanceValue(LAYOUT_KEY))
 
 
@@ -78,6 +82,8 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
     val accent = rememberAccentPreset()
     val layout = rememberNavigationLayout()
     val colorful = rememberColorfulUi()
+    val workspace = rememberTranslationWorkspace()
+    fun t(cn: String, en: String) = if (context.resources.configuration.locales[0].language == "zh") cn else en
     val prefs = remember(context) { com.sal7one.transiber.preferences.UserPreferences.store(context, APPEARANCE_PREFS) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         com.sal7one.transiber.i18n.AppLanguageSettings()
@@ -109,6 +115,13 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
             }
         }
         Text(uiText.description(accent), style = MaterialTheme.typography.bodySmall)
+        Text(t("使用界面", "Workspace"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!workspace, { prefs.edit().putString(WORKSPACE_KEY,"original").apply() }, label = { Text(t("Hearth 原版", "Original Hearth")) })
+            FilterChip(workspace, { prefs.edit().putString(WORKSPACE_KEY,"translate").apply() }, label = { Text(t("简洁翻译", "Quick translation")) })
+        }
+        Text(t("简洁翻译直接打开文字翻译，语音、相机和面对面从同一入口进入。", "Quick translation opens text first, with voice, camera and face-to-face at hand."), style = MaterialTheme.typography.bodySmall)
+        if (!workspace) {
         Text(uiText(UiR.string.ui_navigation_cf03c), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NavigationLayout.entries.forEach { option ->
@@ -118,6 +131,7 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
             }
         }
         Text(uiText(UiR.string.ui_simple_home_puts_every_feature_in_one_place_classic_tabs_keeps_th_bde4c), style = MaterialTheme.typography.bodySmall)
+        }
         Text(uiText(UiR.string.ui_system_follows_your_phone_bubble_appearance_has_its_own_controls_9159c),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

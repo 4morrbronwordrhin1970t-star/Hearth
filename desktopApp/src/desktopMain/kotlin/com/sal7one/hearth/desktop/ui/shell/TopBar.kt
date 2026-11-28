@@ -51,6 +51,7 @@ internal fun TopBar(
     onToggleTheme: () -> Unit,
     onNavigate: (DesktopScreen) -> Unit,
     modifier: Modifier = Modifier,
+    quickWorkspace: Boolean = false,
 ) {
     val colors = HearthTheme.colors
     val activeSection = current.section
@@ -65,7 +66,7 @@ internal fun TopBar(
         horizontalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         Row(
-            Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { onNavigate(DesktopScreen.HOME) },
+            Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { onNavigate(if(quickWorkspace) DesktopScreen.TRANSLATE else DesktopScreen.HOME) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -82,7 +83,7 @@ internal fun TopBar(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            DesktopScreen.topLevel.forEach { screen ->
+            (if(quickWorkspace) listOf(DesktopScreen.TRANSLATE, DesktopScreen.MODELS) else DesktopScreen.topLevel).forEach { screen ->
                 val active = screen == current || (activeSection != null && screen.section == activeSection)
                 NavPill(screen.navLabel ?: screen.title, active) { onNavigate(screen) }
             }
