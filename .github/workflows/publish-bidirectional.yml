@@ -76,7 +76,7 @@ jobs:
           92bf36059a9590890b4a328a21a8b1b9bc5a47a061781631778fb9884637fd18 target.spm
           016fb005bc167802cafe313a160cf2177de82880d69df7d2ab8a2a1f3873346b shared_vocabulary.json
           0845fbb6eedf536858cfc1047e5876ee06de74a19e874f15ff149fa078fe7abd README.md
-          c9b40b7534c0cbf4f617e1993b7bb8c6df6e02e400e4ad tokenizer_config.json
+          c9b40b7534c0cbf4f617e1993b7bb8cfe4057454c4575878c6df6e02e400e4ad tokenizer_config.json
           PINS
           python3 scripts/pack-local-module.py create reverse downloads/opus-english-latin.zip --id ct2-local-opus-en-latin-int8 --label 'OPUS-MT English to Latin (INT8)' --source en --target la --adapter ct2-marian-latin-v1 --license Apache-2.0 --origin https://huggingface.co/manancode/opus-mt-en-itc-ctranslate2-android
           python3 scripts/pack-local-module.py verify downloads/opus-english-latin.zip
