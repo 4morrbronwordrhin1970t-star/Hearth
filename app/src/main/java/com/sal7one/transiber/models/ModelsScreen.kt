@@ -82,6 +82,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
                     if (onTranslationSelected == null) DropdownMenuItem(text = { Text(text(UiR.string.library_recommended)) }, onClick = { tools = false; sheet = "bundles" })
                     DropdownMenuItem(text = { Text(text(UiR.string.library_portable)) }, onClick = { tools = false; sheet = "portable" })
                     DropdownMenuItem(text = { Text(text(UiR.string.library_integrity)) }, onClick = { tools = false; sheet = "integrity" })
+                    DropdownMenuItem(text = { Text("Offline extensions") }, onClick = { tools = false; sheet = "extensions" })
                 }
             }
         }
@@ -119,6 +120,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
         Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (sheet) {
+                "extensions" -> com.sal7one.transiber.extensions.OfflineExtensionsPanel()
                 "speed" -> ModelSpeedPanel(section, onBenchmark?.let { open -> { sheet = ""; open() } })
                 "bundles" -> if (onTranslationSelected == null) LocalBundleUi(config, onDownloads = onDownloads, translationOnly = section == "Translation")
                 "portable" -> PortableSetupUi(

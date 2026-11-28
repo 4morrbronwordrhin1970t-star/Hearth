@@ -1,0 +1,23 @@
+{
+  "operations": {
+    "ocr": {
+      "executable": "tesseract.exe",
+      "args": [
+        "{input}",
+        "stdout",
+        "--tessdata-dir",
+        "{root}/tessdata",
+        "-l",
+        "{sourceMapped}"
+      ],
+      "result": "stdout",
+      "sourceMap": {
+        "la": "lat",
+        "en": "eng",
+        "fr": "fra",
+        "zh": "chi_sim",
+        "ko": "kor"
+      }
+    }
+  }
+}

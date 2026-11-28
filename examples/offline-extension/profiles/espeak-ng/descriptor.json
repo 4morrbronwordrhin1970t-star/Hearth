@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "hearth.cli.espeak-ng",
+  "label": "eSpeak NG offline voice",
+  "operations": [
+    {
+      "id": "speak",
+      "label": "Speak text (WAV)",
+      "kind": "tts",
+      "input": "text",
+      "output": "file",
+      "inputMime": "text/plain",
+      "outputMime": "audio/wav",
+      "outputName": "speech.wav",
+      "sources": [],
+      "targets": [
+        "la",
+        "en",
+        "fr",
+        "zh",
+        "ko"
+      ]
+    }
+  ]
+}

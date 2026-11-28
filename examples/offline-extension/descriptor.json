@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "hearth.example.glossary",
+  "label": "Offline extension protocol example",
+  "operations": [
+    {
+      "id": "latin-glossary",
+      "label": "Latin glossary (example, not full translator)",
+      "kind": "translation",
+      "input": "text",
+      "output": "text",
+      "inputMime": "text/plain",
+      "outputMime": "text/plain",
+      "outputName": "result.txt",
+      "sources": [
+        "la"
+      ],
+      "targets": [
+        "en"
+      ]
+    },
+    {
+      "id": "inspect-file",
+      "label": "Inspect file length",
+      "kind": "inspection",
+      "input": "file",
+      "output": "text",
+      "inputMime": "application/octet-stream",
+      "outputMime": "text/plain",
+      "outputName": "result.txt",
+      "sources": [],
+      "targets": []
+    },
+    {
+      "id": "save-text",
+      "label": "Write UTF-8 text file",
+      "kind": "file-write",
+      "input": "text",
+      "output": "file",
+      "inputMime": "text/plain",
+      "outputMime": "text/plain",
+      "outputName": "result.txt",
+      "sources": [],
+      "targets": []
+    }
+  ]
+}

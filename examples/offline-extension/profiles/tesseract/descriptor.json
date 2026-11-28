@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "hearth.cli.tesseract",
+  "label": "Tesseract offline OCR",
+  "operations": [
+    {
+      "id": "ocr",
+      "label": "Recognize text from an image",
+      "kind": "ocr",
+      "input": "file",
+      "output": "text",
+      "inputMime": "image/*",
+      "outputMime": "text/plain",
+      "outputName": "recognized.txt",
+      "sources": [
+        "la",
+        "en",
+        "fr",
+        "zh",
+        "ko"
+      ],
+      "targets": []
+    }
+  ]
+}

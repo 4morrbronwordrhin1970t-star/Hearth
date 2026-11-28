@@ -1,0 +1,20 @@
+{
+  "operations": {
+    "transcribe": {
+      "executable": "whisper-cli.exe",
+      "args": [
+        "-m",
+        "{root}/model.bin",
+        "-f",
+        "{input}",
+        "-l",
+        "{sourceMapped}",
+        "-otxt",
+        "-of",
+        "{output}"
+      ],
+      "result": "textfile",
+      "outputSuffix": ".txt"
+    }
+  }
+}

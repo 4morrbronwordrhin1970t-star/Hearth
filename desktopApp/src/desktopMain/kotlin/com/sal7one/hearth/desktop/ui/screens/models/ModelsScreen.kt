@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,12 +38,15 @@ internal fun ModelsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = HearthTheme.colors
+    var extensions by remember { mutableStateOf(false) }
+    if (extensions) OfflineExtensionsDialog { extensions = false }
     PageScaffold(modifier, bottom = 40) {
         PageHeader(
             eyebrow = ModelsCopy.EYEBROW,
             title = ModelsCopy.TITLE,
             lede = ModelsCopy.LEDE,
             actions = {
+                HearthButton(text = "Offline extensions", onClick = { extensions = true }, tone = ButtonTone.Secondary, size = ButtonSize.Small)
                 HearthButton(
                     text = if (actions.importingModule) "Verifying module…" else "Import local module",
                     onClick = actions.onImportModule,

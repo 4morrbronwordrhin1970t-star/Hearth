@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "hearth.cli.whisper",
+  "label": "Whisper local audio recognition",
+  "operations": [
+    {
+      "id": "transcribe",
+      "label": "Recognize speech (WAV)",
+      "kind": "asr",
+      "input": "file",
+      "output": "text",
+      "inputMime": "audio/wav",
+      "outputMime": "text/plain",
+      "outputName": "transcript.txt",
+      "sources": [
+        "auto",
+        "en",
+        "fr",
+        "zh",
+        "ko"
+      ],
+      "targets": []
+    }
+  ]
+}

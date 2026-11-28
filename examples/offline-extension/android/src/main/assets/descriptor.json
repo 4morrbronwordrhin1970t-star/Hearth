@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "hearth.example.android",
+  "label": "Offline glossary, files and installed voices",
+  "operations": [
+    {
+      "id": "latin-glossary",
+      "label": "Latin glossary (four-word example, not full translation)",
+      "kind": "translation",
+      "input": "text",
+      "output": "text",
+      "inputMime": "text/plain",
+      "outputMime": "text/plain",
+      "outputName": "result.txt",
+      "sources": [
+        "la"
+      ],
+      "targets": [
+        "en"
+      ]
+    },
+    {
+      "id": "inspect-file",
+      "label": "Inspect file length",
+      "kind": "inspection",
+      "input": "file",
+      "output": "text",
+      "inputMime": "application/octet-stream",
+      "outputMime": "text/plain",
+      "outputName": "result.txt",
+      "sources": [],
+      "targets": []
+    },
+    {
+      "id": "save-text",
+      "label": "Write UTF-8 text file",
+      "kind": "file-write",
+      "input": "text",
+      "output": "file",
+      "inputMime": "text/plain",
+      "outputMime": "text/plain",
+      "outputName": "result.txt",
+      "sources": [],
+      "targets": []
+    },
+    {
+      "id": "speak-local",
+      "label": "Speak with an installed offline voice",
+      "kind": "tts",
+      "input": "text",
+      "output": "file",
+      "inputMime": "text/plain",
+      "outputMime": "audio/wav",
+      "outputName": "speech.wav",
+      "sources": [],
+      "targets": []
+    }
+  ]
+}

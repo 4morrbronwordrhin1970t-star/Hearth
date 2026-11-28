@@ -1,0 +1,111 @@
+name: Offline extension host builds
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: android-actions/setup-android@9fc6c4e9069bf8f6ef7065407
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d
+      - name: Build FOSS host and independent example APK
+        run: |
+          python3 scripts/test-local-module-pack.py
+          ./gradlew -PhearthAbis=arm64-v8a :app:compileFossQaKotlin :app:assembleFossQa --console=plain
+          ./gradlew -p examples/offline-extension/android assembleDebug --console=plain
+      - name: Verify signatures and no Internet permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          cp app/build/outputs/apk/foss/qa/*arm64-v8a*.apk delivery/Hearth-Offline-Android-arm64.apk
+          cp examples/offline-extension/android/build/outputs/apk/debug/*.apk delivery/Hearth-Offline-Extension-Example.apk
+          for apk in delivery/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk" | tee /tmp/apk-permissions
+            ! grep -F 'android.permission.INTERNET' /tmp/apk-permissions
+          done
+          (cd delivery && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hearth-offline-android
+          path: delivery
+          if-no-files-found: error
+  windows-compile:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d
+      - name: Compile real desktop application and model libraries
+        shell: bash
+        run: ./gradlew -PhearthDesktopOnly=true :desktopApp:compileKotlinDesktop :desktop-data:test --console=plain
+      - name: Build and test independent Windows provider executable
+        shell: pwsh
+        run: |
+          dotnet publish examples/offline-extension/windows/HearthCliAdapter.csproj -c Release -r win-x64 --self-contained true -o delivery/cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python examples/offline-extension/test-windows.py delivery/cli/hearth-cli-adapter.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/pin-offline-extension.py delivery/cli examples/offline-extension/descriptor.json --entrypoint hearth-cli-adapter.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hearth-offline-cli-adapter
+          path: delivery/cli
+          if-no-files-found: error
+      - name: Test real eSpeak NG Latin voice through generic CLI adapter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = Join-Path $env:RUNNER_TEMP 'espeak-ng.msi'
+          $extract = Join-Path $env:RUNNER_TEMP 'espeak-extract'
+          Invoke-WebRequest 'https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-ng.msi' -OutFile $msi
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower() -ne '7f673c709ea5dd579d3b5ebb98688cc575328a6ab7438d2bc405b88cedaeafb9') { throw 'eSpeak NG checksum mismatch' }
+          $proc = Start-Process msiexec.exe -ArgumentList @('/a', ('"' + $msi + '"'), '/qn', ('TARGETDIR="' + $extract + '"')) -Wait -PassThru
+          if ($proc.ExitCode -notin @(0,3010)) { throw "MSI extraction failed: $($proc.ExitCode)" }
+          $exe = Get-ChildItem $extract -Recurse -File -Filter espeak-ng.exe | Select-Object -First 1
+          if (-not $exe) { throw 'eSpeak NG CLI missing' }
+          $provider = Join-Path (Get-Location) 'delivery/espeak-ng'
+          New-Item -ItemType Directory -Path $provider -Force | Out-Null
+          Copy-Item (Join-Path $exe.Directory.FullName '*') $provider -Recurse -Force
+          if (-not (Test-Path "$provider/espeak-ng-data")) { throw 'eSpeak data directory missing' }
+          Copy-Item delivery/cli/hearth-cli-adapter.exe $provider
+          Copy-Item examples/offline-extension/profiles/espeak-ng/cli-profile.json $provider
+          python examples/offline-extension/test-windows.py "$provider/hearth-cli-adapter.exe" --espeak
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'eSpeak NG 1.52.0: https://github.com/espeak-ng/espeak-ng/tree/1.52.0 ; original source: https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz ; GPL-3.0-or-later' | Set-Content "$provider/SOURCE.txt"
+          Invoke-WebRequest 'https://raw.githubusercontent.com/espeak-ng/espeak-ng/1.52.0/COPYING' -OutFile "$provider/COPYING"
+          python scripts/pin-offline-extension.py $provider examples/offline-extension/profiles/espeak-ng/descriptor.json --entrypoint hearth-cli-adapter.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hearth-espeak-ng-voice-module
+          path: delivery/espeak-ng
+          if-no-files-found: error

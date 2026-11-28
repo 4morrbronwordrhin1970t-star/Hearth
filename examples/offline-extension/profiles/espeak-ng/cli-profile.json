@@ -1,0 +1,25 @@
+{
+  "operations": {
+    "speak": {
+      "executable": "espeak-ng.exe",
+      "args": [
+        "--path={root}",
+        "-v",
+        "{targetMapped}",
+        "-f",
+        "{textFile}",
+        "-w",
+        "{output}.wav"
+      ],
+      "result": "file",
+      "outputSuffix": ".wav",
+      "targetMap": {
+        "zh": "cmn",
+        "ko": "ko",
+        "la": "la",
+        "en": "en",
+        "fr": "fr"
+      }
+    }
+  }
+}
