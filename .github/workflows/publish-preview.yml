@@ -1,0 +1,78 @@
+name: Publish tested offline module preview
+on:
+  workflow_dispatch:
+    inputs:
+      android_run:
+        description: Successful Android workflow run ID
+        required: true
+        type: string
+      windows_run:
+        description: Successful Windows workflow run ID (optional)
+        required: false
+        type: string
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: hearth-offline-preview-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ANDROID_RUN: ${{ inputs.android_run }}
+      WINDOWS_RUN: ${{ inputs.windows_run }}
+      BUILD_SHA: e9df5b605571327920ed04fdae9679dcd377b4fa
+      TAG: offline-modules-preview-1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: e9df5b605571327920ed04fdae9679dcd377b4fa
+          persist-credentials: false
+      - name: Verify build run and collect signed Android package
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$ANDROID_RUN" > /tmp/android-run.json
+          jq -e --arg sha "$BUILD_SHA" '.conclusion=="success" and .head_sha==$sha and .path==".github/workflows/android.yml"' /tmp/android-run.json
+          mkdir -p /tmp/hearth-release /tmp/android-artifacts
+          gh run download "$ANDROID_RUN" --name hearth-qa-apks --dir /tmp/android-artifacts
+          mapfile -d '' apks < <(find /tmp/android-artifacts -type f -name '*.apk' -print0)
+          [[ "${#apks[@]}" == 1 ]]
+          apk="${apks[0]}"
+          unzip -tq "$apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$signer"
+          "$signer" verify --verbose --print-certs "$apk"
+          cp "$apk" /tmp/hearth-release/Hearth-FOSS-Android-arm64-preview.apk
+      - name: Collect verified Windows installers when supplied
+        if: inputs.windows_run != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$WINDOWS_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$WINDOWS_RUN" > /tmp/windows-run.json
+          jq -e --arg sha "$BUILD_SHA" '.conclusion=="success" and .head_sha==$sha and .path==".github/workflows/desktop.yml"' /tmp/windows-run.json
+          mkdir -p /tmp/windows-artifacts
+          gh run download "$WINDOWS_RUN" --name hearth-desktop-windows-latest --dir /tmp/windows-artifacts
+          mapfile -d '' exes < <(find /tmp/windows-artifacts -type f -name '*.exe' -print0)
+          mapfile -d '' msis < <(find /tmp/windows-artifacts -type f -name '*.msi' -print0)
+          [[ "${#exes[@]}" == 1 && "${#msis[@]}" == 1 ]]
+          cp "${exes[0]}" /tmp/hearth-release/Hearth-Windows-x64-preview.exe
+          cp "${msis[0]}" /tmp/hearth-release/Hearth-Windows-x64-preview.msi
+          file /tmp/hearth-release/Hearth-Windows-x64-preview.*
+      - name: Publish preview artifacts and SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/hearth-release
+          sha256sum Hearth-* > SHA256SUMS.txt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$BUILD_SHA" --title "Hearth offline modules preview 1" --prerelease --notes "Development preview. Data-only CT2 and GGUF translation module imports; Latin-to-English model tested on Linux host. Android FOSS ARM64 QA APK. Windows installers are unsigned unless otherwise indicated. This is not full speech/OCR/TTS module support."
+          fi
+          gh release upload "$TAG" Hearth-* SHA256SUMS.txt --clobber
+          gh release view "$TAG" --json url,assets --jq '{url,assets:[.assets[]|{name,size,url}]}'
