@@ -17,7 +17,7 @@ Limits: 64 KiB text, 64 KiB descriptor, 256 KiB JSON message, 512 MiB user-selec
 
 ## Windows
 
-Choose an unpacked trusted provider folder. A `hearth-plugin.json` contains the descriptor, an explicit .exe entrypoint and SHA-256/size pins for the entire folder. Run:
+Choose an unpacked trusted provider folder. The desktop remembers registered provider paths; Forget removes only the registration, not model or provider files. Every execution still requires explicit trust and verifies all pins. A `hearth-plugin.json` contains the descriptor, an explicit .exe entrypoint and SHA-256/size pins for the entire folder. Run:
 
 ```sh
 python3 scripts/pin-offline-extension.py ./provider ./descriptor.json --entrypoint hearth-cli-adapter.exe

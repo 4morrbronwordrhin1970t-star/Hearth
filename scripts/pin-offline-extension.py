@@ -21,13 +21,14 @@ for f in sorted(root.rglob("*")):
     if f.is_dir():continue
     assert f.is_file()
     rel=f.relative_to(root).as_posix()
-    assert all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,179}",seg) and not seg.endswith((" ",".")) for seg in rel.split("/")),rel
+    reserved={"CON","PRN","AUX","NUL"}|{f"{prefix}{i}" for prefix in ("COM","LPT") for i in range(1,10)}
+    assert all(1<=len(seg)<=180 and seg not in (".","..") and not seg.endswith((" ",".")) and not any(ord(c)<32 or 127<=ord(c)<=159 or c in '<>:"/\\|?*' for c in seg) and seg.split(".",1)[0].upper() not in reserved for seg in rel.split("/")),rel
     with f.open("rb") as stream:digest=hashlib.file_digest(stream,"sha256").hexdigest()
     parts.append({"path":rel,"bytes":f.stat().st_size,"sha256":digest})
 assert len(parts)<=100000 and sum(x["bytes"] for x in parts)<=16*1024**3
-assert all(x["bytes"]>0 for x in parts)
+assert all(x["bytes"]>=0 for x in parts)
 assert len({x["path"].lower() for x in parts})==len(parts)
-assert any(x["path"]==args.entrypoint for x in parts)
+assert any(x["path"]==args.entrypoint and x["bytes"]>0 for x in parts)
 raw=json.dumps({"descriptor":desc,"entrypoint":args.entrypoint,"files":parts},ensure_ascii=False,indent=2).encode()
 assert len(raw)<=8*1024**2
 fd=os.open(manifest,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)

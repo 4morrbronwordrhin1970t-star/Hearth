@@ -18,6 +18,7 @@ import kotlinx.coroutines.*
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.prefs.Preferences
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -25,6 +26,10 @@ internal fun OfflineExtensionsDialog(onClose: () -> Unit) {
     DialogWindow(onCloseRequest = onClose, title = "Offline extensions",
         state = rememberDialogState(width = 720.dp, height = 700.dp)) {
         val scope = rememberCoroutineScope()
+        val preferences = remember { Preferences.userNodeForPackage(DesktopExtensionHost::class.java).node("offline-providers-v1") }
+        var registered by remember { mutableStateOf(runCatching {
+            preferences.keys().sorted().mapNotNull { key -> preferences.get(key, null) }.distinct()
+        }.getOrDefault(emptyList())) }
         var provider by remember { mutableStateOf<DesktopExtensionHost.Provider?>(null) }
         var operation by remember { mutableStateOf<Protocol.Operation?>(null) }
         var source by remember { mutableStateOf("") }
@@ -43,23 +48,45 @@ internal fun OfflineExtensionsDialog(onClose: () -> Unit) {
             operation = op; source = op.sources.firstOrNull().orEmpty()
             target = op.targets.firstOrNull().orEmpty(); input = null
         }
+        fun key(path: String): String = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(path.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        fun open(path: Path, register: Boolean) {
+            job = scope.launch {
+                try {
+                    error = null; trusted = false; provider = null; operation = null
+                    val p = withContext(Dispatchers.IO) { DesktopExtensionHost.inspect(path) }
+                    if (register) {
+                        val value = p.root.toString()
+                        require(registered.size < 128 || value in registered) { "Provider library is full" }
+                        withContext(Dispatchers.IO) { preferences.put(key(value), value); preferences.flush() }
+                        registered = (registered + value).distinct().sorted()
+                    }
+                    provider = p; select(p.descriptor.operations.first())
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { error = e.message ?: e.toString() }
+                finally { job = null }
+            }
+        }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Offline extensions", style = MaterialTheme.typography.titleLarge)
                 Text("Choose a trusted provider folder containing hearth-plugin.json. Its executable and every resource must match the declared hashes. Providers run with your Windows account permissions, not in a sandbox. Disconnect networking for full offline isolation.")
-                OutlinedButton(enabled = !busy, onClick = {
-                    chooseFile(null, "Choose offline provider folder", directoriesOnly = true)?.let { path ->
-                        job = scope.launch {
+                Text("Registered extensions", style = MaterialTheme.typography.titleMedium)
+                registered.forEach { path ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = !busy, onClick = { open(Path.of(path), false) }, modifier = Modifier.weight(1f)) { Text(path, maxLines = 2) }
+                        TextButton(enabled = !busy, onClick = {
                             try {
-                                error = null; trusted = false; provider = null; operation = null
-                                val p = withContext(Dispatchers.IO) { DesktopExtensionHost.inspect(path) }
-                                provider = p; select(p.descriptor.operations.first())
-                            } catch (e: CancellationException) { throw e }
-                            catch (e: Exception) { error = e.message ?: e.toString() }
-                            finally { job = null }
-                        }
+                                preferences.remove(key(path)); preferences.flush()
+                                registered = registered.filterNot { it == path }
+                                if (provider?.root?.toString() == path) { provider = null; operation = null; trusted = false }
+                            } catch (e: Exception) { error = e.message ?: e.toString() }
+                        }) { Text("Forget") }
                     }
-                }) { Text("Choose provider folder") }
+                }
+                OutlinedButton(enabled = !busy, onClick = {
+                    chooseFile(null, "Choose offline provider folder", directoriesOnly = true)?.let { path -> open(path, true) }
+                }) { Text("Register provider folder") }
                 provider?.let { p ->
                     Text(p.descriptor.label, style = MaterialTheme.typography.titleMedium)
                     Text(p.root.toString())

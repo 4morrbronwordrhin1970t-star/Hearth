@@ -21,7 +21,10 @@ object DesktopExtensionHost {
     private const val MANIFEST = "hearth-plugin.json"
     private const val MAX_FILES = 100_000
     private const val MAX_TREE_BYTES = 16L * 1024 * 1024 * 1024
-    private val pathPart = Regex("[A-Za-z0-9][A-Za-z0-9_. -]{0,179}")
+    // Real engines contain resource names such as voices/!v. Accept valid Windows
+    // filename components, not just ASCII identifiers; reject aliases and traversal.
+    private fun safePart(part: String): Boolean = part.length in 1..180 && part !in setOf(".", "..") &&
+        !part.endsWith('.') && !part.endsWith(' ') && part.none { Character.isISOControl(it) || it in "<>:\"/\\|?*" }
     private val shaPattern = Regex("[a-f0-9]{64}")
     data class Pin(val path: String, val bytes: Long, val sha256: String)
     data class Provider(val root: Path, val descriptor: Protocol.Descriptor, val entrypoint: String, val files: List<Pin>, val manifest: String)
@@ -53,7 +56,7 @@ object DesktopExtensionHost {
     private fun safePath(root: Path, name: String): Path {
         val parts = name.split('/')
         require(name.length <= 1000 && parts.size in 1..24 && parts.all { part ->
-            pathPart.matches(part) && !part.endsWith('.') && !part.endsWith(' ') && part.substringBefore('.').uppercase(Locale.ROOT) !in
+            safePart(part) && part.substringBefore('.').uppercase(Locale.ROOT) !in
                 (setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") })
         }) { "Unsafe provider path: $name" }
         val result = root.resolve(name).normalize()
@@ -90,14 +93,14 @@ object DesktopExtensionHost {
             val name = item.getValue("path").jsonPrimitive.content
             val bytes = item.getValue("bytes").jsonPrimitive.long
             val hash = item.getValue("sha256").jsonPrimitive.content
-            require(name.lowercase(Locale.ROOT) != MANIFEST && bytes in 1..MAX_TREE_BYTES && shaPattern.matches(hash))
+            require(name.lowercase(Locale.ROOT) != MANIFEST && bytes in 0..MAX_TREE_BYTES && shaPattern.matches(hash))
             val path = safePath(root, name)
             require(Files.size(path) == bytes) { "Provider component has wrong size: $name" }
             Pin(name, bytes, hash)
         }
         require(files.size in 1..MAX_FILES && files.map { it.path.lowercase(Locale.ROOT) }.distinct().size == files.size)
         require(files.fold(0L) { total, pin -> Math.addExact(total, pin.bytes) } <= MAX_TREE_BYTES)
-        require(files.any { it.path == entry })
+        require(files.any { it.path == entry && it.bytes > 0 })
         val inventory = mutableSetOf<String>()
         Files.walk(root).use { walk -> walk.forEach { path ->
             require(!Files.isSymbolicLink(path) && path.toRealPath().startsWith(root)) { "Unsafe provider directory entry" }
