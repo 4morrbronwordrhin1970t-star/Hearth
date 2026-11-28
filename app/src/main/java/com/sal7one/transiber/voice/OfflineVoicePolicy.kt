@@ -4,9 +4,14 @@ import java.util.Locale
 
 /** Select only installed, local voices matching the requested language. */
 internal object OfflineVoicePolicy {
+    private val languageAliases by lazy { Locale.getISOLanguages().mapNotNull { code ->
+        runCatching { Locale.forLanguageTag(code).getISO3Language() to code }.getOrNull()
+    }.toMap() }
+    fun languageCode(locale: Locale): String = languageAliases[locale.language] ?: locale.language
+    private fun sameLanguage(first: Locale, second: Locale): Boolean = languageCode(first)==languageCode(second)
     data class Candidate(val id: String, val locale: Locale, val networkRequired: Boolean, val quality: Int)
     fun selectForReadAloud(voices: List<Candidate>, requested: Locale, saved: String?, gender: VoiceGender): String? {
-        val eligible = voices.filter { !it.networkRequired && it.locale.language == requested.language }
+        val eligible = voices.filter { !it.networkRequired && sameLanguage(it.locale,requested) }
         check(saved == null || eligible.any { it.id == saved }) {
             "Selected Android ${requested.toLanguageTag()} voice is unavailable. Choose a voice in Voice settings"
         }
@@ -16,7 +21,7 @@ internal object OfflineVoicePolicy {
     fun select(voices: List<Candidate>, requested: Locale): String? {
         if (requested.language.isBlank() || requested.language == "und") return null
         val preferredCountry = requested.country.ifBlank { if (requested.language == "ar") "SA" else "" }
-        return voices.asSequence().filter { !it.networkRequired && it.locale.language == requested.language }
+        return voices.asSequence().filter { !it.networkRequired && sameLanguage(it.locale,requested) }
             .sortedWith(compareByDescending<Candidate> { preferredCountry.isNotBlank() && it.locale.country == preferredCountry }
                 .thenByDescending { it.quality }.thenBy { it.id }).firstOrNull()?.id
     }

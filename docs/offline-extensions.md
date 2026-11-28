@@ -3,7 +3,7 @@
 Hearth has two separate mechanisms.
 
 - **Data-only model packs**: supported native CT2 and GGUF adapters. ZIP import in Models. No code runs from an imported model package.
-- **Independent executable providers**: model architecture, language and task type are not hard-coded into the app. A provider implements its own runtime and operations and can be installed without rebuilding Hearth. In Models, choose **Offline extensions**. This workspace supports text and user-selected files (including images and audio), text results and downloadable file results (including speech WAV). Copy a text result into the next operation. It is separate from the existing live-caption pipeline; it does not pretend to add streaming support or an inference engine automatically.
+- **Independent executable providers**: model architecture, language and task type are not hard-coded into the app. A provider implements its own runtime and operations and can be installed without rebuilding Hearth. In Models, choose **Offline tasks & extensions**. Native installed engines and trusted independent providers share the batch task service. Compatible image/audio recognition, translation and speech synthesis can be composed into one task. Authorized providers declaring concrete language pairs also participate in automatic translation routing. Custom file/text operations remain available. This batch interface does not imply streaming microphone or camera support.
 
 ## Contract
 
@@ -17,7 +17,7 @@ Limits: 64 KiB text, 64 KiB descriptor, 256 KiB JSON message, 512 MiB user-selec
 
 ## Windows
 
-Choose an unpacked trusted provider folder. The desktop remembers registered provider paths; Forget removes only the registration, not model or provider files. Every execution still requires explicit trust and verifies all pins. A `hearth-plugin.json` contains the descriptor, an explicit .exe entrypoint and SHA-256/size pins for the entire folder. Run:
+Choose an unpacked trusted provider folder. The desktop remembers registered provider paths; Forget removes only the registration, not model or provider files. Each session requires explicit trust; every execution verifies all pins. A `hearth-plugin.json` contains the descriptor, an explicit .exe entrypoint and SHA-256/size pins for the entire folder. Run:
 
 ```sh
 python3 scripts/pin-offline-extension.py ./provider ./descriptor.json --entrypoint hearth-cli-adapter.exe
@@ -45,4 +45,4 @@ Build the example using the root Gradle wrapper:
 
 ## Acceptance and limits
 
-Host-side smoke test compiles the actual shared protocol and desktop host, starts a real fixture executable in a network-isolated Linux namespace and exercises declared language, custom task kind, file/text I/O, and rejection of unpinned or tampered executable files. The Windows .NET and Android service examples require their respective CI/device tests. Supported live pipelines remain those implemented by the original Hearth engines. The generic workspace supports independently provided executable implementations; it cannot turn an arbitrary weight file into an executable model without a compatible engine. No passwords, credentials or private files are included.
+Host-side smoke test compiles the actual shared protocol and desktop host, starts a real fixture executable in a network-isolated Linux namespace and exercises declared language, custom task kind, file/text I/O, and rejection of unpinned or tampered executable files. The Windows .NET and Android service examples require their respective CI/device tests. Live pipelines remain implemented by the original streaming engines. The shared batch pipeline can combine compatible native and independent providers. The generic workspace supports independently provided executable implementations; it cannot turn an arbitrary weight file into an executable model without a compatible engine. No passwords, credentials or private files are included.

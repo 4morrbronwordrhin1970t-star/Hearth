@@ -13,6 +13,7 @@ import java.io.File
 object AndroidExtensionHost {
     data class Provider(val component: ComponentName, val label: String, val version: Long, val signerSha256: Set<String>)
     data class Output(override val text: String, val file: File?, val work: File) : OfflineTaskOutput {
+        override val artifact get() = file
         override fun close() { work.deleteRecursively() }
     }
     fun discover(context: Context): List<Provider> {

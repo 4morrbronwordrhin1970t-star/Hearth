@@ -928,7 +928,8 @@ internal fun HearthDesktopRoot(
                 DesktopScreen.SPEECH -> SpeechScreen(state = speech, actions = speechActions)
                 DesktopScreen.TRANSLATION_SETTINGS -> TranslationScreen(state = translation, actions = translationActions)
                 DesktopScreen.VOICES -> VoicesScreen(state = voices, actions = voicesActions)
-                DesktopScreen.MODELS -> ModelsScreen(state = libraryState, actions = modelsActions)
+                DesktopScreen.MODELS -> ModelsScreen(state = libraryState, actions = modelsActions,
+                    nativeProviders = { com.sal7one.hearth.desktop.DesktopOfflineProviders.installed(controller,models) })
                 DesktopScreen.PRESETS -> PresetsScreen(state = presets, actions = presetsActions)
                 DesktopScreen.DOWNLOADS -> DownloadsScreen(state = downloads, actions = downloadsActions)
                 DesktopScreen.OVERLAY -> OverlayScreen(state = overlay, actions = overlayActions)

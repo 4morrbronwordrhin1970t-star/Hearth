@@ -22,12 +22,15 @@ internal object InstalledTranslationModels {
     }
 
     fun installed(context: Context, preferred: String): List<Routes.Model> {
-        if (catalogModel(preferred) == null) return emptyList()
+        return available(context,preferred).takeIf {models->models.any {it.id==preferred}} ?: emptyList()
+    }
+
+    fun available(context: Context, preferred: String): List<Routes.Model> {
         val ct2 = if (Ct2Package.runtimeSupported()) Ct2Catalog.models.filter { Ct2Package.installed(context,it) }.map { it.id }
             else emptyList()
         val gguf = LocalTranslationModels(File(context.filesDir,"translation-models")).installed().map { it.id }
         val models = (ct2 + gguf).distinct().mapNotNull(::catalogModel).sortedBy { it.id != preferred }.take(128)
-        return if (models.any { it.id == preferred }) models else emptyList()
+        return models
     }
 
     fun open(context: Context, id: String, acceleration: TranslationAcceleration, dialect: String): CancellableTextTranslator {

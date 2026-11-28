@@ -36,17 +36,18 @@ internal fun ModelsScreen(
     actions: ModelsActions,
     current: DesktopScreen = DesktopScreen.MODELS,
     modifier: Modifier = Modifier,
+    nativeProviders: suspend () -> List<com.sal7one.hearth.core.modules.OfflineProviderBinding<java.nio.file.Path>> = { emptyList() },
 ) {
     val colors = HearthTheme.colors
     var extensions by remember { mutableStateOf(false) }
-    if (extensions) OfflineExtensionsDialog { extensions = false }
+    if (extensions) OfflineExtensionsDialog(nativeProviders) { extensions = false }
     PageScaffold(modifier, bottom = 40) {
         PageHeader(
             eyebrow = ModelsCopy.EYEBROW,
             title = ModelsCopy.TITLE,
             lede = ModelsCopy.LEDE,
             actions = {
-                HearthButton(text = "Offline extensions", onClick = { extensions = true }, tone = ButtonTone.Secondary, size = ButtonSize.Small)
+                HearthButton(text = "Offline tasks & extensions", onClick = { extensions = true }, tone = ButtonTone.Secondary, size = ButtonSize.Small)
                 HearthButton(
                     text = if (actions.importingModule) "Verifying module…" else "Import local module",
                     onClick = actions.onImportModule,

@@ -1,137 +1,56 @@
 package com.sal7one.hearth.core.modules
 
 import com.sal7one.hearth.core.modules.OfflineExtensionProtocol as Protocol
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-/** The platform supplies an opaque input file handle and an owned result.
- * Neither the task API nor the UI needs a JNI, Binder or process-launch dependency.
+/** A frozen plan is validated before execution. Intermediate results are always released.
+ * Only declared text-producing recognition/translation can feed another stage.
+ * A batch file operation never claims to implement a streaming audio or camera engine.
  */
-interface OfflineTaskOutput : AutoCloseable {
-    val text: String
-}
-
-data class OfflineProviderBinding<P>(val provider: P, val descriptor: Protocol.Descriptor)
-data class OfflineTaskRequest<F>(val operationId: String, val source: String, val target: String,
-                                 val text: String, val input: F?)
-
-/** Common service boundary for explicit, trusted execution. The transport rechecks identity and pins. */
-class OfflineTaskService<P,F,O : OfflineTaskOutput>(
-    private val invoke: suspend (OfflineProviderBinding<P>,Protocol.Operation,OfflineTaskRequest<F>) -> O,
-) {
-    suspend fun run(binding: OfflineProviderBinding<P>, request: OfflineTaskRequest<F>, trusted: Boolean): O {
-        require(trusted) { "Choose and trust an installed provider before execution" }
-        val op = binding.descriptor.operations.singleOrNull { it.id == request.operationId }
-            ?: error("Provider does not declare this operation")
-        require((request.input != null) == (op.input == "file")) { "Choose the operation's input file" }
-        Protocol.request(op,request.source,request.target,request.text)
-        return invoke(binding,op,request)
-    }
-}
-
-/** Shared workbench state, used by both Compose screens. Platform file pickers and discovery stay outside. */
-data class OfflineTaskState<P,F,O : OfflineTaskOutput>(
-    val binding: OfflineProviderBinding<P>? = null,
-    val operation: Protocol.Operation? = null,
-    val source: String = "",
-    val target: String = "",
-    val text: String = "",
-    val input: F? = null,
-    val trusted: Boolean = false,
-    val output: O? = null,
-    val busy: Boolean = false,
-    val error: String? = null,
-) {
-    val canRun: Boolean get() = trusted && !busy && operation?.let {
-        if (it.input == "file") input != null else text.isNotBlank()
-    } == true
-}
-
-/** One job and one owned result per workbench. Cancellation never changes the selected provider. */
-class OfflineTaskSession<P,F,O : OfflineTaskOutput>(
-    private val scope: CoroutineScope,
-    private val service: OfflineTaskService<P,F,O>,
-) : AutoCloseable {
-    private val mutable = MutableStateFlow(OfflineTaskState<P,F,O>())
-    val state = mutable.asStateFlow()
-    private var job: Job? = null
-    @Volatile private var closed = false
-
-    private fun edit(change: (OfflineTaskState<P,F,O>) -> OfflineTaskState<P,F,O>) {
-        if (!closed && job == null) mutable.value = change(mutable.value)
-    }
-    fun setSource(value: String) = edit { it.copy(source=value) }
-    fun setTarget(value: String) = edit { it.copy(target=value) }
-    fun setText(value: String) = edit { it.copy(text=value) }
-    fun setInput(value: F?) = edit { it.copy(input=value) }
-    fun trust(value: Boolean) = edit { it.copy(trusted=value) }
-    fun error(message: String) = edit { it.copy(error=message) }
-    fun select(op: Protocol.Operation) = edit {
-        require(op in checkNotNull(it.binding).descriptor.operations)
-        it.copy(operation=op,source=op.sources.firstOrNull().orEmpty(),target=op.targets.firstOrNull().orEmpty(),input=null)
-    }
-
-    private fun releaseOutput() {
-        val old = mutable.value.output
-        mutable.value = mutable.value.copy(output=null)
-        old?.close()
-    }
-    private fun launch(block: suspend () -> Unit) {
-        if (closed || job != null) return
-        mutable.value = mutable.value.copy(busy=true,error=null)
-        val next = scope.launch(start=CoroutineStart.LAZY) {
-            try { block() }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (!closed) mutable.value = mutable.value.copy(error=e.message ?: e.toString()) }
-            finally { job=null; if (!closed) mutable.value = mutable.value.copy(busy=false) }
+class OfflineTaskService<F> {
+    suspend fun run(plan: List<OfflineTaskStep<F>>, input: F?, text: String, trusted: Set<String>): OfflineTaskResult {
+        require(plan.size in 1..3)
+        plan.forEachIndexed { index, step ->
+            require(step.binding.builtIn || step.binding.key in trusted) { "Trust the selected provider before execution" }
+            require(step.binding.supports(step.operation,step.source,step.target)) { "Unsupported operation or language pair" }
+            require((index == 0 && input != null) == (step.operation.input == "file"))
+            if(index>0) {
+                val previous = plan[index-1]
+                val language = outputLanguage(previous.operation,previous.source,previous.target)
+                require(previous.operation.output == "text" && step.operation.input == "text" && language != null)
+                when(step.operation.taskKind()) {
+                    OfflineTaskKind.TRANSLATION -> require(previous.operation.taskKind()==OfflineTaskKind.RECOGNITION && step.source==language && step.target!=language)
+                    OfflineTaskKind.SPEECH -> require(step.target==language && (step.source.isEmpty() || step.source==language))
+                    else -> error("Unsupported workflow connection")
+                }
+            }
+            Protocol.request(step.operation,step.source,step.target,
+                if(index==0 && step.operation.input=="text")text else "")
         }
-        job=next
-        next.start()
-    }
-    fun open(load: suspend () -> OfflineProviderBinding<P>) = launch {
-        releaseOutput()
-        mutable.value = mutable.value.copy(binding=null,operation=null,trusted=false,input=null)
-        val binding = load()
-        currentCoroutineContext().ensureActive()
-        val op = binding.descriptor.operations.first()
-        mutable.value = mutable.value.copy(binding=binding,operation=op,
-            source=op.sources.firstOrNull().orEmpty(),target=op.targets.firstOrNull().orEmpty())
-    }
-    fun forget() = edit {
-        it.output?.close()
-        OfflineTaskState<P,F,O>()
-    }
-    fun run() {
-        val before = mutable.value
-        if (!before.canRun) return
-        val binding = requireNotNull(before.binding)
-        val op = requireNotNull(before.operation)
-        val request = OfflineTaskRequest(op.id,before.source,before.target,
-            if(op.input=="text") before.text else "",if(op.input=="file") before.input else null)
-        launch {
-            releaseOutput()
-            val result = service.run(binding,request,before.trusted)
-            if (closed || !currentCoroutineContext().isActive) {
-                result.close()
+        val results = mutableListOf<OfflineStageText>()
+        var value = text
+        var owned: OfflineTaskOutput? = null
+        try {
+            for((index,step) in plan.withIndex()) {
                 currentCoroutineContext().ensureActive()
-            } else mutable.value = mutable.value.copy(output=result)
-        }
-    }
-    fun save(write: suspend (O) -> Unit) {
-        val output = mutable.value.output ?: return
-        launch { write(output) }
-    }
-    fun cancel() { job?.cancel() }
-    override fun close() {
-        if(closed) return
-        closed=true
-        val running=job
-        val output=mutable.value.output
-        mutable.value=mutable.value.copy(output=null)
-        if(running!=null) {
-            running.invokeOnCompletion { runCatching { output?.close() } }
-            running.cancel()
-        } else runCatching { output?.close() }
+                val request = OfflineTaskRequest(step.operation.id,step.source,step.target,
+                    if(step.operation.input=="text") value else "",if(index==0)input else null)
+                Protocol.request(step.operation,request.source,request.target,request.text)
+                owned = step.binding.invoke(step.operation,request)
+                currentCoroutineContext().ensureActive()
+                val result=checkNotNull(owned)
+                require((result.artifact != null)==(step.operation.output=="file")) { "Provider returned the wrong artifact type" }
+                require(result.text.toByteArray(Charsets.UTF_8).size<=Protocol.MAX_TEXT_BYTES) { "Provider result exceeds text limit" }
+                result.artifact?.let { require(it.isFile && it.length() in 1..Protocol.MAX_FILE_BYTES) }
+                if(index<plan.lastIndex) require(result.text.isNotBlank()) { "No recognized text to pass to the next stage" }
+                if(result.text.isNotBlank()) results += OfflineStageText(step.operation.label,result.text)
+                value=result.text
+                if(index==plan.lastIndex) return OfflineTaskResult(results.toList(),result).also { owned=null }
+                result.close()
+                owned=null
+            }
+            error("Empty task plan")
+        } finally { owned?.close() }
     }
 }

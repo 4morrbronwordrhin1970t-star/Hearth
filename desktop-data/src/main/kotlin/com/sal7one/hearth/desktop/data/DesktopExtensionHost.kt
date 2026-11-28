@@ -30,6 +30,7 @@ object DesktopExtensionHost {
     data class Pin(val path: String, val bytes: Long, val sha256: String)
     data class Provider(val root: Path, val descriptor: Protocol.Descriptor, val entrypoint: String, val files: List<Pin>, val manifest: String)
     data class Output(override val text: String, val file: Path?, val work: Path) : OfflineTaskOutput {
+        override val artifact get() = file?.toFile()
         override fun close() { deleteWork(work) }
     }
 

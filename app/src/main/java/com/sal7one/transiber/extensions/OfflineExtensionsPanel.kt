@@ -13,85 +13,98 @@ import androidx.compose.ui.unit.dp
 import com.sal7one.hearth.core.modules.*
 import kotlinx.coroutines.*
 
-/** UI owns pickers and provider discovery; the shared session owns task state and execution. */
+/** One batch workbench for installed native models and independent extensions. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OfflineExtensionsPanel() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val session = remember(context,scope) {
-        val service = OfflineTaskService<AndroidExtensionHost.Provider,Uri,AndroidExtensionHost.Output> { binding,op,request ->
-            AndroidExtensionHost.execute(context,binding.provider,binding.descriptor,op,request.source,
-                request.target,request.text,request.input)
-        }
-        OfflineTaskSession(scope,service)
-    }
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val session=remember(context,scope){OfflineTaskSession<Uri>(scope)}
     val state by session.state.collectAsState()
-    var providers by remember { mutableStateOf(emptyList<AndroidExtensionHost.Provider>()) }
-    DisposableEffect(session) { onDispose { session.close() } }
-    fun refresh() {
-        try { providers = AndroidExtensionHost.discover(context) }
-        catch (e: Exception) { session.error(e.message ?: e.toString()) }
+    var discovered by remember {mutableStateOf(emptyList<AndroidExtensionHost.Provider>())}
+    DisposableEffect(session){onDispose{session.close()}}
+    fun refresh(){
+        try{discovered=AndroidExtensionHost.discover(context);session.loadNative{AndroidOfflineProviders.installed(context)}}
+        catch(e:Exception){session.error(e.message ?: e.toString())}
     }
-    LaunchedEffect(Unit) { refresh() }
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) session.setInput(uri)
-    }
-    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) session.save { result ->
-            val file = requireNotNull(result.file)
-            withContext(Dispatchers.IO) {
-                val output = context.contentResolver.openOutputStream(uri) ?: error("Cannot open destination")
-                output.use { dst -> file.inputStream().use { it.copyTo(dst) } }
+    LaunchedEffect(Unit){refresh()}
+    val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)session.setInput(uri)}
+    val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+        if(uri!=null)session.save{result->
+            withContext(Dispatchers.IO){
+                val output=context.contentResolver.openOutputStream(uri) ?: error("Cannot open destination")
+                output.use{dst->requireNotNull(result.artifact).inputStream().use{it.copyTo(dst)}}
             }
         }
     }
-    val busy = state.busy
-    Text("Offline extensions", style=MaterialTheme.typography.titleLarge)
-    Text("Install a trusted extension APK separately. Providers requesting INTERNET permission are excluded. The module runs in its own app.")
-    OutlinedButton(onClick=::refresh, enabled=!busy) { Text("Refresh installed extensions") }
-    if (providers.isEmpty()) Text("No compatible extension service installed.")
-    providers.forEach { candidate ->
+    val busy=state.busy
+    Text("Offline tasks & extensions",style=MaterialTheme.typography.titleLarge)
+    Text("Use installed native models or trusted independent APKs. File recognition, translation and speech can be combined in one offline task.")
+    OutlinedButton(onClick=::refresh,enabled=!busy){Text("Refresh installed engines")}
+    if(state.providers.isEmpty() && !busy)Text("Install compatible models in Models, or load an extension below.")
+    state.providers.forEach{binding->
+        OutlinedButton(enabled=!busy,onClick={session.selectProvider(binding.key)}){
+            Text(binding.descriptor.label + if(state.isTrusted(binding)) " · ready" else " · not trusted")
+        }
+    }
+    if(discovered.isNotEmpty())Text("Available extension APKs",style=MaterialTheme.typography.titleMedium)
+    discovered.forEach{candidate->
         OutlinedButton(enabled=!busy,onClick={
-            session.open { OfflineProviderBinding(candidate,AndroidExtensionHost.describe(context,candidate)) }
-        }) { Text("${candidate.label} · ${candidate.component.packageName}") }
+            session.open{
+                val descriptor=AndroidExtensionHost.describe(context,candidate)
+                OfflineProviderBinding<Uri>("apk:${candidate.component.flattenToString()}",descriptor,false){op,request->
+                    AndroidExtensionHost.execute(context,candidate,descriptor,op,request.source,request.target,request.text,request.input)
+                }
+            }
+        }){Text("Load ${candidate.label}")}
     }
-    state.binding?.let { binding ->
+    state.binding?.let{binding->
         Text(binding.descriptor.label,style=MaterialTheme.typography.titleMedium)
-        Row {
-            Checkbox(state.trusted,session::trust,enabled=!busy)
-            Text("Trust this installed provider for this session.")
-        }
-        binding.descriptor.operations.forEach { op ->
-            FilterChip(selected=state.operation==op,enabled=!busy,onClick={ session.select(op) },label={ Text("${op.label} · ${op.kind}") })
+        if(!binding.builtIn)Row{Checkbox(state.trusted,session::trust,enabled=!busy);Text("Trust this provider for this session.")}
+        binding.descriptor.operations.forEach{op->
+            FilterChip(selected=state.operation==op,enabled=!busy,onClick={session.select(op)},label={Text(op.label)})
         }
     }
-    state.operation?.let { op ->
-        if (op.sources.isNotEmpty()) {
-            Text("Source language")
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                op.sources.forEach { code -> FilterChip(state.source==code,{session.setSource(code)},enabled=!busy,label={Text(code)}) }
+    state.operation?.let{op->
+        if(op.sources.isNotEmpty()) {
+            Text("Input language")
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                op.sources.forEach{code->FilterChip(state.source==code,{session.setSource(code)},enabled=!busy,label={Text(code)})}
             }
-        } else OutlinedTextField(state.source,session::setSource,enabled=!busy,label={Text("Source language (optional)")},singleLine=true)
-        if (op.targets.isNotEmpty()) {
-            Text("Target language")
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                op.targets.forEach { code -> FilterChip(state.target==code,{session.setTarget(code)},enabled=!busy,label={Text(code)}) }
+        }else if(op.taskKind()!=OfflineTaskKind.SPEECH)OutlinedTextField(state.source,session::setSource,enabled=!busy,label={Text("Source language (optional)")})
+        if(op.targets.isNotEmpty()){
+            Text("Output language")
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                state.primaryTargets.forEach{code->FilterChip(state.target==code,{session.setTarget(code)},enabled=!busy,label={Text(code)})}
             }
-        } else OutlinedTextField(state.target,session::setTarget,enabled=!busy,label={Text("Target language (optional)")},singleLine=true)
-        if (op.input=="text") OutlinedTextField(state.text,session::setText,enabled=!busy,label={Text("Input text")},modifier=Modifier.fillMaxWidth(),minLines=3)
-        else {
-            OutlinedButton(enabled=!busy,onClick={pickFile.launch(arrayOf(op.inputMime))}) {Text("Choose input file")}
+        }else if(op.taskKind()!=OfflineTaskKind.RECOGNITION)OutlinedTextField(state.target,session::setTarget,enabled=!busy,label={Text("Target language (optional)")})
+        if(op.input=="text")OutlinedTextField(state.text,session::setText,enabled=!busy,label={Text("Input text")},modifier=Modifier.fillMaxWidth(),minLines=3)
+        else{
+            OutlinedButton(enabled=!busy,onClick={pick.launch(arrayOf(op.inputMime))}){Text("Choose input file")}
             Text(state.input?.lastPathSegment ?: "No input file chosen")
         }
-        Button(enabled=state.canRun,onClick=session::run) {Text("Run selected extension")}
+        if(state.translators.isNotEmpty()){
+            Text("Translate recognized text (optional)")
+            FilterChip(state.translation==null,{session.setTranslation(null)},enabled=!busy,label={Text("Original only")})
+            state.translators.forEach{choice->FilterChip(state.translation==choice,{session.setTranslation(choice)},enabled=!busy,label={Text(state.label(choice))})}
+            state.translation?.let{choice->
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    state.targets(choice).forEach{code->FilterChip(state.translationTarget==code,{session.setTranslationTarget(code)},enabled=!busy,label={Text(code)})}
+                }
+            }
+        }
+        if(state.voices.isNotEmpty()){
+            Text("Generate spoken audio (optional)")
+            FilterChip(state.voice==null,{session.setVoice(null)},enabled=!busy,label={Text("Text only")})
+            state.voices.forEach{choice->FilterChip(state.voice==choice,{session.setVoice(choice)},enabled=!busy,label={Text(state.label(choice))})}
+        }
+        Button(enabled=state.canRun,onClick=session::run){Text("Run offline task")}
     }
-    if(busy) OutlinedButton(onClick=session::cancel) {Text("Cancel")}
-    state.output?.let { out ->
-        SelectionContainer {Text(out.text)}
-        val file=out.file
-        if(file!=null) OutlinedButton(enabled=!busy,onClick={saveFile.launch(file.name)}) {Text("Save output file")}
-        else OutlinedButton(enabled=!busy,onClick={session.setText(out.text)}) {Text("Use output as next text input")}
+    if(busy)OutlinedButton(onClick=session::cancel){Text("Cancel")}
+    state.output?.let{out->
+        out.stages.forEach{stage->Text(stage.label,style=MaterialTheme.typography.titleMedium);SelectionContainer{Text(stage.text)}}
+        out.artifact?.let{file->OutlinedButton(enabled=!busy,onClick={save.launch(file.name)}){Text("Save output file")}}
+        if(out.text.isNotBlank())OutlinedButton(enabled=!busy,onClick={session.setText(out.text)}){Text("Use output as next text input")}
     }
-    state.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
+    state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
 }

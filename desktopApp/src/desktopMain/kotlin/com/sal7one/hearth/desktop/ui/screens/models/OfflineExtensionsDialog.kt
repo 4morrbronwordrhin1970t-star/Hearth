@@ -22,87 +22,93 @@ import java.nio.file.StandardCopyOption
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OfflineExtensionsDialog(onClose: () -> Unit) {
-    DialogWindow(onCloseRequest=onClose,title="Offline extensions",
-        state=rememberDialogState(width=720.dp,height=700.dp)) {
+internal fun OfflineExtensionsDialog(
+    nativeProviders:suspend ()->List<OfflineProviderBinding<Path>> = {emptyList()},
+    onClose:()->Unit,
+) {
+    DialogWindow(onCloseRequest=onClose,title="Offline tasks & extensions",
+        state=rememberDialogState(width=780.dp,height=740.dp)){
         val scope=rememberCoroutineScope()
-        val registry=remember { DesktopExtensionRegistry() }
+        val registry=remember{DesktopExtensionRegistry()}
         val registered by registry.paths.collectAsState()
-        val session=remember(scope) {
-            val service=OfflineTaskService<DesktopExtensionHost.Provider,Path,DesktopExtensionHost.Output> { binding,op,request ->
-                DesktopExtensionHost.execute(binding.provider,op,request.source,request.target,request.text,request.input)
-            }
-            OfflineTaskSession(scope,service)
-        }
+        val session=remember(scope){OfflineTaskSession<Path>(scope)}
         val state by session.state.collectAsState()
-        DisposableEffect(session) { onDispose { session.close() } }
+        DisposableEffect(session){onDispose{session.close()}}
+        LaunchedEffect(Unit){session.loadNative(nativeProviders)}
         val busy=state.busy
-        fun open(path: Path,register: Boolean) = session.open {
+        fun open(path:Path,register:Boolean)=session.open{
             val provider=registry.open(path,register)
-            OfflineProviderBinding(provider,provider.descriptor)
+            OfflineProviderBinding<Path>("exe:${provider.root}",provider.descriptor,false){op,request->
+                DesktopExtensionHost.execute(provider,op,request.source,request.target,request.text,request.input)
+            }
         }
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text("Offline extensions",style=MaterialTheme.typography.titleLarge)
-                Text("Choose a trusted provider folder containing hearth-plugin.json. Files are verified before execution. Providers run with your Windows account permissions, not in a sandbox.")
+        Surface(Modifier.fillMaxSize()){
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("Offline tasks & extensions",style=MaterialTheme.typography.titleLarge)
+                Text("Installed native models and trusted extensions share one task interface. File recognition can feed translation and speech automatically. External executables run with your account permissions.")
+                OutlinedButton(enabled=!busy,onClick={session.loadNative(nativeProviders)}){Text("Refresh installed engines")}
+                state.providers.forEach{binding->
+                    OutlinedButton(enabled=!busy,onClick={session.selectProvider(binding.key)}){
+                        Text(binding.descriptor.label + if(state.isTrusted(binding)) " · ready" else " · not trusted")
+                    }
+                }
                 Text("Registered extensions",style=MaterialTheme.typography.titleMedium)
-                registered.forEach { path ->
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled=!busy,onClick={open(Path.of(path),false)},modifier=Modifier.weight(1f)) {Text(path,maxLines=2)}
+                registered.forEach{path->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedButton(enabled=!busy,onClick={open(Path.of(path),false)},modifier=Modifier.weight(1f)){Text(path,maxLines=2)}
                         TextButton(enabled=!busy,onClick={
-                            try {
-                                registry.forget(path)
-                                if(state.binding?.provider?.root?.toString()==path)session.forget()
-                            } catch(e:Exception){session.error(e.message ?: e.toString())}
-                        }) {Text("Forget")}
+                            try{registry.forget(path);session.forget("exe:$path")}catch(e:Exception){session.error(e.message ?: e.toString())}
+                        }){Text("Forget")}
                     }
                 }
-                OutlinedButton(enabled=!busy,onClick={
-                    chooseFile(null,"Choose offline provider folder",directoriesOnly=true)?.let {open(it,true)}
-                }) {Text("Register provider folder")}
-                state.binding?.let { binding ->
+                OutlinedButton(enabled=!busy,onClick={chooseFile(null,"Choose offline provider folder",directoriesOnly=true)?.let{open(it,true)}}){Text("Register provider folder")}
+                state.binding?.let{binding->
                     Text(binding.descriptor.label,style=MaterialTheme.typography.titleMedium)
-                    Text(binding.provider.root.toString())
-                    Row {
-                        Checkbox(state.trusted,session::trust,enabled=!busy)
-                        Text("I trust this provider and permit local code execution.")
-                    }
-                    binding.descriptor.operations.forEach { op ->
-                        FilterChip(selected=state.operation==op,enabled=!busy,onClick={session.select(op)},label={Text("${op.label} · ${op.kind}")})
-                    }
+                    if(!binding.builtIn)Row{Checkbox(state.trusted,session::trust,enabled=!busy);Text("Trust this provider for this session.")}
+                    binding.descriptor.operations.forEach{op->FilterChip(selected=state.operation==op,enabled=!busy,onClick={session.select(op)},label={Text(op.label)})}
                 }
-                state.operation?.let { op ->
+                state.operation?.let{op->
                     if(op.sources.isNotEmpty()){
-                        Text("Source language")
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                            op.sources.forEach {code->FilterChip(state.source==code,{session.setSource(code)},enabled=!busy,label={Text(code)})}
-                        }
-                    }else OutlinedTextField(state.source,session::setSource,enabled=!busy,label={Text("Source language (optional)")},singleLine=true)
+                        Text("Input language")
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){op.sources.forEach{code->FilterChip(state.source==code,{session.setSource(code)},enabled=!busy,label={Text(code)})}}
+                    }else if(op.taskKind()!=OfflineTaskKind.SPEECH)OutlinedTextField(state.source,session::setSource,enabled=!busy,label={Text("Source language (optional)")})
                     if(op.targets.isNotEmpty()){
-                        Text("Target language")
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                            op.targets.forEach {code->FilterChip(state.target==code,{session.setTarget(code)},enabled=!busy,label={Text(code)})}
-                        }
-                    }else OutlinedTextField(state.target,session::setTarget,enabled=!busy,label={Text("Target language (optional)")},singleLine=true)
-                    if(op.input=="text") OutlinedTextField(state.text,session::setText,enabled=!busy,label={Text("Input text")},modifier=Modifier.fillMaxWidth(),minLines=3)
+                        Text("Output language")
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){state.primaryTargets.forEach{code->FilterChip(state.target==code,{session.setTarget(code)},enabled=!busy,label={Text(code)})}}
+                    }else if(op.taskKind()!=OfflineTaskKind.RECOGNITION)OutlinedTextField(state.target,session::setTarget,enabled=!busy,label={Text("Target language (optional)")})
+                    if(op.input=="text")OutlinedTextField(state.text,session::setText,enabled=!busy,label={Text("Input text")},modifier=Modifier.fillMaxWidth(),minLines=3)
                     else{
-                        OutlinedButton(enabled=!busy,onClick={chooseFile(null,"Choose module input file")?.let(session::setInput)}) {Text("Choose input file")}
+                        OutlinedButton(enabled=!busy,onClick={chooseFile(null,"Choose task input file")?.let(session::setInput)}){Text("Choose input file")}
                         Text(state.input?.fileName?.toString() ?: "No input file chosen")
                     }
-                    Button(enabled=state.canRun,onClick=session::run) {Text("Run selected extension")}
-                }
-                if(busy) OutlinedButton(onClick=session::cancel) {Text("Cancel")}
-                state.output?.let {out->
-                    SelectionContainer {Text(out.text)}
-                    val file=out.file
-                    if(file!=null) OutlinedButton(enabled=!busy,onClick={
-                        chooseSaveFile(null,"Save module output",file.fileName.toString())?.let {dest->
-                            session.save { result -> withContext(Dispatchers.IO) {Files.copy(requireNotNull(result.file),dest,StandardCopyOption.REPLACE_EXISTING)} }
+                    if(state.translators.isNotEmpty()){
+                        Text("Translate recognized text (optional)")
+                        FilterChip(state.translation==null,{session.setTranslation(null)},enabled=!busy,label={Text("Original only")})
+                        state.translators.forEach{choice->FilterChip(state.translation==choice,{session.setTranslation(choice)},enabled=!busy,label={Text(state.label(choice))})}
+                        state.translation?.let{choice->
+                            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                state.targets(choice).forEach{code->FilterChip(state.translationTarget==code,{session.setTranslationTarget(code)},enabled=!busy,label={Text(code)})}
+                            }
                         }
-                    }){Text("Save output file")}
-                    else OutlinedButton(enabled=!busy,onClick={session.setText(out.text)}){Text("Use output as next text input")}
+                    }
+                    if(state.voices.isNotEmpty()){
+                        Text("Generate spoken audio (optional)")
+                        FilterChip(state.voice==null,{session.setVoice(null)},enabled=!busy,label={Text("Text only")})
+                        state.voices.forEach{choice->FilterChip(state.voice==choice,{session.setVoice(choice)},enabled=!busy,label={Text(state.label(choice))})}
+                    }
+                    Button(enabled=state.canRun,onClick=session::run){Text("Run offline task")}
                 }
-                state.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
+                if(busy)OutlinedButton(onClick=session::cancel){Text("Cancel")}
+                state.output?.let{out->
+                    out.stages.forEach{stage->Text(stage.label,style=MaterialTheme.typography.titleMedium);SelectionContainer{Text(stage.text)}}
+                    out.artifact?.let{file->OutlinedButton(enabled=!busy,onClick={
+                        chooseSaveFile(null,"Save task output",file.name)?.let{dest->
+                            session.save{result->withContext(Dispatchers.IO){Files.copy(requireNotNull(result.artifact).toPath(),dest,StandardCopyOption.REPLACE_EXISTING)}}
+                        }
+                    }){Text("Save output file")}}
+                    if(out.text.isNotBlank())OutlinedButton(enabled=!busy,onClick={session.setText(out.text)}){Text("Use output as next text input")}
+                }
+                state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 OutlinedButton(onClick=onClose){Text("Close")}
             }
         }
