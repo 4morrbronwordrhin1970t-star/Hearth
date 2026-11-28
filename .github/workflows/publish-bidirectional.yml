@@ -1,0 +1,111 @@
+name: Publish bidirectional offline edition
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Desktop Windows and macOS"]
+    types: [completed]
+    branches: [hearth-local-modules]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: offline-bidirectional-2
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.id == 46121393885 && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Require exact successful build
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/46121393885" | jq -e '.conclusion == "success" and .head_sha == "4270f1f45bc09e8898b5db8adf1507bba1571350"'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 4270f1f45bc09e8898b5db8adf1507bba1571350
+          persist-credentials: false
+      - name: Collect exact verified builds and model packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p downloads android windows models reverse
+          fetch() {
+            local id="$1" sha="$2" dest="$3"
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$dest.zip"
+            echo "$sha  $dest.zip" | sha256sum -c -
+            unzip -q "$dest.zip" -d "$dest"
+            rm "$dest.zip"
+          }
+          fetch 15251558840 06288a5792b51a7ad204d656f7d0d7436a2e66bc1618a78b450a0fb6b5ee3c61 android
+          read -r id digest < <(gh api "repos/$GH_REPO/actions/runs/46121393885/artifacts" --jq '.artifacts[] | select(.name=="hearth-desktop-windows-latest" and .expired==false) | [.id,.digest] | @tsv')
+          test -n "$id"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          fetch "$id" "${digest#sha256:}" windows
+          fetch 15249121332 4397c9b62482c37b86cb24c7b41ead6f19755fb7499307b5e800a3b3d1b0b4b1 models
+          cp android/Hearth-Offline-Android-arm64.apk downloads/
+          cp android/Hearth-Offline-Extension-Example.apk downloads/
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          for ext in ("msi","exe"):
+              files=list(Path("windows").rglob("*."+ext))
+              assert len(files)==1,files
+              shutil.copy2(files[0],Path("downloads")/("Hearth-Offline-Windows-x64."+ext))
+          for name in ("small100-int8.zip","espeak-ng.zip","tesseract.zip","whisper.zip"):
+              src=list(Path("models").rglob(name));assert len(src)==1,src
+              shutil.copy2(src[0],Path("downloads")/name)
+          PY
+          gh release download offline-modules-preview-1 --pattern opus-latin-en.zip --dir downloads
+          echo "235b8223a4d7d028f8a44524f24c9118ae31993a011dc557138290ae15cc6098  downloads/opus-latin-en.zip" | sha256sum -c -
+      - name: Package pinned English to Latin model
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://huggingface.co/manancode/opus-mt-en-itc-ctranslate2-android/resolve/644a2fcb24fe5cd149f7a417d0fa2e7491b8180b'
+          while read -r hash file; do
+            curl --fail --location --retry 4 --connect-timeout 20 --max-time 180 --output "reverse/$file" "$base/$file"
+            echo "$hash  reverse/$file" | sha256sum -c -
+          done <<'PINS'
+          bf81e915c6ee9c09a5ae4086d7b509a76e527db035cefa9f1a0dc7168b0ca940 model.bin
+          8f6496adfc930cbfecbe8281112197705c488fab47d34b4829b06d7f478909af config.json
+          6d8f11fc995cbce708cb0f0e2be5632e49f37eeae4c9ec0bde976972049c4c55 source.spm
+          92bf36059a9590890b4a328a21a8b1b9bc5a47a061781631778fb9884637fd18 target.spm
+          016fb005bc167802cafe313a160cf2177de82880d69df7d2ab8a2a1f3873346b shared_vocabulary.json
+          0845fbb6eedf536858cfc1047e5876ee06de74a19e874f15ff149fa078fe7abd README.md
+          c9b40b7534c0cbf4f617e1993b7bb8c6df6e02e400e4ad tokenizer_config.json
+          PINS
+          python3 scripts/pack-local-module.py create reverse downloads/opus-english-latin.zip --id ct2-local-opus-en-latin-int8 --label 'OPUS-MT English to Latin (INT8)' --source en --target la --adapter ct2-marian-latin-v1 --license Apache-2.0 --origin https://huggingface.co/manancode/opus-mt-en-itc-ctranslate2-android
+          python3 scripts/pack-local-module.py verify downloads/opus-english-latin.zip
+      - name: Write normal installation guide and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > downloads/README-zh.md <<'GUIDE'
+          # Hearth 离线双向翻译版
+          
+          Android：安装 ARM64 FOSS APK。Windows：安装 EXE 或 MSI（二选一）。
+          
+          ## 文字翻译
+          在 Models / CT2 模型库导入三个模型：small100-int8.zip、opus-latin-en.zip、opus-english-latin.zip。Windows 若 SMaLL-100 要求文件夹，则先解压并选择模型目录。选择任一已安装 CT2 模型作为本地翻译器，在主文字翻译页面选择输入及输出语言即可；程序会自动选择直译或多步路径，无需手动中转英语。包括拉丁语、英语、中文、韩语、法语等。模型翻译质量取决于实际训练数据，拉丁语尤其可能出现语法或用词错误。
+          
+          ## 图片和语音
+          Windows：分别解压并注册 tesseract.zip、espeak-ng.zip、whisper.zip（Models → Offline extensions → Register provider folder），选择包含 hearth-plugin.json 的文件夹。Whisper 示例为英语音频识别，其他语言使用内置多语言模型。Android：使用内置 OCR、语音模型库以及安装好的系统离线语音引擎。独立示例 APK 可选。
+          
+          ## 扩展
+          新模型按 docs/local-modules.md 制作数据包，独立引擎按 docs/offline-extensions.md 接入。Windows 仅运行可信本地插件。首次准备模型需要下载，准备好后可断网使用。
+          
+          本版 Android 和 Windows 的构建来源固定；语音及 OCR 模块复用已经通过 Windows 实际运行测试的版本。拉丁语反向模型及自动路径已在 VPS 本地验证；尚未完成新版本手机的实际运行测试。
+          GUIDE
+          (cd downloads; sha256sum * > SHA256SUMS.txt)
+      - name: Publish one complete download set
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create offline-bidirectional-2 --target 4270f1f45bc09e8898b5db8adf1507bba1571350 --title 'Hearth offline bidirectional edition' --notes-file downloads/README-zh.md --prerelease --draft
+          gh release upload offline-bidirectional-2 downloads/*
+          gh release edit offline-bidirectional-2 --draft=false
+          gh release view offline-bidirectional-2 --json url,assets --jq '{url,assets:[.assets[]|{name,size}]}'
