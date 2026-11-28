@@ -144,13 +144,25 @@ class MainActivity : AppCompatActivity() {
     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
     catch (e: Exception) { preferencesError = e.message ?: e.toString() }
    }
+   var bundledReady by remember { mutableStateOf(false) }
+   var bundledProgress by remember { mutableStateOf("") }
+   var bundledFailure by remember { mutableStateOf<String?>(null) }
+   LaunchedEffect(preferencesReady,nativeChecked,initializationAttempt) {
+    if(preferencesReady && nativeChecked) {
+     try { com.sal7one.transiber.models.BundledModels.prepare(applicationContext) {bundledProgress=it} }
+     catch(e: CancellationException){throw e}
+     catch(e: Exception){bundledFailure=e.message ?: e.toString()}
+     finally {bundledReady=true}
+    }
+   }
    // Native loading and DataStore initialization can run in parallel. Wait
    // before composing a direct feature entry that may probe native capabilities.
-   if (!preferencesReady || !nativeChecked) {
+   if (!preferencesReady || !nativeChecked || !bundledReady) {
     MaterialTheme {
      Surface(Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-       Text(getString(when {
+       if(preferencesReady && nativeChecked && !bundledReady) Text(if(resources.configuration.locales[0].language=="zh") "正在准备内置模型 · $bundledProgress" else "Preparing included models · $bundledProgress")
+       else Text(getString(when {
         preferencesError != null -> R.string.setup_preferences_failed
         !preferencesReady -> R.string.setup_preferences_loading
         else -> R.string.setup_runtime_loading
@@ -167,11 +179,11 @@ class MainActivity : AppCompatActivity() {
    HearthTheme {
     val uiText = rememberUiText()
     val preferencesFailure by UserPreferences.failures.collectAsState()
-    var modelCheckError by remember { mutableStateOf<String?>(null) }
+    var modelCheckError by remember { mutableStateOf<String?>(bundledFailure) }
     LaunchedEffect(Unit) {
      try {
       val audit = StartupModelAudit.await(applicationContext, retry = true)
-      modelCheckError = audit.modelError ?: audit.preferencesError
+      modelCheckError = bundledFailure ?: audit.modelError ?: audit.preferencesError
      }
      catch (e: kotlinx.coroutines.CancellationException) { throw e }
      catch (e: Exception) { modelCheckError = e.message ?: e.toString() }

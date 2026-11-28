@@ -49,6 +49,7 @@ compose.desktop {
         mainClass = "com.sal7one.hearth.desktop.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe)
+            if (project.file("packaging/bundled").isDirectory) appResourcesRootDir.set(project.layout.projectDirectory.dir("packaging/bundled"))
             packageName = "Hearth"
             packageVersion = providers.gradleProperty("hearthDesktopVersion").orElse("1.0.8").get()
             description = "Independent speech recognition, translation and voice pipelines"

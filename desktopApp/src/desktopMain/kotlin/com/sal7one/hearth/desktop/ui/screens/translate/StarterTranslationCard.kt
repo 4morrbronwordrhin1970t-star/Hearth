@@ -50,7 +50,7 @@ internal fun StarterTranslationCard(
         }
     }
     fun importModels() {
-        chooseFile(null,t("选择基础模型包","Choose starter models"),listOf("zip"))?.let { path ->
+        (com.sal7one.hearth.desktop.DesktopBundledModels.starter() ?: chooseFile(null,t("选择基础模型包","Choose starter models"),listOf("zip")))?.let { path ->
             running=true;progress=0;message=null
             job=scope.launch {
                 try {
@@ -65,14 +65,15 @@ internal fun StarterTranslationCard(
             }
         }
     }
+    val bundled=com.sal7one.hearth.desktop.DesktopBundledModels.starter()!=null
     if(required || expanded || running) {
-        Banner(t("离线翻译需要模型。下载基础包后，直接导入 ZIP。", "Offline translation needs models. Download the starter pack, then import the ZIP."),
+        Banner(if(bundled)t("启用随程序提供的内置翻译模型。","Activate the included translation models.") else t("离线翻译需要模型。下载基础包后，直接导入 ZIP。", "Offline translation needs models. Download the starter pack, then import the ZIP."),
             tone=BannerTone.Neutral, action={
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    HearthButton(t("下载 · 414 MB","Download · 414 MB"),{
+                    if(!bundled) HearthButton(t("下载 · 414 MB","Download · 414 MB"),{
                         runCatching { Desktop.getDesktop().browse(URI(StarterModels.DOWNLOAD)) }.onFailure {message=it.message}
                     },tone=ButtonTone.Secondary,size=ButtonSize.Small,enabled=!locked)
-                    HearthButton(t("导入","Import"),::importModels,tone=ButtonTone.Primary,size=ButtonSize.Small,enabled=!locked)
+                    HearthButton(if(bundled)t("启用内置模型","Enable included models") else t("导入","Import"),::importModels,tone=ButtonTone.Primary,size=ButtonSize.Small,enabled=!locked)
                 }
             })
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -85,7 +86,7 @@ internal fun StarterTranslationCard(
         if(running) LinearProgressIndicator(progress={progress/3f},modifier=Modifier.fillMaxWidth())
         message?.let {Text(it,style=HearthType.small,color=HearthTheme.colors.muted)}
         Spacer(Modifier.height(12.dp))
-    } else if(missing) {
-        HearthButton(t("添加语言","Add languages"),{expanded=true},tone=ButtonTone.Ghost,size=ButtonSize.Small,enabled=!locked)
+    } else {
+        HearthButton(t("更多语言与模型","More languages & models"),onOpenModels,tone=ButtonTone.Ghost,size=ButtonSize.Small,enabled=!locked)
     }
 }

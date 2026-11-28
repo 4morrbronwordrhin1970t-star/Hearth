@@ -45,7 +45,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
     var loaded by remember { mutableStateOf(false) }
     val sections = listOf("Speech", "Translation", "Camera", "Voices")
     var section by rememberSaveable(initialSection) { mutableStateOf(initialSection.takeIf { it in sections } ?: "Speech") }
-    var browseAll by rememberModelBrowseBoolean("browse-all", false)
+    var browseAll by rememberModelBrowseBoolean("browse-all", true)
     var tools by remember { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(onTranslationSelected != null) {
@@ -75,7 +75,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(text(UiR.string.model_library_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            if (ByokPolicy.FEATURE_BYOK) TextButton(onClick = onDownloads) { Text(text(UiR.string.model_download_queue)) }
+            TextButton(onClick = onDownloads) { Text(text(UiR.string.model_download_queue)) }
             Box {
                 IconButton(onClick = { tools = true }) { Icon(Icons.Default.MoreVert, text(UiR.string.library_tools)) }
                 DropdownMenu(tools, onDismissRequest = { tools = false }) {
@@ -94,6 +94,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
             LaunchedEffect(repairRevision) { if (repairRevision > 0) scroll.scrollTo(0) }
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (BundledModels.present(context) && onTranslationSelected == null) BundledModelActions(onVoices)
                 if (!loaded) { if (error == null) LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
                 val simpleTask = (section == "Speech" || section == "Translation") && onTranslationSelected == null
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {

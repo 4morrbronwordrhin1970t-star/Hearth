@@ -1,28 +1,10 @@
-# Hearth 离线翻译 · 快速上手
+# Hearth 全量内置版 · 快速上手
 
-## 两种使用界面
+只下载与你设备对应的安装包，不需要另外下载基础模型 ZIP。首次启动自动校验并准备内置资源。建议预留至少 2 GB 空间。原有模型、主题与布局设置保留。
 
-默认保留 Hearth 原版布局。进入设置 → 外观（Appearance）→ 使用界面（Workspace），选择「简洁翻译」（Quick translation），以后打开即进入原有文字翻译页面。Android 在文字输入区点击麦克风开始语音翻译（首次需授予麦克风权限并已安装语音识别模型），相机按钮打开原有相机识别，面对面按钮打开原有双向旋转屏幕。语音和面对面沿用文字页选择的语言，返回时保留文字草稿。Windows 使用原有语音字幕、图片与音频任务和屏幕识别入口。两端都可随时切换回原版布局，模型、主题及其他设置保持不变。
+- Android：内置 SMaLL-100 多语言模型、英拉双向模型、Whisper base Q5_1 多语言录音识别及 PaddleOCR 的拉丁、中文/英文/日文、阿拉伯和西里尔文字模型。朗读使用随包提供的 eSpeak Android APK（GPL），在模型管理点「安装内置朗读」，由 Android 系统确认安装；打开 eSpeak 初始化一次并在系统语音设置选择 eSpeak。已有离线系统声音可直接使用。韩语文字翻译已包含；Android 原有 PaddleOCR 尚未提供韩文识别模型。
+- Windows：内置同一翻译模型及多语言 Whisper base；图片与语音任务直接提供 Tesseract（拉丁、英语、法语、中文、韩语）及 eSpeak NG，无需注册外部目录。语音设置可选择 eSpeak NG (included)。
+- 设置 → 外观 → 使用界面：可在原版与简洁翻译之间切换。
+- 更多模型：文字翻译的设置中点「更多语言与模型」（More languages & models），模型库按任务、语言等筛选。Android 保持无 INTERNET 权限，额外模型通过原有浏览器下载与导入入口获取；Windows 使用模型库内的 Download 按钮。高级模型仍需按需下载，不是使用基础翻译的前置条件。
 
-缺少文字模型时，Android 点击「准备翻译模型」打开原有样式的设置弹层；Windows 使用原有提示条的下载与导入按钮。安装后引导自动收起。
-
-## 只想翻译文字？准备这两样就够了
-
-1. 安装对应的主程序：Android 选择 Hearth-Offline-Android-arm64.apk；Windows 选择 Hearth-Offline-Windows-x64.exe（也可使用 MSI，两者任选其一）。
-2. 打开文字翻译页面，按缺少模型的提示点击下载（Download models），下载 **Hearth-Starter-Models.zip**（约 414 MB），返回应用点击“导入并启用”（Import and activate），选择这个 ZIP，**不用解压**。
-3. 等到模型准备完成，即可选择语言、输入文字并翻译。以后不需要重复下载，也不需要账号、API 密钥、语音或 OCR 模型。已装好多语言模型的用户可直接点击“使用已安装模型”。
-
-基础包包含 SMaLL-100 多语言模型和两个拉丁语方向模型；程序自动选择可用的直译或中转路径。拉丁语的模型质量有限。Android 主程序本身没有联网权限，因此首次下载由浏览器完成；安装后可断网使用。导入时需要额外磁盘空间，建议预留至少 1.5 GB。
-
-## 需要图片识别、录音转文字或朗读时再添加
-
-在简洁翻译布局中可直接打开图片和语音入口，文件任务位于文字页的翻译设置内（Android）或 Image & audio 按钮（Windows）；原版布局仍可从模型管理的扩展入口打开统一任务工作区。只安装需要的能力，不必把整个模型库下载完。
-
-- Android 图片识别：模型管理 → Camera，选择所需文字对应的 OCR 模型并按页面下载或导入；返回相机或任务页识别图片。
-- Android 录音识别：模型管理 → Speech，选择语言对应的语音识别模型（例如 Vosk）；实时录音使用字幕/对话入口。批处理文件入口支持规定格式的 WAV。
-- Android 朗读：语音设置选择设备已安装的离线声音，或添加兼容的本地语音模型。设备未安装某种语言的离线声音时需另行准备。
-- Windows：分别下载所需的 tesseract.zip（图片识别）、whisper.zip（录音识别，示例权重仅英语）或 espeak-ng.zip（语音合成）；解压对应 ZIP，在“图片与语音任务”中点击 Register provider folder，选择包含 hearth-plugin.json 的目录，明确确认信任，再选择操作。可将识别、翻译、朗读组合为任务。
-
-## 高级功能
-
-单独的模型 ZIP 和扩展包仍提供下载，兼容旧版；无需卸载已有模型。现有引擎、插件管理和实时字幕功能保留。高级模型管理用于自行添加模型，不是首次使用文字翻译的必经步骤。当前版是引导与模型准备改进，不代表 Android 全部真实设备的语音兼容性已经实测。
+模型许可证：SMaLL-100、OPUS-MT、Whisper.cpp 与 PaddleOCR 对应发布页的模型许可；eSpeak Android 来自 [F-Droid](https://f-droid.org/packages/com.reecedunn.espeak/)（对应源码链接见该页）；Windows Tesseract/eSpeak NG 的 SOURCE.txt、MSYS2-PACKAGES.txt 和许可随引擎一起提供。拉丁语翻译质量受模型限制。Android 仍需要用户授予麦克风、相机和朗读引擎安装许可。

@@ -44,7 +44,7 @@ internal object DesktopOfflineProviders {
             }
             for((card,selection) in verified) {
                 val descriptor=capabilities.firstOrNull {it.id==selection.engineId && it.stage==card.stage}
-                val languages=card.languages.filter {it !in setOf("auto","multilingual","und","mul")}.toSet()
+                val languages=if(card.engineId=="whisper-local" && "multilingual" in card.languages) com.sal7one.hearth.desktop.ui.language.whisperLanguageCodes else card.languages.filter {it !in setOf("auto","multilingual","und","mul")}.toSet()
                     .ifEmpty {descriptor?.languages.orEmpty().filter {it !in setOf("auto","multilingual","und","mul")}.toSet()}
                 if(languages.isEmpty())continue
                 when {
@@ -92,7 +92,7 @@ internal object DesktopOfflineProviders {
                     }
                 }
             }
-            result
+            result + DesktopBundledModels.providers()
         }
     private suspend fun execute(pipeline:PipelineService,input:PipelineInput,config:PipelineConfig):PipelineSnapshot {
         val session=pipeline.start(PipelineRequest(input,config))

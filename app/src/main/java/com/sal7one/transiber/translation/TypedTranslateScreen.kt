@@ -177,6 +177,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             FeatureAction(t("实时字幕","Live captions"), Icons.Default.ClosedCaption, {options=false;onLive()})
             FeatureAction(t("图片与语音文件","Image and audio files"), Icons.Default.CameraAlt, {options=false;showOfflineTasks=true})
         }
+        TextButton(onClick={options=false;onModels()}){Text(t("更多语言与模型","More languages & models"))}
         if(starterMissing && isLocal) TextButton(onClick={options=false;showStarter=true}){Text(t("准备常用语言和拉丁语模型","Prepare common languages and Latin"))}
         if (!advanced) {
             Text(label, style=MaterialTheme.typography.titleMedium)

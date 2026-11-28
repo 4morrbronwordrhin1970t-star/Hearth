@@ -36,12 +36,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+class IncludedVoice(val languages:Set<String>,val synthesize:suspend (String,String)->GeneratedAudio)
+
 /** Independent desktop adapters. Native handles are private to this owner, never shared with Android. */
 class DesktopEngines(
     credentials: CredentialResolver,
     val appDataDirectory: Path = defaultDataDirectory(),
     /** Where verified native libraries are extracted. A service worker shares the app's copy while keeping its own outputs private. */
     nativeRuntimeDirectory: Path = appDataDirectory,
+    private val includedVoice: IncludedVoice? = null,
 ) : PipelineEngines, AutoCloseable {
     private val cloud = DesktopCloud(credentials, appDataDirectory)
     private val voices = DesktopVoiceCache(appDataDirectory)
@@ -188,7 +191,7 @@ class DesktopEngines(
                 defaultEndpoint = "http://127.0.0.1:8787/speech", defaultModel = "inclusionAI/Ming-3.0-tts-0.5B"),
             EngineDescriptor("system-tts", "Installed system voices", PipelineStage.TTS, EngineKind.SYSTEM,
                 available = DesktopSystemSpeech.available, unavailableReason = if (DesktopSystemSpeech.available) null else "System speech is available on Windows and macOS"),
-        )
+        ) + listOfNotNull(includedVoice?.let { EngineDescriptor("espeak-bundled","eSpeak NG (included)",PipelineStage.TTS,EngineKind.LOCAL,languages=it.languages) })
     }
 
     override suspend fun recognize(input: PipelineInput, selection: EngineSelection, sourceLanguage: String, emit: suspend (SpeechSegment) -> Unit) {
@@ -530,6 +533,7 @@ class DesktopEngines(
         require(text.isNotBlank()) { "Read aloud needs text" }
         if (selection.engineId == "openai-tts") return cloud.synthesize(text, selection, voiceId)
         if (selection.engineId == "ming-tts") return cloud.synthesizeMing(text, selection, language, voiceId)
+        if (selection.engineId == "espeak-bundled") return requireNotNull(includedVoice).synthesize(text,language)
         if (selection.engineId == "system-tts") return DesktopSystemSpeech.synthesize(text, language, voiceId, appDataDirectory)
         if (selection.engineId == "moss-tts-local") {
             requireCpuAcceleration(selection)

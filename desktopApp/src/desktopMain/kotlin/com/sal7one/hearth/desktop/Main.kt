@@ -124,7 +124,8 @@ private fun launchDesktop() = application {
                 store.load()
                 val credentials = DesktopCredentialStore(directory)
                 val models = DesktopModelLibrary(directory)
-                val runtime = DesktopEngines(credentials, directory)
+                DesktopBundledModels.prepare(models,store)
+                val runtime = DesktopEngines(credentials, directory, includedVoice = DesktopBundledModels.voice())
                 engines = runtime
                 val capabilities = runtime.capabilities()
                 lateinit var modelController: DesktopModelController

@@ -12,7 +12,7 @@
  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
  <uses-feature android:name="android.hardware.type.tv" android:required="false" />
  <uses-feature android:name="android.software.leanback" android:required="false" />
- <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent><intent><action android:name="com.sal7one.hearth.OFFLINE_EXTENSION_V1" /></intent></queries>
+ <queries><package android:name="com.reecedunn.espeak" /><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
  <uses-permission android:name="android.permission.CAMERA" />
  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
  <!-- Service-owned overlay windows use the application Back policy, even when the

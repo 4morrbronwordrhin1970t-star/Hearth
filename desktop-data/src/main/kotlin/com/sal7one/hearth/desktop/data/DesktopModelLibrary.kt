@@ -193,6 +193,28 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
         requireNotNull(installedSelection(com.sal7one.hearth.core.modules.StarterModels.MULTILINGUAL))
     }
 
+    suspend fun importBundledSpeech(file: Path): EngineSelection = withContext(Dispatchers.IO) {
+        val card=find("whisper-base-q5_1")
+        installers.getValue(card.id).withLock {
+            val root=modelDirectory(card)
+            Files.createDirectories(root)
+            val pin=card.artifacts.single()
+            val dest=root.resolve(pin.filename)
+            if(!Files.exists(dest)) {
+                val temp=Files.createTempFile(root,".included-",".part")
+                try {
+                    Files.copy(file,temp,StandardCopyOption.REPLACE_EXISTING)
+                    check(Files.size(temp)==pin.bytes && digest(temp)==pin.sha256) {"Included speech model checksum failed"}
+                    Files.move(temp,dest,StandardCopyOption.ATOMIC_MOVE)
+                } finally {Files.deleteIfExists(temp)}
+            }
+            verifyFiles(card,root)
+            val path=runtimePath(card,root)
+            mutableInstallations.update {it+(card.id to DesktopModelStatus(true,path))}
+            selection(card,path)
+        }
+    }
+
     private val mutableInstallations = MutableStateFlow<Map<String, DesktopModelStatus>>(emptyMap())
     val installations = mutableInstallations.asStateFlow()
     val downloads = DesktopDownloadStore(directory)

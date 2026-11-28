@@ -77,7 +77,15 @@ internal fun StarterTranslationCard(onModels:()->Unit,onReady:()->Unit) {
                 }
             },modifier=Modifier.fillMaxWidth()){Text(t("使用已安装模型","Use installed models"))}
 
-            Button(enabled=!running,onClick={
+            if(com.sal7one.transiber.models.BundledModels.present(context)) Button(enabled=!running,onClick={
+                running=true;job=scope.launch {
+                    try {com.sal7one.transiber.models.BundledModels.prepare(context,true){status=it};ConversationTranslationSettings.useEverywhere(context,ConversationTranslationSettings.LOCAL,StarterModels.MULTILINGUAL);onReady()}
+                    catch(e:CancellationException){throw e}
+                    catch(e:Exception){status=e.message ?: e.toString()}
+                    finally {running=false;job=null}
+                }
+            },modifier=Modifier.fillMaxWidth()){Text(t("启用内置模型","Enable included models"))}
+            else Button(enabled=!running,onClick={
                 try{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(StarterModels.DOWNLOAD)))}
                 catch(e:Exception){status=e.message}
             },modifier=Modifier.fillMaxWidth()){Text(t("下载模型包 · 414 MB","Download models · 414 MB"))}
