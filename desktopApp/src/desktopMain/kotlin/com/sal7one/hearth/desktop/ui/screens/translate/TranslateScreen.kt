@@ -32,6 +32,7 @@ internal fun TranslateScreen(
     onDraftChange: (String) -> Unit = {},
     actions: TranslateActions,
     modifier: Modifier = Modifier,
+    setup: @Composable () -> Unit = {},
 ) {
     PageScaffold(modifier, bottom = 40) {
         PageHeader(
@@ -42,6 +43,9 @@ internal fun TranslateScreen(
                 LanguagePairPicker(state.languages, actions.onSourceLanguage, actions.onTargetLanguage, actions.onSwapLanguages, enabled = !state.busy)
             },
         )
+
+        setup()
+        Spacer(Modifier.height(14.dp))
 
         state.error?.let { message ->
             Banner(message, tone = BannerTone.Err)

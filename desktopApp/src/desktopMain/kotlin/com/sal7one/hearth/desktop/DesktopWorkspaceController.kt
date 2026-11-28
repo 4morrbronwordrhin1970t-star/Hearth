@@ -16,7 +16,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 internal data class IntegrationView(val baseUrl: String, val overlayUrl: String)
-private data class WorkspaceRequest(val input: WorkspaceInput, val text: String, val audioPath: String, val deviceId: String?)
+private data class WorkspaceRequest(val input: WorkspaceInput, val text: String, val audioPath: String, val deviceId: String?, val includeVoice: Boolean = true)
 internal data class DesktopUiState(
     val snapshot: PipelineSnapshot? = null,
     val starting: Boolean = false,
@@ -109,12 +109,12 @@ internal class DesktopWorkspaceController(
         mutableState.update { it.copy(notice = "Credential removed") }
     }
 
-    fun start(input: WorkspaceInput, text: String, audioPath: String, deviceId: String?) {
+    fun start(input: WorkspaceInput, text: String, audioPath: String, deviceId: String?, includeVoice: Boolean = true) {
         if (!owner.isActive) return
         if (state.value.importingSetup) { showError("Wait for setup verification to finish"); return }
         if (state.value.active) { showError("Finish or cancel the current session first"); return }
-        retryRequest = WorkspaceRequest(input, text, audioPath, deviceId)
-        val requestConfig = try { resolveConfig(config.value) } catch (e: Exception) { showError(e.message ?: e.toString()); return }
+        retryRequest = WorkspaceRequest(input, text, audioPath, deviceId, includeVoice)
+        val requestConfig = try { resolveConfig(if (input == WorkspaceInput.TEXT && !includeVoice) config.value.copy(voice = null) else config.value) } catch (e: Exception) { showError(e.message ?: e.toString()); return }
         startFailed = false
         mutableState.update { it.copy(starting = true, error = null, notice = null, finishing = false, cancelling = false,
             microphone = false, systemAudio = false, input = input, sessionConfig = requestConfig) }
@@ -179,7 +179,7 @@ internal class DesktopWorkspaceController(
             return
         }
         // start constructs a fresh capture/flow for microphones; never reuse a consumed stream.
-        start(request.input, request.text, request.audioPath, request.deviceId)
+        start(request.input, request.text, request.audioPath, request.deviceId, request.includeVoice)
     }
 
     fun finishCapture() = action {

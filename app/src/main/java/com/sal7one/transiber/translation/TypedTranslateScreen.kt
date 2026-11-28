@@ -78,14 +78,26 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val selectableTargets=remember(localGraph,languages,source,connectionRevision,localModelId){
         localGraph?.targets(source) ?: languages.filter { ConversationTranslationSettings.supports(context,localModelId,source,it) }.toSet()
     }
+    val isLocal=ConversationTranslationSettings.provider(ConversationTranslationSettings.selected(context))==null
+    val installed=remember(connectionRevision,localModelId,resumeRevision){TranslationOptions.installed(context,localModelId)}
+    val needsSetup=isLocal && !installed && localGraph==null
+    val pairReady=!needsSetup && source!=target && target in selectableTargets
+    val starterMissing=remember(connectionRevision,resumeRevision){com.sal7one.hearth.core.modules.StarterModels.parts.any { part ->
+        com.sal7one.common_jni.translation.Ct2Catalog.find(part.id)?.let { Ct2Package.installed(context,it) } != true
+    }}
+    var showStarter by remember {mutableStateOf(false)}
+    var showOfflineTasks by remember {mutableStateOf(false)}
+    val chinese=context.resources.configuration.locales[0].language=="zh"
+    fun t(cn:String,en:String)=if(chinese)cn else en
     fun update(immediate: Boolean=false) {
+        if(!pairReady){controller.clear();return}
         voice.stop();voiceError=null
         try {controller.update(text,source,target,if(text.isBlank())null else ConversationTranslationSettings.snapshot(context,localModelId),immediate)}catch(e: Exception){controller.clear();controller.error(e)}
     }
-    LaunchedEffect(text,source,target,automatic,connectionRevision,localModelId,resumeRevision,retryRequest,sharedText) {
+    LaunchedEffect(text,source,target,automatic,connectionRevision,localModelId,resumeRevision,retryRequest,sharedText,pairReady) {
         // Consume incoming shared input and its temporary send policy before
         // scheduling any request; an old automatic preference cannot send it.
-        if (sharedText != null) return@LaunchedEffect
+        if (sharedText != null || !pairReady) return@LaunchedEffect
         when(requestPolicy.takeAction(automatic,connectionRevision)) {
             TypedTranslationRequestPolicy.Action.IMMEDIATE -> update(true)
             TypedTranslationRequestPolicy.Action.DEBOUNCED -> update()
@@ -95,6 +107,16 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     }
     DisposableEffect(lifecycle){val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_STOP){voice.stop();controller.pause()};if(event==Lifecycle.Event.ON_START)resumeRevision++};lifecycle.lifecycle.addObserver(observer);onDispose {lifecycle.lifecycle.removeObserver(observer);voice.close();controller.close()}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        if(needsSetup || showStarter) StarterTranslationCard(onModels){showStarter=false;resumeRevision++}
+        if(!needsSetup) {
+            Text(t("文字翻译 · 离线模型","Text translation · offline models"),style=MaterialTheme.typography.titleMedium)
+            if(starterMissing && isLocal && !showStarter) TextButton(onClick={showStarter=true}){Text(t("补齐常用语言和拉丁语模型","Add common languages and Latin"))}
+        }
+        if(needsSetup) return@Column
+        if(!advanced) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={showOfflineTasks=true}){Text(t("图片与语音任务","Image and voice tasks"))}
+            TextButton(onClick=onVoices){Text(t("朗读设置","Read aloud settings"))}
+        }
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             InputChip(false,{picker="source"},label={Text(LanguageCatalog.option(source).nativeName)},modifier=Modifier.semantics {contentDescription=uiText(UiR.string.ui_source_language_1_s_a8c77, uiText.languageName(source))})
             IconButton(onClick={TypedTranslationSettings.swap(context);text=state.output.takeIf(String::isNotBlank) ?: text}) {Icon(Icons.AutoMirrored.Filled.CompareArrows,uiText(UiR.string.ui_swap_languages_efa6c))}
@@ -108,11 +130,12 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             trailingIcon={if(text.isNotBlank())IconButton(onClick={text="";inputOrigin=TypedInputOrigin.TYPED;controller.clear();voice.stop()}){Icon(Icons.Default.Clear,uiText(UiR.string.ui_clear_text_19135))}},
             supportingText={if(text.length>2700)Text("${text.length}/3000")})
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={update(true)},enabled=text.isNotBlank(),modifier=Modifier.heightIn(min=52.dp)){Text(uiText(UiR.string.ui_translate_2be17))}
+            Button(onClick={update(true)},enabled=text.isNotBlank() && pairReady,modifier=Modifier.heightIn(min=52.dp)){Text(uiText(UiR.string.ui_translate_2be17))}
             ReadAloudButtons(uiText(UiR.string.ui_original_c0a80),text.isNotBlank(),{system->voiceError=null;voice.speak(text,source,if(system)com.sal7one.transiber.voice.VoicePlaybackMode.SYSTEM else com.sal7one.transiber.voice.VoicePlaybackMode.CUSTOM)},onVoices)
         }
         Card(Modifier.fillMaxWidth().glassPanel(), colors=CardDefaults.cardColors(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface)) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text(uiText(UiR.string.ui_translation_ac26a),style=MaterialTheme.typography.titleMedium)
+            if(!pairReady)Text(t("请选择可用的翻译语言。","Choose a supported language pair."))
             if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if (advanced) state.executionInfo?.let { Text(it, style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant) }
             SelectionContainer {Text(state.output.ifBlank {if(state.busy)uiText(UiR.string.ui_translating_ae47b) else uiText(UiR.string.ui_your_translation_appears_here_aa064)},style=MaterialTheme.typography.headlineSmall)}
@@ -121,7 +144,8 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
                 TextButton(onClick={context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(uiText(UiR.string.ui_translation_ac26a),state.output))}){Text(uiText(UiR.string.ui_copy_af74f))}
             }
         }}
-        FeatureAction(uiText(UiR.string.ui_translation_settings_2aee9), Icons.Default.Tune, { options=true }, detail=label)
+        if(advanced) FeatureAction(uiText(UiR.string.ui_translation_settings_2aee9), Icons.Default.Tune, { options=true }, detail=label)
+        else TextButton(onClick={options=true}){Text(t("翻译和语音设置","Translation and voice settings"))}
         if(speaking)OutlinedButton(onClick=voice::stop){Text(uiText(UiR.string.ui_stop_speech_3f0d2))}
         (voiceError ?: state.error)?.let {Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics {liveRegion=LiveRegionMode.Polite})}
         if(state.canRetryOnCpu)OutlinedButton(onClick={
@@ -139,6 +163,16 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             choices=CaptionLanguageChoices(if(which=="source")selectableSources else selectableTargets,uiText(UiR.string.ui_1_s_choose_an_explicit_supported_language_eea04, label)),
             onSelect={if(which=="source")TypedTranslationSettings.source(context,it) else TypedTranslationSettings.target(context,it);picker=null},onDismiss={picker=null})}
     }}
+    if(showOfflineTasks) ModalBottomSheet(onDismissRequest={showOfflineTasks=false}) {
+        Column(Modifier.fillMaxWidth().heightIn(max=680.dp).verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text(t("图片识别需要相应的图片模型；录音识别需要语音模型；朗读需要离线语音。请按需要添加，不影响文字翻译。","Image recognition needs an OCR model; transcription needs a speech model; read aloud needs an offline voice. Add only what you need."))
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick={showOfflineTasks=false;onModels()}){Text(t("模型管理","Models"))}
+                TextButton(onClick={showOfflineTasks=false;onVoices()}){Text(t("语音设置","Voices"))}
+            }
+            com.sal7one.transiber.extensions.OfflineExtensionsPanel()
+        }
+    }
     if(options)FeatureOptionsSheet(uiText(UiR.string.ui_translation_settings_2aee9), {options=false}, optionsScroll) {
         if (!advanced) {
             Text(label, style=MaterialTheme.typography.titleMedium)

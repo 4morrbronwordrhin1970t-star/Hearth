@@ -139,6 +139,60 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
         }
     }
 
+    /** Starter pack reuses the verified model library; no new model format or activation policy. */
+    suspend fun importStarterModels(path: Path, progress: (Int, String) -> Unit): EngineSelection = withContext(Dispatchers.IO) {
+        val parent = directory.resolve("models").toFile().apply { check(isDirectory || mkdirs()) }
+        Files.newInputStream(path).use { input ->
+            com.sal7one.hearth.core.modules.StarterModels.install(input,parent,progress) { part, zip ->
+                val existing = catalog.firstOrNull { it.id == part.id }
+                if (existing != null && Files.isDirectory(modelDirectory(existing))) {
+                    val root = modelDirectory(existing)
+                    verifyFiles(existing,root)
+                    mutableInstallations.update { it + (existing.id to DesktopModelStatus(true,runtimePath(existing,root))) }
+                } else if (part.id == com.sal7one.hearth.core.modules.StarterModels.MULTILINGUAL) {
+                    val card = find(part.id)
+                    installers.getValue(card.id).withLock {
+                        val root = modelDirectory(card)
+                        val stage = Files.createTempDirectory(parent.toPath(),".starter-")
+                        try {
+                            val pins = card.artifacts.associateBy { it.filename }
+                            val seen = mutableSetOf<String>()
+                            val owner = currentCoroutineContext()
+                            ZipInputStream(zip.inputStream().buffered()).use { archive ->
+                                while (true) {
+                                    owner.ensureActive()
+                                    val entry = archive.nextEntry ?: break
+                                    require(!entry.isDirectory && seen.add(entry.name))
+                                    if(entry.name=="hearth-translation.json") {
+                                        val manifest = Json.parseToJsonElement(archive.readNBytes(16385).toString(Charsets.UTF_8)).jsonObject
+                                        require(manifest["modelId"]?.jsonPrimitive?.content==card.id && manifest["schemaVersion"]?.jsonPrimitive?.int==1)
+                                    } else {
+                                        val pin = pins[entry.name] ?: error("Unexpected model component")
+                                        Files.newOutputStream(stage.resolve(pin.filename)).use { out ->
+                                            var total=0L;val buffer=ByteArray(65536)
+                                            while(true){owner.ensureActive();val n=archive.read(buffer);if(n<0)break;total+=n;require(total<=pin.bytes);out.write(buffer,0,n)}
+                                            require(total==pin.bytes)
+                                        }
+                                    }
+                                    archive.closeEntry()
+                                }
+                            }
+                            require(seen==pins.keys+"hearth-translation.json")
+                            verifyFiles(card,stage)
+                            if(Files.exists(root)) { verifyFiles(card,root) }
+                            else Files.move(stage,root,StandardCopyOption.ATOMIC_MOVE)
+                            mutableInstallations.update {it+(card.id to DesktopModelStatus(true,root))}
+                        } finally {stage.toFile().deleteRecursively()}
+                    }
+                } else {
+                    val result=importLocalModule(zip.toPath())
+                    check(result.modelId==part.id)
+                }
+            }
+        }
+        requireNotNull(installedSelection(com.sal7one.hearth.core.modules.StarterModels.MULTILINGUAL))
+    }
+
     private val mutableInstallations = MutableStateFlow<Map<String, DesktopModelStatus>>(emptyMap())
     val installations = mutableInstallations.asStateFlow()
     val downloads = DesktopDownloadStore(directory)

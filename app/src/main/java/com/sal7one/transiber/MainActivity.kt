@@ -185,13 +185,13 @@ class MainActivity : AppCompatActivity() {
     }
     var route by rememberSaveable(stateSaver = listSaver(
      save = { state: AppNavigation -> state.save() }, restore = { AppNavigation.restore(it) }
-    )) { mutableStateOf(AppNavigation.initial(intent.getIntExtra("page", 0))) }
+    )) { mutableStateOf(AppNavigation.initial(intent.getIntExtra("page", if (!ByokPolicy.FEATURE_BYOK && !TvControls.isTvDevice(this@MainActivity)) 11 else 0))) }
     val layout = rememberNavigationLayout()
     val television = remember { TvControls.isTvDevice(this@MainActivity) }
     var fullInterface by rememberSaveable { mutableStateOf(false) }
     val tvUi = com.sal7one.transiber.ui.useTvInterface(television, fullInterface)
     val simple = tvUi || layout == NavigationLayout.SIMPLE
-    var showHome by rememberSaveable { mutableStateOf(!intent.hasExtra("page")) }
+    var showHome by rememberSaveable { mutableStateOf(!intent.hasExtra("page") && (ByokPolicy.FEATURE_BYOK || television)) }
     var homeDestination by rememberSaveable { mutableStateOf<Int?>(null) }
     var homeEntry by rememberSaveable { mutableIntStateOf(0) }
     var quickSettings by rememberSaveable { mutableStateOf(false) }
