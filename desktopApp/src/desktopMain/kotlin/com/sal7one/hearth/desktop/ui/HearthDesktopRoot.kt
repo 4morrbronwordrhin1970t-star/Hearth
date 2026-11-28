@@ -26,6 +26,7 @@ import com.sal7one.hearth.desktop.copyToClipboard
 import com.sal7one.hearth.desktop.finalTranscript
 import com.sal7one.hearth.desktop.openPath
 import com.sal7one.hearth.desktop.useVerifiedModel
+import com.sal7one.hearth.core.PipelineConfig
 import com.sal7one.hearth.core.PipelineStage
 import com.sal7one.hearth.core.EngineSelection
 import com.sal7one.hearth.desktop.ui.screens.models.ModelsActions
