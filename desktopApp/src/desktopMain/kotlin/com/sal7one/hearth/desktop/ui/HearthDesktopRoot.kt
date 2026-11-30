@@ -262,8 +262,23 @@ internal fun HearthDesktopRoot(
         installations = installations,
     ).copy(inputLabel = if ((if (workspace.active) workspace.input ?: captureSource else captureSource) == WorkspaceInput.SYSTEM_AUDIO) systemAudioLabel else "Microphone")
 
+    LaunchedEffect(managedInstallations,library.transfers,workspace.active) {
+        if(!workspace.active) {
+            val textModel=models.verifiedSelection(com.sal7one.hearth.core.modules.StarterModels.MULTILINGUAL)
+            val speechModel=models.verifiedSelection("whisper-base-q5_1")
+            val current=controller.config.value
+            if((current.translation==null && textModel!=null) || (current.speech==null && speechModel!=null)) {
+                controller.updateConfig { value ->
+                    val first=value.translation==null && textModel!=null
+                    value.copy(translation=value.translation ?: textModel,speech=value.speech ?: speechModel,
+                        sourceLanguage=if(first)"en" else value.sourceLanguage,
+                        targetLanguage=if(first && value.targetLanguage=="en") (if(java.util.Locale.getDefault().language=="zh")"zh" else "fr") else value.targetLanguage)
+                }.join()
+            }
+        }
+    }
     val libraryState = modelsState(
-        catalog = models.library.catalog,
+        catalog = models.library.catalog.filter {it.family!="setup-package"},
         installations = installations,
         config = config,
         transfers = library.transfers.values,
@@ -953,6 +968,7 @@ internal fun HearthDesktopRoot(
                 DesktopScreen.TRANSLATION_SETTINGS -> TranslationScreen(state = translation, actions = translationActions)
                 DesktopScreen.VOICES -> VoicesScreen(state = voices, actions = voicesActions)
                 DesktopScreen.MODELS -> ModelsScreen(state = libraryState, actions = modelsActions,
+                    recommended = {com.sal7one.hearth.desktop.ui.screens.models.RecommendedDownloads(models,controller,onQueue={navigate(DesktopScreen.DOWNLOADS)})},
                     nativeProviders = { com.sal7one.hearth.desktop.DesktopOfflineProviders.installed(controller,models) })
                 DesktopScreen.PRESETS -> PresetsScreen(state = presets, actions = presetsActions)
                 DesktopScreen.DOWNLOADS -> DownloadsScreen(state = downloads, actions = downloadsActions)

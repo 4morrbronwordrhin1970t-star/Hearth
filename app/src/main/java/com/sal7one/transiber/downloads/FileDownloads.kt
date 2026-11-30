@@ -25,6 +25,7 @@ import com.sal7one.transiber.models.VoskPublisherPackage
 import com.sal7one.transiber.translation.LocalTranslationModels
 import com.sal7one.transiber.translation.MarianPackage
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.io.File
 
@@ -72,7 +73,7 @@ class FileDownloads(private val context: Context) {
  val folderUri: Uri? get() = locationPrefs.getString("folder_uri", null)?.let(Uri::parse)
  val locationLabel: String get() = locationPrefs.getString("folder_label", null) ?: "Downloads/Hearth"
  fun chooseFolder(uri: Uri) {
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
   context.contentResolver.takePersistableUriPermission(uri, flags)
   val folder = DocumentFile.fromTreeUri(context, uri) ?: error("Cannot open selected folder")
@@ -91,12 +92,14 @@ class FileDownloads(private val context: Context) {
 
  fun enqueue(spec: DownloadSpec, modelPackage: Boolean = false, installModelId: String = "", duplicate: Boolean = false): Long {
   com.sal7one.transiber.caption.SpeechAbiPolicy.requireCatalogModel(installModelId)
-  check(ByokPolicy.FEATURE_BYOK) { "Downloads are unavailable in the offline build" }
+  check(ByokPolicy.MODEL_DOWNLOADS) { "Downloads are unavailable in the offline build" }
   if (installModelId == DownloadAssets.MAGPIE_TOKENIZER) com.sal7one.transiber.voice.MagpiePolicy.requireAllowed(context, "Magpie tokenizer download")
   VoiceCatalog.find(installModelId)?.let { com.sal7one.transiber.voice.LocalVoiceFamilies.requireAllowed(context,it.family,"speech model download") }
   if (com.sal7one.transiber.translation.Ct2Package.part(installModelId) != null) com.sal7one.transiber.translation.Ct2Package.requireRuntime(context)
+  if (com.sal7one.hearth.core.modules.StarterModels.download(installModelId)!=null) com.sal7one.transiber.translation.Ct2Package.requireRuntime(context)
   if (modelPackage || installModelId.isNotBlank()) com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "model downloads")
   val checked = DownloadSpec.parse(spec.url, spec.fileName)
+  require(ByokPolicy.FEATURE_BYOK || (installModelId.isNotBlank() && DownloadAssets.find(installModelId)?.url == checked.url)) { "Choose a pinned model from the library." }
   check(Build.VERSION.SDK_INT >= 29 || folderUri != null) { "Choose a download folder first on Android 9" }
   if (installModelId.isNotEmpty()) {
    val expected = DownloadAssets.find(installModelId)?.url
@@ -157,13 +160,13 @@ class FileDownloads(private val context: Context) {
   update(id) { if (it.optString("phase") in setOf("Downloading", "Verifying", "Installing")) it.put("phase", "Paused") }
  } } }
  fun pause(id: Long) {
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   update(id) { if (it.optString("phase") in setOf("Waiting", "Downloading", "Verifying", "Installing")) it.put("phase", "Paused") }
   DownloadRunner.cancel(id)
  }
  /** Pausing the queue never deletes partial files or verified installed copies. */
  fun pauseAll() {
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   val ids = synchronized(lock) {
    val active = newIds().mapNotNull(String::toLongOrNull).mapNotNull { id -> record(id)?.let { id to it } }
     .filter { (_, saved) -> saved.optString("phase") in setOf("Waiting", "Downloading", "Verifying", "Installing") }
@@ -177,7 +180,7 @@ class FileDownloads(private val context: Context) {
  fun resumeAll() = resumePhases(setOf("Paused", "Interrupted", "Waiting"))
  fun retryFailed() = resumePhases(setOf("Failed", "Interrupted"))
  private fun resumePhases(phases: Set<String>) {
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   val ids = synchronized(lock) {
    val candidates = newIds().mapNotNull(String::toLongOrNull).mapNotNull { id -> record(id)?.let { id to it } }
     .filter { (_, saved) -> saved.optString("phase") in phases }.sortedByDescending { it.first }
@@ -197,13 +200,13 @@ class FileDownloads(private val context: Context) {
   if (ids.isNotEmpty()) DownloadRunner.start(context)
  }
  fun restart(id: Long) {
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   check(!list().any { it.id == id && it.active }) { "Pause the download before restarting" }
   update(id) { it.put("restart", true).put("downloadComplete", false).remove("previousPhase") }
   retry(id)
  }
  fun reinstall(id: Long) {
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   val saved = record(id) ?: error("Download record no longer exists")
   check(saved.optBoolean("downloadComplete") && saved.optString("model").isNotBlank()) { "A complete model download is required to reinstall" }
   check(!list().any { it.id == id && it.active }) { "Pause the download before reinstalling" }
@@ -212,7 +215,7 @@ class FileDownloads(private val context: Context) {
  }
  fun retry(id: Long) {
   com.sal7one.transiber.caption.SpeechAbiPolicy.requireCatalogModel(record(id)?.optString("model").orEmpty())
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   if (record(id)?.optString("model") == DownloadAssets.MAGPIE_TOKENIZER) com.sal7one.transiber.voice.MagpiePolicy.requireAllowed(context, "Magpie tokenizer retry")
   VoiceCatalog.find(record(id)?.optString("model").orEmpty())?.let { com.sal7one.transiber.voice.LocalVoiceFamilies.requireAllowed(context,it.family,"speech model download retry") }
   if (com.sal7one.transiber.translation.Ct2Package.part(record(id)?.optString("model").orEmpty()) != null)
@@ -249,6 +252,12 @@ class FileDownloads(private val context: Context) {
   val installed = if (installedId.isBlank()) DownloadHealth.NOT_INSTALLED else try {
    val modelId = saved.optString("model")
    when {
+    com.sal7one.hearth.core.modules.StarterModels.download(modelId) != null -> {
+     val part = checkNotNull(com.sal7one.hearth.core.modules.StarterModels.download(modelId))
+     require(installedId==part.id)
+     val spec = checkNotNull(com.sal7one.common_jni.translation.Ct2Catalog.find(part.id))
+     spec.verify(com.sal7one.transiber.translation.Ct2Package.directory(context,spec))
+    }
     com.sal7one.transiber.translation.Ct2Package.part(modelId) != null -> {
      val part = checkNotNull(com.sal7one.transiber.translation.Ct2Package.part(modelId))
      require(installedId == part.spec.id) { "Installed CT2 model identity has changed" }
@@ -293,7 +302,7 @@ class FileDownloads(private val context: Context) {
   DownloadInspection(original, installed, originalError, installedError)
  }
  fun list(): List<FileDownload> {
-  if (!ByokPolicy.FEATURE_BYOK) return emptyList()
+  if (!ByokPolicy.MODEL_DOWNLOADS) return emptyList()
   val local = synchronized(lock) { newIds().mapNotNull { it.toLongOrNull()?.let(::record) }.map { j ->
    val savedPhase = j.getString("phase")
    val interrupted = !DownloadRunner.running && (savedPhase in setOf("Downloading", "Verifying", "Installing") ||
@@ -319,7 +328,7 @@ class FileDownloads(private val context: Context) {
   return local.sortedBy { it.id } + legacy.sortedByDescending { it.id }
  }
  fun remove(id: Long) {
-  check(ByokPolicy.FEATURE_BYOK)
+  check(ByokPolicy.MODEL_DOWNLOADS)
   if (id > 0) { synchronized(lock) { manager.remove(id); check(prefs.edit().putStringSet("ids", prefs.getStringSet("ids", emptySet()).orEmpty() - id.toString()).commit()) }; return }
   DownloadRunner.cancel(id)
   record(id)?.optString("uri")?.takeIf(String::isNotBlank)?.let { context.contentResolver.delete(Uri.parse(it), null, null) }
@@ -328,7 +337,7 @@ class FileDownloads(private val context: Context) {
   File(context.filesDir, "download-staging/$id.part.aria2").delete()
  }
  suspend fun installTranslation(id: Long, spec: TranslationModelSpec) = withContext(Dispatchers.IO) {
-  check(ByokPolicy.FEATURE_BYOK) { "Downloads are unavailable in the offline build" }
+  check(ByokPolicy.MODEL_DOWNLOADS) { "Downloads are unavailable in the offline build" }
   com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "model installation")
   val job = currentCoroutineContext()
   context.contentResolver.openInputStream(uri(id))?.use {
@@ -339,6 +348,19 @@ class FileDownloads(private val context: Context) {
   com.sal7one.transiber.caption.SpeechAbiPolicy.requireCatalogModel(modelId)
   com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "model installation")
   VoiceCatalog.find(modelId)?.let { com.sal7one.transiber.voice.LocalVoiceFamilies.requireAllowed(context,it.family,"speech model install") }
+  if(modelId == com.sal7one.hearth.core.modules.StarterModels.VOICE_APK_ID) return@withContext ""
+  com.sal7one.hearth.core.modules.StarterModels.download(modelId)?.let { part ->
+   val job=currentCoroutineContext()
+   val spec=com.sal7one.common_jni.translation.Ct2Catalog.find(part.id)
+   if(spec!=null && com.sal7one.transiber.translation.Ct2Package.installed(context,spec)) spec.verify(com.sal7one.transiber.translation.Ct2Package.directory(context,spec))
+   else context.contentResolver.openInputStream(uri(id))?.use { input ->
+      check(com.sal7one.transiber.translation.Ct2Package.importZip(context,input){job.ensureActive()}.first.id==part.id)
+   } ?: error("Cannot open verified translation package")
+   val config=CaptionConfigStore.config(context).first()
+   if(part.id==com.sal7one.hearth.core.modules.StarterModels.MULTILINGUAL && config.localTranslationModelId.isBlank())
+       com.sal7one.transiber.translation.ConversationTranslationSettings.useEverywhere(context,"local",part.id)
+   return@withContext part.id
+  }
   com.sal7one.transiber.translation.Ct2Package.part(modelId)?.let { part ->
    return@withContext com.sal7one.transiber.translation.Ct2Package.install(context, this@FileDownloads, part.spec).orEmpty()
   }
@@ -421,6 +443,8 @@ class FileDownloads(private val context: Context) {
     val imported = registry.importModel(uri(id), expected)
         ?: error("Whisper model was not registered")
     require(imported.engineType == ModelEngineType.WHISPER && imported.isValid) { "Downloaded file is not a supported Whisper model" }
+    if(CaptionConfigStore.config(context).first().modelId.isBlank())
+        CaptionConfigStore.update(context) { it.copy(engine=CaptionEngineChoice.WHISPER,modelId=imported.id) }
     return@withContext imported.id
    }
    val spec = TranslationCatalog.models.firstOrNull { it.id == modelId } ?: error("Unknown downloadable model: $modelId")
@@ -433,6 +457,12 @@ class FileDownloads(private val context: Context) {
   com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "model selection")
   val modelId = record(item.id)?.optString("model").orEmpty()
   com.sal7one.transiber.caption.SpeechAbiPolicy.requireCatalogModel(modelId)
+  com.sal7one.hearth.core.modules.StarterModels.download(modelId)?.let { part ->
+   val spec=checkNotNull(com.sal7one.common_jni.translation.Ct2Catalog.find(part.id))
+   spec.verify(com.sal7one.transiber.translation.Ct2Package.directory(context,spec))
+   com.sal7one.transiber.translation.ConversationTranslationSettings.useEverywhere(context,"local",part.id)
+   return
+  }
   com.sal7one.transiber.translation.Ct2Package.part(modelId)?.let { part ->
    com.sal7one.transiber.translation.Ct2Package.requireRuntime(context)
    require(com.sal7one.transiber.translation.Ct2Package.installed(context, part.spec)) { "Finish installing all CT2 model files first" }

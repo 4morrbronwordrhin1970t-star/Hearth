@@ -55,12 +55,16 @@ object DesktopExtensionHost {
             }
         })
     }
-    private fun safePath(root: Path, name: String): Path {
+    internal fun validProviderPath(name: String): Boolean {
         val parts = name.split('/')
-        require(name.length <= 1000 && parts.size in 1..24 && parts.all { part ->
+        return name.length <= 1000 && parts.size in 1..24 && parts.all { part ->
             safePart(part) && part.substringBefore('.').uppercase(Locale.ROOT) !in
                 (setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") })
-        }) { "Unsafe provider path: $name" }
+        }
+    }
+    private fun safePath(root: Path, name: String): Path {
+        val parts = name.split('/')
+        require(validProviderPath(name)) { "Unsafe provider path: $name" }
         val result = root.resolve(name).normalize()
         require(result.startsWith(root) && result != root)
         var p = root

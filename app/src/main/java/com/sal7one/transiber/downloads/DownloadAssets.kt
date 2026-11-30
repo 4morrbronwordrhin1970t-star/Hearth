@@ -15,6 +15,9 @@ internal data class DownloadAsset(val id: String, val url: String, val bytes: Lo
 internal object DownloadAssets {
     const val MAGPIE_TOKENIZER = "voice-magpie-tokenizer"
     fun find(id: String): DownloadAsset? {
+        val starter = com.sal7one.hearth.core.modules.StarterModels
+        starter.download(id)?.let { return DownloadAsset(id,it.url,it.bytes,it.sha256,it.bytes * 2) }
+        if (id == starter.VOICE_APK_ID) return DownloadAsset(id,starter.VOICE_APK_URL,starter.VOICE_APK_BYTES,starter.VOICE_APK_SHA256,starter.VOICE_APK_BYTES)
         if (id == MAGPIE_TOKENIZER) return com.sal7one.hearth.tts.magpie.MagpieCatalog.let { catalog ->
             DownloadAsset(id, "${catalog.source}/resolve/${catalog.revision}/magpie_tts_multilingual_357m.nemo",
                 catalog.tokenizerSegmentsBytes, catalog.tokenizerSegmentsSha256, catalog.tokenizer.sumOf { it.bytes }, catalog.ranges, 1470208000L)

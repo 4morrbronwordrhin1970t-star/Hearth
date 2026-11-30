@@ -70,7 +70,7 @@ internal fun SettingsOcrLocalUi(onDownloads: () -> Unit = {}, selected: String? 
             try {
                 val snapshot = withContext(Dispatchers.IO) {
                     OcrCatalog.profiles.filter(models::ready).map { it.id }.toSet() to
-                        if (ByokPolicy.FEATURE_BYOK) downloads.list() else emptyList()
+                        if (ByokPolicy.MODEL_DOWNLOADS) downloads.list() else emptyList()
                 }
                 installed = snapshot.first; records = snapshot.second
             } catch (e: CancellationException) { throw e }
@@ -85,7 +85,7 @@ internal fun SettingsOcrLocalUi(onDownloads: () -> Unit = {}, selected: String? 
     val hiddenRelevant = hiddenRelevantOcrReaders(savedSelection.source, selectedProfile, shown, profiles)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SettingsLayout.cardGap)) {
         SettingsHeading(uiText(UiR.string.ui_ocr_camera_reading_12439),
-            if (ByokPolicy.FEATURE_BYOK) uiText(UiR.string.ui_paddle_for_general_text_manga_for_japanese_bubbles_meiki_for_japa_76763)
+            if (ByokPolicy.MODEL_DOWNLOADS) uiText(UiR.string.ui_paddle_for_general_text_manga_for_japanese_bubbles_meiki_for_japa_76763)
             else uiText(UiR.string.ui_import_the_files_for_your_selected_ocr_engine_below_this_offline_7e9b3))
         Text(uiText(UiR.string.ocr_browser_pack_coverage, profiles.size, profiles.flatMap { it.languages }.toSet().size),
             style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("ocr-pack-coverage"))
@@ -149,7 +149,7 @@ internal fun SettingsOcrLocalUi(onDownloads: () -> Unit = {}, selected: String? 
                             Text(uiText(if (isSelected) UiR.string.ui_selected_9a976 else UiR.string.ui_choose_78b7c))
                         }, modifier = Modifier.heightIn(min = SettingsLayout.touchTarget).testTag("ocr-profile-choose-${profile.id}"))
                         if (pending.isNotEmpty()) OutlinedButton(onClick = onDownloads) { Text(uiText(UiR.string.ui_view_download_progress_fb5a1)) }
-                        if (ByokPolicy.FEATURE_BYOK && !ready && pending.isEmpty()) Button(enabled = !importing && !queuing, onClick = {
+                        if (ByokPolicy.MODEL_DOWNLOADS && !ready && pending.isEmpty()) Button(enabled = !importing && !queuing, onClick = {
                             scope.launch {
                                 queuing = true; error = null
                                 try {
@@ -187,7 +187,7 @@ internal fun SettingsOcrLocalUi(onDownloads: () -> Unit = {}, selected: String? 
             Text(uiText(if (importing) UiR.string.ui_verifying_model_fa771 else UiR.string.ui_import_downloaded_onnx_files_1f3bd))
         }
         Text(uiText(UiR.string.ui_select_all_onnx_files_for_the_selected_engine_together_file_names_c1ec6), style = MaterialTheme.typography.bodySmall)
-        if (ByokPolicy.FEATURE_BYOK) TextButton(onClick = onDownloads) { Text(uiText(UiR.string.ui_downloads_folder_settings_668bd)) }
+        if (ByokPolicy.MODEL_DOWNLOADS) TextButton(onClick = onDownloads) { Text(uiText(UiR.string.ui_downloads_folder_settings_668bd)) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }

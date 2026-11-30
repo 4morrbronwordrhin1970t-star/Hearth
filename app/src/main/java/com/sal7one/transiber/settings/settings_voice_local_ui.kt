@@ -107,7 +107,7 @@ internal fun SettingsVoiceLocalUi(
                 LaunchedEffect(revision, choice.voice) {
                     try {
                         val snapshot = withContext(Dispatchers.IO) {
-                            models.ready(choice.voice) to if (ByokPolicy.FEATURE_BYOK) FileDownloads(context).list() else emptyList()
+                            models.ready(choice.voice) to if (ByokPolicy.MODEL_DOWNLOADS) FileDownloads(context).list() else emptyList()
                         }
                         ready = snapshot.first; records = snapshot.second
                     } catch (e: CancellationException) { throw e }
@@ -133,7 +133,7 @@ internal fun SettingsVoiceLocalUi(
                         Text(uiText(UiR.string.model_browser_revision, VoiceCatalog.revision), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (ByokPolicy.FEATURE_BYOK) {
+                if (ByokPolicy.MODEL_DOWNLOADS) {
                     val relevant = records.filter { row -> required.any { it.id == row.modelId || it.filename == row.title } }
                     val active = relevant.filter { it.active }
                     val failure = relevant.firstOrNull { it.failed && relevant.none { other -> other.modelId == it.modelId && (other.active || other.complete) } }

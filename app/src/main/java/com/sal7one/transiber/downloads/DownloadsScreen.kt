@@ -104,7 +104,7 @@ fun DownloadsScreen(onBrowseModels: () -> Unit = {}, onVoices: () -> Unit = {}) 
   catch (e: Exception) { error = e.message ?: e.toString() }
  }
  LaunchedEffect(Unit) {
-  if (ByokPolicy.FEATURE_BYOK) while(isActive) {
+  if (ByokPolicy.MODEL_DOWNLOADS) while(isActive) {
    try {
     val refreshed = withContext(Dispatchers.IO) {
      val rows = downloads.list()
@@ -117,7 +117,7 @@ fun DownloadsScreen(onBrowseModels: () -> Unit = {}, onVoices: () -> Unit = {}) 
    delay(1000)
   }
  }
- if (!ByokPolicy.FEATURE_BYOK) {
+ if (!ByokPolicy.MODEL_DOWNLOADS) {
   Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
    Text(uiText(UiR.string.ui_import_models_already_on_your_device_35a79))
    FeatureAction(uiText(UiR.string.ui_import_models_721f0), Icons.Default.ViewModule, onBrowseModels)
@@ -136,10 +136,12 @@ fun DownloadsScreen(onBrowseModels: () -> Unit = {}, onVoices: () -> Unit = {}) 
     IconButton(onClick = { options = true }) { Icon(Icons.Default.MoreVert, uiText(UiR.string.library_download_options)) }
     DropdownMenu(options, onDismissRequest = { options = false }) {
      DropdownMenuItem(text = { Text(uiText(UiR.string.ui_folder_30baa)) }, onClick = { options = false; folderSettings = true })
-     DropdownMenuItem(text = { Text(uiText(UiR.string.ui_from_link_b9ad3)) }, onClick = { options = false; directDownload = true })
+     if (ByokPolicy.FEATURE_BYOK) DropdownMenuItem(text = { Text(uiText(UiR.string.ui_from_link_b9ad3)) }, onClick = { options = false; directDownload = true })
     }
    }
   }
+  com.sal7one.transiber.models.RecommendedDownloadsUi()
+  HorizontalDivider()
   Text(uiText(UiR.string.library_queue_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
   error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -292,7 +294,7 @@ fun DownloadsScreen(onBrowseModels: () -> Unit = {}, onVoices: () -> Unit = {}) 
   } }
   item(key = "queue-footer") { Text(uiText(UiR.string.ui_downloads_may_use_mobile_data_installed_models_keep_a_verified_ap_da870), style = MaterialTheme.typography.bodySmall) }
  }
- if(folderSettings && ByokPolicy.FEATURE_BYOK) FeatureOptionsSheet(uiText(UiR.string.ui_download_folder_59317),{folderSettings=false},folderScroll) {
+ if(folderSettings && ByokPolicy.MODEL_DOWNLOADS) FeatureOptionsSheet(uiText(UiR.string.ui_download_folder_59317),{folderSettings=false},folderScroll) {
   OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
    Text(uiText(UiR.string.ui_download_folder_59317), style = MaterialTheme.typography.titleSmall)
    Text(folderLabel)

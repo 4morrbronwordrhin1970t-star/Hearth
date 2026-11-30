@@ -91,7 +91,7 @@ internal fun SettingsTranslateLocalUi(
     var error by remember { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
-        val latestRecords = withContext(Dispatchers.IO) { if (ByokPolicy.FEATURE_BYOK) downloads.list() else emptyList() }
+        val latestRecords = withContext(Dispatchers.IO) { if (ByokPolicy.MODEL_DOWNLOADS) downloads.list() else emptyList() }
         val repairCandidates = repairingInstalls
         val repaired = withContext(Dispatchers.IO) { repairCandidates.filterTo(mutableSetOf()) { id ->
             val related = latestRecords.filter { it.modelId == id || MarianPackage.part(it.modelId)?.pairId == id }
@@ -122,7 +122,7 @@ internal fun SettingsTranslateLocalUi(
             try { refresh() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = e.message ?: e.toString() }
-            if (!ByokPolicy.FEATURE_BYOK) break
+            if (!ByokPolicy.MODEL_DOWNLOADS) break
             delay(1500)
         } while (isActive)
     }
@@ -320,7 +320,7 @@ internal fun SettingsTranslateLocalUi(
                     failed?.let { Text(it.error.ifBlank { uiText(UiR.string.ui_download_failed_reason_1_s_8bb99, it.reason) }, color = MaterialTheme.colorScheme.error) }
                     if (!selected) Button(modifier = Modifier.fillMaxWidth().heightIn(min = SettingsLayout.touchTarget), enabled = !busy && !active, onClick = {
                         if (!ready && spec?.localModule != null) { moduleImporter.launch(arrayOf("application/zip", "application/octet-stream")) }
-                        else if (!ready && !ByokPolicy.FEATURE_BYOK) {
+                        else if (!ready && !ByokPolicy.MODEL_DOWNLOADS) {
                             if (spec != null) { importer.launch(arrayOf("*/*")) }
                             else { installedOnly = true; message = uiText(UiR.string.translation_browser_import_pair_hint) }
                         } else if (ready) scope.launch {
@@ -361,7 +361,7 @@ internal fun SettingsTranslateLocalUi(
                         selected -> uiText(UiR.string.model_browser_selected)
                         active -> uiText.downloadStage(checkNotNull(stage))
                         ready -> uiText(UiR.string.translation_browser_use)
-                        spec?.localModule != null || !ByokPolicy.FEATURE_BYOK -> uiText(UiR.string.translation_browser_import)
+                        spec?.localModule != null || !ByokPolicy.MODEL_DOWNLOADS -> uiText(UiR.string.translation_browser_import)
                         stage == DownloadStage.PAUSED -> uiText(UiR.string.ui_resume_download)
                         failed != null -> uiText(UiR.string.ui_retry_download_install_e5444)
                         stage == DownloadStage.READY -> uiText(UiR.string.ui_install_downloaded_model_d458c)

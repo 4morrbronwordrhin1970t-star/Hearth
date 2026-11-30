@@ -183,6 +183,7 @@ internal class DesktopModelController(
             mutableState.update { view -> view.copy(transfers = view.transfers[id]?.let { current ->
                 view.transfers + (id to current.copy(queued = waiting)) } ?: view.transfers) }
         })
+        com.sal7one.hearth.desktop.data.DesktopSetupPackages.install(library,id)
         journal.forgetImport(id)
         // A completed explicit managed install supersedes any cached external pick
         // for this ID; activation still requires Use and other imports stay intact.

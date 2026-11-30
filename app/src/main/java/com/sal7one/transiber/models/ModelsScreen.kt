@@ -43,7 +43,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
     var config by remember { mutableStateOf(CaptionOverlayConfig()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
-    val sections = listOf("Speech", "Translation", "Camera", "Voices")
+    val sections = (if(onTranslationSelected==null) listOf("Recommended") else emptyList()) + listOf("Speech", "Translation", "Camera", "Voices")
     var section by rememberSaveable(initialSection) { mutableStateOf(initialSection.takeIf { it in sections } ?: "Speech") }
     var browseAll by rememberModelBrowseBoolean("browse-all", true)
     var tools by remember { mutableStateOf(false) }
@@ -87,14 +87,14 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
             }
         }
         ScrollableTabRow(sections.indexOf(section), edgePadding = 12.dp) {
-            sections.forEach { name -> Tab(section == name, onClick = { if (name == "Voices") onVoices() else section = name }, text = { Text(text.modelSection(name)) }) }
+            sections.forEach { name -> Tab(section == name, onClick = { if (name == "Voices") onVoices() else section = name }, text = { Text(if(name=="Recommended") (if(context.resources.configuration.locales[0].language=="zh") "常用模型" else "Recommended") else text.modelSection(name)) }) }
         }
         pages.SaveableStateProvider(section) {
             val scroll = rememberScrollState()
             LaunchedEffect(repairRevision) { if (repairRevision > 0) scroll.scrollTo(0) }
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (BundledModels.present(context) && onTranslationSelected == null) BundledModelActions(onVoices)
+                if(section=="Recommended") { RecommendedDownloadsUi(onDownloads); return@Column }
                 if (!loaded) { if (error == null) LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
                 val simpleTask = (section == "Speech" || section == "Translation") && onTranslationSelected == null
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {

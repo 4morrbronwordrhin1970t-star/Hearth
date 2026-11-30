@@ -169,7 +169,7 @@ internal fun SpeechArtifactBrowser(config: CaptionOverlayConfig, onManage: (Capt
                     }
                     (componentState?.failure ?: record)?.error?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (installationsLoaded && record?.installed == true && !installed) Text(uiText(UiR.string.model_download_missing_install), color = MaterialTheme.colorScheme.error)
-                    if (!selected && (installed || ByokPolicy.FEATURE_BYOK)) Button(modifier = Modifier.fillMaxWidth(), enabled = compatibleAbi && installationsLoaded && busyArtifactId == null && !active && !selected, onClick = {
+                    if (!selected && (installed || ByokPolicy.MODEL_DOWNLOADS)) Button(modifier = Modifier.fillMaxWidth(), enabled = compatibleAbi && installationsLoaded && busyArtifactId == null && !active && !selected, onClick = {
                         scope.launch {
                             busyArtifactId = item.id; error = null; message = null
                             try {

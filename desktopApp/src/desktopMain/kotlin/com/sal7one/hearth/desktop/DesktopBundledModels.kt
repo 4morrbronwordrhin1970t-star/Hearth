@@ -19,13 +19,14 @@ internal object DesktopBundledModels {
 
     fun starter(): Path? = root?.resolve("starter.zip")?.takeIf {Files.isRegularFile(it)}
 
-    fun provider(name: String): DesktopExtensionHost.Provider? {
+    fun provider(name: String, directory:Path?=null): DesktopExtensionHost.Provider? {
         require(name in setOf("espeak-ng","tesseract"))
-        val directory=root ?: return null
-        val folder=directory.resolve(name)
+        if(directory!=null) com.sal7one.hearth.desktop.data.DesktopSetupPackages.provider(directory,name)?.let{return it}
+        val bundled=root ?: return null
+        val folder=bundled.resolve(name)
         if(!Files.isDirectory(folder))return null
         val result=DesktopExtensionHost.inspect(folder)
-        val expected=Files.readString(directory.resolve("$name.manifest.sha256")).trim()
+        val expected=Files.readString(bundled.resolve("$name.manifest.sha256")).trim()
         val actual=MessageDigest.getInstance("SHA-256").digest(result.manifest.toByteArray(Charsets.UTF_8))
             .joinToString(""){"%02x".format(it)}
         check(actual==expected){"Included provider manifest changed: $name"}
@@ -45,16 +46,17 @@ internal object DesktopBundledModels {
         store.saveUi(mapOf("bundled-models" to "1"))
     }
 
-    fun providers():List<OfflineProviderBinding<Path>> = listOfNotNull(provider("tesseract"),provider("espeak-ng")).map { provider ->
+    fun providers(directory:Path):List<OfflineProviderBinding<Path>> = listOfNotNull(provider("tesseract",directory),provider("espeak-ng",directory)).map { provider ->
         OfflineProviderBinding("bundled:${provider.descriptor.id}",provider.descriptor,true){ op,request ->
             DesktopExtensionHost.execute(provider,op,request.source,request.target,request.text,request.input)
         }
     }
 
-    fun voice():com.sal7one.hearth.desktop.runtime.IncludedVoice? {
-        val provider=provider("espeak-ng") ?: return null
-        val op=provider.descriptor.operations.single {it.kind=="tts"}
-        return com.sal7one.hearth.desktop.runtime.IncludedVoice(op.targets.toSet()){text,language->
+    fun voice(directory:Path):com.sal7one.hearth.desktop.runtime.IncludedVoice? {
+        if(!System.getProperty("os.name").lowercase(java.util.Locale.ROOT).contains("windows"))return null
+        return com.sal7one.hearth.desktop.runtime.IncludedVoice(setOf("la","en","fr","zh","ko")){text,language->
+            val provider=withContext(Dispatchers.IO){provider("espeak-ng",directory)} ?: error("Download eSpeak NG from Models → Recommended first")
+            val op=provider.descriptor.operations.single {it.kind=="tts"}
             val output=DesktopExtensionHost.execute(provider,op,"",language,text,null)
             output.use {
                 val dest=Files.createTempFile("hearth-voice-",".wav")

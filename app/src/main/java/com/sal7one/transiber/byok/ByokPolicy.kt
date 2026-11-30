@@ -11,6 +11,9 @@ object ByokPolicy {
     /** True only in the `play` distribution; foss builds have no network. */
     const val FEATURE_BYOK: Boolean = BuildConfig.FEATURE_BYOK
 
+    /** Model download is explicitly user-initiated, independently of cloud inference. */
+    const val MODEL_DOWNLOADS: Boolean = true
+
     /** Whether the cloud caption engine may be offered in the UI. */
     fun cloudEngineAvailable(): Boolean = FEATURE_BYOK
 }

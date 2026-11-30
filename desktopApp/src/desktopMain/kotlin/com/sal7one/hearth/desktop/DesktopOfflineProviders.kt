@@ -92,7 +92,7 @@ internal object DesktopOfflineProviders {
                     }
                 }
             }
-            result + DesktopBundledModels.providers()
+            result + DesktopBundledModels.providers(models.library.directory)
         }
     private suspend fun execute(pipeline:PipelineService,input:PipelineInput,config:PipelineConfig):PipelineSnapshot {
         val session=pipeline.start(PipelineRequest(input,config))

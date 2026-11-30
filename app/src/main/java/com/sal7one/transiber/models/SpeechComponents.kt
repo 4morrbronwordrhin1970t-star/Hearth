@@ -53,7 +53,7 @@ internal object SpeechComponents {
     fun forPart(id: String) = groups.firstOrNull { group -> group.parts.any { it.id == id } }
 
     fun enqueue(context: Context, downloads: FileDownloads, group: SpeechComponentGroup) {
-        check(ByokPolicy.FEATURE_BYOK) { "Import models in the offline build" }
+        check(ByokPolicy.MODEL_DOWNLOADS) { "Import models in the offline build" }
         com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "speech model downloads")
         SpeechAbiPolicy.requireSupported(group.profile)
         val existing = downloads.list()
@@ -67,7 +67,7 @@ internal object SpeechComponents {
 
     /** All source bytes are checked again while staging. Late installation never activates a model. */
     suspend fun install(context: Context, downloads: FileDownloads, group: SpeechComponentGroup): LocalSpeechModel? {
-        check(ByokPolicy.FEATURE_BYOK) { "Downloads are unavailable in the offline build" }
+        check(ByokPolicy.MODEL_DOWNLOADS) { "Downloads are unavailable in the offline build" }
         com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "speech model installation")
         SpeechAbiPolicy.requireSupported(group.profile)
         val originals = group.parts.associateWith { part -> downloads.list().firstOrNull { row ->

@@ -59,7 +59,7 @@ internal fun LocalBundleUi(
     val scope = rememberCoroutineScope()
     val actions = remember { PortableSetupActions(context) }
     val registry = remember { ModelRegistry.getInstance(context) }
-    val downloads = remember { if (ByokPolicy.FEATURE_BYOK) FileDownloads(context) else null }
+    val downloads = remember { if (ByokPolicy.MODEL_DOWNLOADS) FileDownloads(context) else null }
     val supportsCt2 = remember { Ct2Package.runtimeSupported() }
     var translates by rememberSaveable { mutableStateOf(translationOnly || config.mode == CaptionMode.TRANSLATE) }
     var source by rememberSaveable {
@@ -238,7 +238,7 @@ internal fun LocalBundleUi(
                         measurements.forEach { measurement ->
                             Text(measurement.label, style = MaterialTheme.typography.labelLarge)
                             Text(measurement.context, style = MaterialTheme.typography.bodySmall)
-                            if (selected && ByokPolicy.FEATURE_BYOK) TextButton(onClick = {
+                            if (selected && ByokPolicy.MODEL_DOWNLOADS) TextButton(onClick = {
                                 runCatching { links.openUri(measurement.sourceUrl) }
                                     .onFailure { error = it.message ?: it.toString() }
                             }) { Text(text(R.string.setup_preset_measurement_source)) }
@@ -262,7 +262,7 @@ internal fun LocalBundleUi(
             Text(it.error.ifBlank { it.phase }, color = MaterialTheme.colorScheme.error)
         }
         if (busy || active || (bundle != null && preview == null)) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (bundle != null && (ByokPolicy.FEATURE_BYOK || preview?.ready == true)) Button(
+        if (bundle != null && (ByokPolicy.MODEL_DOWNLOADS || preview?.ready == true)) Button(
             enabled = !busy && !active && !paused && preview?.issues?.isEmpty() == true,
             onClick = { scope.launch {
                 busy = true
@@ -283,7 +283,7 @@ internal fun LocalBundleUi(
             } }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Text(text(if (preview?.ready == true) R.string.setup_bundle_use else R.string.setup_preset_download_missing))
         }
-        if (onDownloads != null && ByokPolicy.FEATURE_BYOK && related.isNotEmpty()) TextButton(onClick = onDownloads) {
+        if (onDownloads != null && ByokPolicy.MODEL_DOWNLOADS && related.isNotEmpty()) TextButton(onClick = onDownloads) {
             Text(text(R.string.setup_bundle_downloads))
         }
         if (bundle != null) {

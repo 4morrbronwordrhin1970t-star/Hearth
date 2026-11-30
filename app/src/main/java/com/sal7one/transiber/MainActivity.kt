@@ -144,25 +144,13 @@ class MainActivity : AppCompatActivity() {
     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
     catch (e: Exception) { preferencesError = e.message ?: e.toString() }
    }
-   var bundledReady by remember { mutableStateOf(false) }
-   var bundledProgress by remember { mutableStateOf("") }
-   var bundledFailure by remember { mutableStateOf<String?>(null) }
-   LaunchedEffect(preferencesReady,nativeChecked,initializationAttempt) {
-    if(preferencesReady && nativeChecked) {
-     try { com.sal7one.transiber.models.BundledModels.prepare(applicationContext) {bundledProgress=it} }
-     catch(e: CancellationException){throw e}
-     catch(e: Exception){bundledFailure=e.message ?: e.toString()}
-     finally {bundledReady=true}
-    }
-   }
    // Native loading and DataStore initialization can run in parallel. Wait
    // before composing a direct feature entry that may probe native capabilities.
-   if (!preferencesReady || !nativeChecked || !bundledReady) {
+   if (!preferencesReady || !nativeChecked) {
     MaterialTheme {
      Surface(Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-       if(preferencesReady && nativeChecked && !bundledReady) Text(if(resources.configuration.locales[0].language=="zh") "正在准备内置模型 · $bundledProgress" else "Preparing included models · $bundledProgress")
-       else Text(getString(when {
+       Text(getString(when {
         preferencesError != null -> R.string.setup_preferences_failed
         !preferencesReady -> R.string.setup_preferences_loading
         else -> R.string.setup_runtime_loading
@@ -179,11 +167,11 @@ class MainActivity : AppCompatActivity() {
    HearthTheme {
     val uiText = rememberUiText()
     val preferencesFailure by UserPreferences.failures.collectAsState()
-    var modelCheckError by remember { mutableStateOf<String?>(bundledFailure) }
+    var modelCheckError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
      try {
       val audit = StartupModelAudit.await(applicationContext, retry = true)
-      modelCheckError = bundledFailure ?: audit.modelError ?: audit.preferencesError
+      modelCheckError = audit.modelError ?: audit.preferencesError
      }
      catch (e: kotlinx.coroutines.CancellationException) { throw e }
      catch (e: Exception) { modelCheckError = e.message ?: e.toString() }
@@ -456,7 +444,7 @@ class MainActivity : AppCompatActivity() {
             com.sal7one.transiber.preferences.UserPreferences.store(this@MainActivity,"translation-browser").edit().putBoolean("open",true).apply()
             localModels("Translation",forOcr=true)
         })
-        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Translation")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false}, quickWorkspace=translationWorkspace, onSpeak={a,b->openConversation(false,true,a,b)},onFace={a,b->openConversation(true,false,a,b)},onCamera={route=AppNavigation.initial(10);showHome=false},onLive={route=AppNavigation.initial(0);showHome=false})
+        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Recommended")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false}, quickWorkspace=translationWorkspace, onSpeak={a,b->openConversation(false,true,a,b)},onFace={a,b->openConversation(true,false,a,b)},onCamera={route=AppNavigation.initial(10);showHome=false},onLive={route=AppNavigation.initial(0);showHome=false})
         12 -> com.sal7one.transiber.voice.VoiceSetup(onDownloads={go(2)}, initialLocation=voiceLocation, entryRevision=voiceEntry)
         16 -> com.sal7one.transiber.caption.history.CaptionHistoryScreen()
         8 -> LocalBenchmarkScreen(onModels = { localModels(it) }, onDownloads = { go(2) })

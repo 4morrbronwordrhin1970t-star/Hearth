@@ -36,6 +36,7 @@ internal fun ModelsScreen(
     actions: ModelsActions,
     current: DesktopScreen = DesktopScreen.MODELS,
     modifier: Modifier = Modifier,
+    recommended: @Composable () -> Unit = {},
     nativeProviders: suspend () -> List<com.sal7one.hearth.core.modules.OfflineProviderBinding<java.nio.file.Path>> = { emptyList() },
 ) {
     val colors = HearthTheme.colors
@@ -67,6 +68,7 @@ internal fun ModelsScreen(
         )
 
         ModelsSubnav(current = current, onNavigate = actions.onNavigate)
+        recommended()
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {

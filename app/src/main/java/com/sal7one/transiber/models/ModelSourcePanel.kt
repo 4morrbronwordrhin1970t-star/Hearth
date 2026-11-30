@@ -31,7 +31,7 @@ internal fun ModelSourcePanel(sources: List<ModelSource>) {
     var records by remember { mutableStateOf<List<FileDownload>>(emptyList()) }
     val downloads = remember { FileDownloads(context.applicationContext) }
     LaunchedEffect(Unit) {
-        if (ByokPolicy.FEATURE_BYOK) while (isActive) {
+        if (ByokPolicy.MODEL_DOWNLOADS) while (isActive) {
             try { records = withContext(Dispatchers.IO) { downloads.list() } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = e.message ?: e.toString() }
@@ -51,7 +51,7 @@ internal fun ModelSourcePanel(sources: List<ModelSource>) {
                 { selected = it.toInt(); message = null; error = null })
             else Text(source.label, style = MaterialTheme.typography.bodyMedium)
             Text(uiText.installation(source), style = MaterialTheme.typography.bodySmall)
-            if (ByokPolicy.FEATURE_BYOK) {
+            if (ByokPolicy.MODEL_DOWNLOADS) {
                 artifact?.let { model ->
                     OutlinedButton(enabled = !busy && record?.active != true && group?.active != true, onClick = { scope.launch {
                         busy = true
@@ -84,7 +84,7 @@ internal fun ModelSourcePanel(sources: List<ModelSource>) {
                 }
 
             }
-            if (ByokPolicy.FEATURE_BYOK) ModelSourceLinks(source.publisher, source.files, onError = { error = it })
+            if (ByokPolicy.MODEL_DOWNLOADS) ModelSourceLinks(source.publisher, source.files, onError = { error = it })
             else Text(uiText(UiR.string.ui_offline_build_obtain_files_on_another_device_then_import_locally_cd62f, source.publisher), style = MaterialTheme.typography.bodySmall)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

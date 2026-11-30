@@ -67,12 +67,10 @@ internal fun StarterTranslationCard(
     }
     val bundled=com.sal7one.hearth.desktop.DesktopBundledModels.starter()!=null
     if(required || expanded || running) {
-        Banner(if(bundled)t("启用随程序提供的内置翻译模型。","Activate the included translation models.") else t("离线翻译需要模型。下载基础包后，直接导入 ZIP。", "Offline translation needs models. Download the starter pack, then import the ZIP."),
+        Banner(t("在模型管理中选择所需语言与功能，下载后直接离线使用。","Choose languages and capabilities in Models, then use them offline."),
             tone=BannerTone.Neutral, action={
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    if(!bundled) HearthButton(t("下载 · 414 MB","Download · 414 MB"),{
-                        runCatching { Desktop.getDesktop().browse(URI(StarterModels.DOWNLOAD)) }.onFailure {message=it.message}
-                    },tone=ButtonTone.Secondary,size=ButtonSize.Small,enabled=!locked)
+                    HearthButton(t("选择模型","Choose models"),onOpenModels,tone=ButtonTone.Primary,size=ButtonSize.Small,enabled=!locked)
                     HearthButton(if(bundled)t("启用内置模型","Enable included models") else t("导入","Import"),::importModels,tone=ButtonTone.Primary,size=ButtonSize.Small,enabled=!locked)
                 }
             })

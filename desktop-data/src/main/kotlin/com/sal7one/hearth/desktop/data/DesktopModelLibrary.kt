@@ -76,7 +76,7 @@ data class ModelInstallProgress(val phase: ModelInstallPhase, val completed: Lon
 
 /** Downloads only pinned catalog artifacts. Requests contain no provider headers or credentials. */
 class DesktopModelLibrary internal constructor(val directory: Path, catalog: List<DesktopModelCard>, private val transferEngine: DesktopArtifactTransfer = DesktopArtifactTransfer()) {
-    constructor(directory: Path) : this(directory, (readCatalog()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
+    constructor(directory: Path) : this(directory, (readCatalog()+DesktopSetupPackages.catalog()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
     private val builtInCatalog = catalog
     private val localCards = ConcurrentHashMap<String, DesktopModelCard>()
     private val moduleImportLock = Mutex()

@@ -221,7 +221,7 @@ internal class PortableSetupActions(context: Context) {
         return matched?.id
     }
     suspend fun downloadMissing(setup: PortableSetup) = withContext(Dispatchers.IO) {
-        check(ByokPolicy.FEATURE_BYOK) { "Import models in the offline build." }; idle()
+        check(ByokPolicy.MODEL_DOWNLOADS) { "Import models in the offline build." }; idle()
         com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "model downloads")
         val state = preview(setup); val downloads = FileDownloads(context)
         state.missingSpeechCatalogId?.let { id ->

@@ -77,19 +77,8 @@ internal fun StarterTranslationCard(onModels:()->Unit,onReady:()->Unit) {
                 }
             },modifier=Modifier.fillMaxWidth()){Text(t("使用已安装模型","Use installed models"))}
 
-            if(com.sal7one.transiber.models.BundledModels.present(context)) Button(enabled=!running,onClick={
-                running=true;job=scope.launch {
-                    try {com.sal7one.transiber.models.BundledModels.prepare(context,true){status=it};ConversationTranslationSettings.useEverywhere(context,ConversationTranslationSettings.LOCAL,StarterModels.MULTILINGUAL);onReady()}
-                    catch(e:CancellationException){throw e}
-                    catch(e:Exception){status=e.message ?: e.toString()}
-                    finally {running=false;job=null}
-                }
-            },modifier=Modifier.fillMaxWidth()){Text(t("启用内置模型","Enable included models"))}
-            else Button(enabled=!running,onClick={
-                try{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(StarterModels.DOWNLOAD)))}
-                catch(e:Exception){status=e.message}
-            },modifier=Modifier.fillMaxWidth()){Text(t("下载模型包 · 414 MB","Download models · 414 MB"))}
-            Text(t("选择下载的 ZIP，无需解压。","Select the downloaded ZIP without extracting it."),style=MaterialTheme.typography.bodySmall)
+            Button(enabled=!running,onClick=onModels,modifier=Modifier.fillMaxWidth()){Text(t("选择并下载离线模型","Choose and download offline models"))}
+            Text(t("也可以导入已有的模型 ZIP，无需解压。","You can also import an existing model ZIP without extracting it."),style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!running,onClick={picker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))},
                 modifier=Modifier.fillMaxWidth()){Text(t("导入并启用","Import and activate"))}
             if(running){LinearProgressIndicator(progress={progress/3f},modifier=Modifier.fillMaxWidth());Text("$progress / 3");TextButton(onClick={job?.cancel()}){Text(t("取消","Cancel"))}}
