@@ -1,0 +1,65 @@
+# Build only installers for this public open-source project.
+version: 1.0.9.{build}
+image:
+  - Ubuntu2404
+  - Visual Studio 2022
+branches:
+  only:
+    - hearth-local-modules
+skip_tags: true
+clone_depth: 1
+build_script:
+  - sh: |
+      set -eu
+      sudo apt-get update -qq
+      sudo apt-get install -y --no-install-recommends openjdk-17-jdk openjdk-21-jdk unzip curl
+      export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+      export PATH="$JAVA_HOME/bin:$PATH"
+      export ANDROID_HOME="$HOME/hearth-android-sdk"
+      export ANDROID_SDK_ROOT="$ANDROID_HOME"
+      mkdir -p "$ANDROID_HOME/cmdline-tools"
+      curl -fL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/hearth-sdk.zip
+      unzip -q /tmp/hearth-sdk.zip -d "$ANDROID_HOME/cmdline-tools"
+      mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      yes | "$SDK" --licenses >/dev/null
+      "$SDK" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;27.0.12077973" "cmake;3.22.1"
+      chmod +x gradlew
+      ./gradlew -PhearthAbis=arm64-v8a :app:assembleFossQa --no-daemon --console=plain "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" --max-workers=2
+      mkdir -p delivery
+      cp app/build/outputs/apk/foss/qa/*arm64-v8a*.apk delivery/Hearth-Offline-Android-arm64.apk
+      "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose delivery/Hearth-Offline-Android-arm64.apk
+      "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions delivery/Hearth-Offline-Android-arm64.apk | grep -F android.permission.INTERNET
+      python3 -c "import pathlib,zipfile; p=pathlib.Path('delivery/Hearth-Offline-Android-arm64.apk'); assert p.stat().st_size < 160000000; assert not any(n.startswith('assets/hearth-bundled/') for n in zipfile.ZipFile(p).namelist())"
+      (cd delivery && sha256sum *.apk > SHA256SUMS-Android.txt)
+  - ps: |
+      if ($env:APPVEYOR_BUILD_WORKER_IMAGE -ne 'Visual Studio 2022') { return }
+      $ErrorActionPreference = 'Stop'
+      $env:JAVA_HOME = 'C:\Program Files\Java\jdk17'
+      $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+      $jdk21 = 'C:\Program Files\Java\jdk21'
+      if (!(Test-Path "$env:JAVA_HOME\bin\java.exe") -or !(Test-Path "$jdk21\bin\jpackage.exe")) { throw 'JDK 17 and 21 are required' }
+      if ($env:WIX) { $env:PATH += ";$env:WIX\bin" }
+      $msi = Join-Path $env:TEMP 'hearth-verified-native.msi'
+      curl.exe --fail --location --retry 3 --output $msi 'https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/offline-workspace-6/Hearth-Offline-Windows-x64.msi'
+      if ($LASTEXITCODE -ne 0) { throw 'Native MSI download failed' }
+      if ((Get-Item $msi).Length -ne 105027767 -or (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'fe6b212a3cc53ada3d43771fc487a904c669a9e4866bcd8e5616fe7eb9cf370c') { throw 'Native MSI checksum mismatch' }
+      $extract = Join-Path $env:TEMP 'hearth-native-extracted'
+      $proc = Start-Process msiexec.exe -ArgumentList @('/a', ('"' + $msi + '"'), '/qn', ('TARGETDIR="' + $extract + '"')) -Wait -PassThru
+      if ($proc.ExitCode -notin @(0,3010)) { throw "MSI extraction failed: $($proc.ExitCode)" }
+      python scripts/acceptance/stage-packaged-native.py $extract desktop-runtime/native-libs/windows-x64
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      ./scripts/desktop/build-media.ps1
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      ./gradlew.bat -PhearthDesktopOnly=true -PhearthRequireMedia=true "-PhearthDesktopJavaHome=$jdk21" -PhearthDesktopVersion=1.0.9 :desktopApp:createDistributable :desktopApp:packageMsi :desktopApp:packageExe --no-daemon --console=plain "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" --max-workers=2
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      python scripts/desktop/check-packaged.py
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      New-Item -ItemType Directory -Path delivery -Force | Out-Null
+      Copy-Item desktopApp/build/compose/binaries/main/exe/*.exe delivery/Hearth-Offline-Windows-x64.exe
+      Copy-Item desktopApp/build/compose/binaries/main/msi/*.msi delivery/Hearth-Offline-Windows-x64.msi
+      if ((Get-Item delivery/Hearth-Offline-Windows-x64.exe).Length -gt 160000000) { throw 'Unexpected bundled model weights' }
+      Get-ChildItem delivery -File | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name } | Set-Content delivery/SHA256SUMS-Windows.txt -Encoding ascii
+test: off
+artifacts:
+  - path: delivery/*
