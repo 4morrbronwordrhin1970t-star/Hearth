@@ -114,11 +114,16 @@ dependencies {
 androidComponents.onVariants { variant ->
  if (variant.productFlavors.any { it.second == "foss" }) {
   val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
-  val guard = tasks.register("checkNoNetPerm${variant.name.replaceFirstChar { it.uppercase() }}") {
+  val guard = tasks.register("checkModelDownloadPerm${variant.name.replaceFirstChar { it.uppercase() }}") {
    inputs.file(manifest)
    doLast {
     val text = manifest.get().asFile.readText()
-    check(!text.contains("android.permission.INTERNET") && !text.contains("android.permission.ACCESS_NETWORK_STATE")) { "Offline APK contains a network permission" }
+    check(text.contains("android.permission.INTERNET") && text.contains("android.permission.ACCESS_NETWORK_STATE")) {
+        "Model downloads require network permissions"
+    }
+    check(text.contains("downloads.DownloadService")) {
+        "Missing model download service"
+    }
    }
   }
   tasks.configureEach { if (name == "assemble${variant.name.replaceFirstChar { it.uppercase() }}" || name == "package${variant.name.replaceFirstChar { it.uppercase() }}") dependsOn(guard) }

@@ -44,8 +44,14 @@ class DesktopEngines(
     val appDataDirectory: Path = defaultDataDirectory(),
     /** Where verified native libraries are extracted. A service worker shares the app's copy while keeping its own outputs private. */
     nativeRuntimeDirectory: Path = appDataDirectory,
-    private val includedVoice: IncludedVoice? = null,
+    private val includedVoice: IncludedVoice?,
 ) : PipelineEngines, AutoCloseable {
+    constructor(
+        credentials: CredentialResolver,
+        appDataDirectory: Path = defaultDataDirectory(),
+        nativeRuntimeDirectory: Path = appDataDirectory,
+    ) : this(credentials, appDataDirectory, nativeRuntimeDirectory, null)
+
     private val cloud = DesktopCloud(credentials, appDataDirectory)
     private val voices = DesktopVoiceCache(appDataDirectory)
     private val mingVerification = Any()
