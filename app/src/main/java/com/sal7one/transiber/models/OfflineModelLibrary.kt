@@ -40,6 +40,14 @@ internal object OfflineModelLibrary {
                     }
                     return entries to ready
     }
+    /** Recommended OCR readers share one detector. Always enqueue missing dependencies,
+     * never redownload an already installed or active component. */
+    fun pendingSelection(selected: Set<String>, selectable: Set<String>): Set<String> {
+        val pending = selected intersect selectable
+        val readerIds = OcrCatalog.profiles.filter { it.engine == "paddle" }.map { it.asset.id }.toSet()
+        return if (pending.any { it in readerIds } && OcrCatalog.detector.id in selectable)
+            pending + OcrCatalog.detector.id else pending
+    }
     fun enqueue(downloads: FileDownloads, rows: List<RowSpec>, pending: Set<String>) {
                     rows.filter {it.id in pending}.forEach {r->
                         val asset=checkNotNull(DownloadAssets.find(r.id))

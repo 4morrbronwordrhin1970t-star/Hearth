@@ -48,7 +48,7 @@ internal fun RecommendedDownloadsUi(onQueue: (() -> Unit)? = null) {
         }
     }
     val selectable=rows.filter {r->r.id !in installed && records.none {it.modelId==r.id && it.active} && !(r.id==StarterModels.VOICE_APK_ID && voiceRow!=null)}.map {it.id}.toSet()
-    val pending=selected intersect selectable
+    val pending=OfflineModelLibrary.pendingSelection(selected, selectable)
     val total=pending.sumOf {DownloadAssets.find(it)?.bytes ?: 0L}
     Text(t("按用途選擇離線模型","Choose offline models by task"),style=MaterialTheme.typography.titleMedium)
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -65,11 +65,14 @@ internal fun RecommendedDownloadsUi(onQueue: (() -> Unit)? = null) {
                 Text(uiText(group.detail), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                 for(r in grouped) {
         val item=records.firstOrNull {it.modelId==r.id}
+        val required = r.id == OcrCatalog.detector.id &&
+            r.id in OfflineModelLibrary.pendingSelection(selected - r.id, selectable)
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Checkbox(checked=r.id in selected && r.id in selectable,onCheckedChange={checked->selected=if(checked)selected+r.id else selected-r.id},enabled=!busy && r.id in selectable)
+            Checkbox(checked=r.id in pending,onCheckedChange={checked->selected=if(checked)selected+r.id else selected-r.id},enabled=!busy && r.id in selectable && !required)
             Column(Modifier.weight(1f)) {
                 Text(r.title,style=MaterialTheme.typography.bodyLarge)
                 Text(r.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if (required) Text(t("辨識模型所需，自動加入","Required by selected readers; added automatically"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(when {
                     r.id in installed -> t("已安装","Installed")
                     r.id==StarterModels.VOICE_APK_ID && voiceRow!=null -> t("已下载，待系统安装","Downloaded, install required")
