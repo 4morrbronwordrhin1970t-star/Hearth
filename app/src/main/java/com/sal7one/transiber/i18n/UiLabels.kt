@@ -216,10 +216,10 @@ internal fun UiText.label(value: com.sal7one.transiber.ui.components.CapabilityS
 })
 
 internal fun UiText.modelSection(id: String): String = when (id) {
-    "Speech" -> this(R.string.ui_speech_d00d8)
+    "Speech" -> this(R.string.label_settingsfeature_speech_label)
     "Translation" -> this(R.string.label_settingsfeature_translation_label)
     "Camera" -> this(R.string.label_maintab_camera_label)
-    "Voices" -> this(R.string.ui_voices_40273)
+    "Voices" -> this(R.string.label_settingsfeature_voices_label)
     else -> id
 }
 

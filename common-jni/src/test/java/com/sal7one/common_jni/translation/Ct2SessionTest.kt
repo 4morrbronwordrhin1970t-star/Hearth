@@ -13,12 +13,12 @@ import org.junit.Test
 
 class Ct2SessionTest {
     private class Driver : Ct2Runtime {
-        var protocol=2;var created=0;var destroyed=0;var cancelled=0;var output="translated"
+        var protocol=2;var modeUsed=-1;var pathUsed="";var created=0;var destroyed=0;var cancelled=0;var output="translated"
         var target="";var finish: (() -> Unit)?=null;var failure: Exception?=null
         val inputs=mutableListOf<String>();val targets=mutableListOf<String>()
         var translatePart: ((String) -> String)?=null
         override fun protocolVersion()=protocol
-        override fun create(path: ByteArray,mode: Int): Long { created++;return 42 }
+        override fun create(path: ByteArray,mode: Int): Long { created++;modeUsed=mode;pathUsed=path.toString(Charsets.UTF_8);return 42 }
         override fun translate(handle: Long,text: ByteArray,target: ByteArray): ByteArray {
             this.target=target.toString(Charsets.UTF_8);targets+=this.target
             val source=text.toString(Charsets.UTF_8);inputs+=source
@@ -37,6 +37,28 @@ class Ct2SessionTest {
             val spec=Ct2Catalog.find("ct2-small100-int8")!!.copy(files=listOf(Ct2File("model.bin",data.size.toLong(),hash,"publisher/test","0".repeat(40))))
             block(root,spec)
         } finally { root.deleteRecursively() }
+    }
+    @Test fun latinAdapterUsesExistingWeightsAndCompatibleNativeMode() = fixture { root,base ->
+        // Minimal protobuf fixture: one normalizer with add_dummy_prefix=true.
+        // Real SentencePiece vocabulary equivalence is checked by the host regression script.
+        val original=byteArrayOf(26,2,24,1)
+        val source=java.io.File(root,"src.spm.model")
+        source.writeBytes(original)
+        val hash=MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val spec=base.copy(tokenizerMode=6,sources=setOf("en"),targets=setOf("la"),
+            files=base.files+Ct2File(source.name,original.size.toLong(),hash,"publisher/test","0".repeat(40)))
+        val driver=Driver()
+        Ct2TranslationSession.openWithRuntime(root,spec,driver).use { session ->
+            assertEquals(0,driver.modeUsed)
+            val staged=java.io.File(driver.pathUsed)
+            assertTrue(Files.isSameFile(java.io.File(root,"model.bin").toPath(),java.io.File(staged,"model.bin").toPath()))
+            assertArrayEquals(original,source.readBytes())
+            assertFalse(original.contentEquals(java.io.File(staged,source.name).readBytes()))
+            assertEquals("translated",runBlocking { session.translate("Rome",TranslationDirection("en","la")) })
+            assertEquals(listOf(">>lat_Latn<< Rome"),driver.inputs)
+        }
+        assertFalse(java.io.File(driver.pathUsed).exists())
+        assertArrayEquals(original,source.readBytes())
     }
     @Test fun emptyOutputAndActualRuntimeDeadlineErrorsAreNotSuccessfulTranslations() = fixture { root,spec ->
         val driver=Driver();val session=Ct2TranslationSession.openWithRuntime(root,spec,driver)

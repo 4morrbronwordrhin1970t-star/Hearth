@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v9_advanced_model_options">進階選項</string>
+    <string name="v9_settings_tasks">功能設定</string>
+    <string name="v9_settings_tasks_detail">依功能設定語言及引擎。</string>
+    <string name="v9_settings_model_library">離線模型庫</string>
+    <string name="v9_settings_browse_models">選擇模型</string>
+    <string name="v9_settings_browse_models_detail">依用途選擇；已安裝模型可繼續使用。</string>
+    <string name="v9_settings_queue_detail">集中管理下載、驗證、安裝及重試。</string>
+    <string name="v9_model_flow">選擇模型 → 下載 → 驗證並安裝 → 離線使用。保留已下載模型。</string>
+    <string name="v9_group_translation">文字翻譯</string>
+    <string name="v9_group_translation_detail">按來源與目標語言選擇翻譯模型。</string>
+    <string name="v9_group_speech">語音辨識</string>
+    <string name="v9_group_speech_detail">將音訊及麥克風輸入轉成文字。</string>
+    <string name="v9_group_camera">圖片文字辨識</string>
+    <string name="v9_group_camera_detail">辨識照片及螢幕截圖中的文字。</string>
+    <string name="v9_group_voice">文字朗讀</string>
+    <string name="v9_group_voice_detail">將文字轉成語音。</string>
+</resources>

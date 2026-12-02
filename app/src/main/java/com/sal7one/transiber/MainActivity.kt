@@ -423,7 +423,7 @@ class MainActivity : AppCompatActivity() {
         2 -> DownloadsScreen(onBrowseModels = { go(1) }, onVoices = { voiceSettings(SettingsLocation.LOCAL) })
         3 -> if (readySettings != null) SettingsScreen(
             initialConfig = readySettings,
-            onEasySetup = { go(15) }, onHistory = { go(16) },
+            onEasySetup = { go(15) }, onModelLibrary = { localModels("Recommended") }, onHistory = { go(16) },
             onAppearance = { go(13) }, onShortcuts = { go(14) },
             onFeature = ::settingsFeature,
             onTranslationModels = { localModels("Translation") },

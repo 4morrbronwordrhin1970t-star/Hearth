@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v9_advanced_model_options">Advanced options</string>
+    <string name="v9_settings_tasks">Features</string>
+    <string name="v9_settings_tasks_detail">Choose a feature to configure its language and engine.</string>
+    <string name="v9_settings_model_library">Offline model library</string>
+    <string name="v9_settings_browse_models">Choose models</string>
+    <string name="v9_settings_browse_models_detail">Find models by task; installed models stay available.</string>
+    <string name="v9_settings_queue_detail">Download, verification, installation and retry in one place.</string>
+    <string name="v9_model_flow">Choose a model → download → verify and install → use offline. Existing downloads are kept.</string>
+    <string name="v9_group_translation">Text translation</string>
+    <string name="v9_group_translation_detail">Choose languages and directions, not speech engines.</string>
+    <string name="v9_group_speech">Speech recognition</string>
+    <string name="v9_group_speech_detail">Transcribe audio and microphone input.</string>
+    <string name="v9_group_camera">Image text recognition</string>
+    <string name="v9_group_camera_detail">Read text from photos and screen captures.</string>
+    <string name="v9_group_voice">Read aloud</string>
+    <string name="v9_group_voice_detail">Convert text into spoken audio.</string>
+</resources>

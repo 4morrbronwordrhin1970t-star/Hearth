@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v9_advanced_model_options">خيارات متقدمة</string>
+    <string name="v9_settings_tasks">الميزات</string>
+    <string name="v9_settings_tasks_detail">اختر ميزة لضبط اللغة والمحرك.</string>
+    <string name="v9_settings_model_library">مكتبة النماذج دون اتصال</string>
+    <string name="v9_settings_browse_models">اختيار النماذج</string>
+    <string name="v9_settings_browse_models_detail">اختر حسب المهمة؛ تبقى النماذج المثبتة متاحة.</string>
+    <string name="v9_settings_queue_detail">التنزيل والتحقق والتثبيت وإعادة المحاولة.</string>
+    <string name="v9_model_flow">اختر النموذج ثم نزله وتحقق منه وثبته لاستخدامه دون اتصال.</string>
+    <string name="v9_group_translation">ترجمة النص</string>
+    <string name="v9_group_translation_detail">اختر لغتي المصدر والهدف.</string>
+    <string name="v9_group_speech">التعرف على الكلام</string>
+    <string name="v9_group_speech_detail">تحويل الصوت إلى نص.</string>
+    <string name="v9_group_camera">التعرف على نص الصور</string>
+    <string name="v9_group_camera_detail">قراءة النص من الصور ولقطات الشاشة.</string>
+    <string name="v9_group_voice">القراءة بصوت عالٍ</string>
+    <string name="v9_group_voice_detail">تحويل النص إلى كلام.</string>
+</resources>

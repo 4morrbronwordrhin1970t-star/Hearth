@@ -67,8 +67,8 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val config by remember {CaptionConfigStore.config(context)}.collectAsState(initial=CaptionOverlayConfig())
     val connectionRevision by ConversationTranslationSettings.revision.collectAsState()
     val localModelId = remember(connectionRevision, config.localTranslationModelId) { ConversationTranslationSettings.localModel(context, config.localTranslationModelId) }
-    val label=remember(connectionRevision,localModelId){ConversationTranslationSettings.label(context,localModelId)}
     var resumeRevision by remember {mutableIntStateOf(0)}
+    val label=remember(connectionRevision,localModelId,resumeRevision){ConversationTranslationSettings.label(context,localModelId)}
     var retryRequest by remember {mutableIntStateOf(0)}
     val requestPolicy=remember {TypedTranslationRequestPolicy()}
     val controller=remember {TypedTranslationController(context)};val state by controller.state.collectAsState()
@@ -86,9 +86,6 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val installed=remember(connectionRevision,localModelId,resumeRevision){TranslationOptions.installed(context,localModelId)}
     val needsSetup=isLocal && !installed && localGraph==null
     val pairReady=!needsSetup && source!=target && target in selectableTargets
-    val starterMissing=remember(connectionRevision,resumeRevision){com.sal7one.hearth.core.modules.StarterModels.parts.any { part ->
-        com.sal7one.common_jni.translation.Ct2Catalog.find(part.id)?.let { Ct2Package.installed(context,it) } != true
-    }}
     var showStarter by remember {mutableStateOf(false)}
     var showOfflineTasks by remember {mutableStateOf(false)}
     val chinese=context.resources.configuration.locales[0].language=="zh"
@@ -178,12 +175,8 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             FeatureAction(t("图片与语音文件","Image and audio files"), Icons.Default.CameraAlt, {options=false;showOfflineTasks=true})
         }
         TextButton(onClick={options=false;onModels()}){Text(t("更多语言与模型","More languages & models"))}
-        if(starterMissing && isLocal) TextButton(onClick={options=false;showStarter=true}){Text(t("准备常用语言和拉丁语模型","Prepare common languages and Latin"))}
         if (!advanced) {
             Text(label, style=MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick=onModels,modifier=Modifier.fillMaxWidth()) {
-                Text(uiText(UiR.string.progressive_change_bundle))
-            }
         }
         if (advanced) TranslatorChooser(ConversationTranslationSettings.selected(context),localModelId,
             uiText(UiR.string.ui_used_by_typed_text_conversation_and_face_to_face_a208e),source,target,onModels=onModels,

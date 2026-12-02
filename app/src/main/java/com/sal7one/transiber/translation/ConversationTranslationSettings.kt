@@ -135,7 +135,9 @@ internal object ConversationTranslationSettings {
         if (provider(selected(context)) != null) null else InstalledTranslationModels.installed(context,localId)
             .takeIf { it.isNotEmpty() }?.let { Routes.Graph(it) }
     fun label(context: Context, localId: String): String = provider(selected(context))?.label ?:
-        if (InstalledTranslationModels.installed(context,localId).size > 1) "Installed offline models · Auto" else TranslationOptions.label(localId)
+        InstalledTranslationModels.installed(context,localId).let { models ->
+            if (models.size > 1) "Installed offline models · Auto" else TranslationOptions.label(models.singleOrNull()?.id ?: localId)
+        }
     fun languages(context: Context, localId: String): Set<String> = provider(selected(context))?.let { p ->
         capabilities(context, p)?.let { it.sourceLanguages + it.targetLanguages }.orEmpty()
     } ?: localGraph(context,localId)?.languages ?: TranslationOptions.languages(localId)

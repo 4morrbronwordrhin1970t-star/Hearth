@@ -32,7 +32,7 @@ private object JniCt2Runtime : Ct2Runtime {
     override fun cancel(handle: Long)=Ct2Native.cancel(handle)
     override fun destroy(handle: Long)=Ct2Native.destroy(handle)
 }
-class Ct2TranslationSession private constructor(private val spec: Ct2ModelSpec, handle: Long,private val runtime: Ct2Runtime, private val arabicDialect: String) : CancellableTextTranslator {
+class Ct2TranslationSession private constructor(private val spec: Ct2ModelSpec, handle: Long,private val runtime: Ct2Runtime, private val arabicDialect: String, private val input: Ct2RuntimeInput) : CancellableTextTranslator {
     private val handle = AtomicLong(handle)
     private val cancelled = AtomicBoolean(false)
     override val id get() = spec.id
@@ -50,11 +50,16 @@ class Ct2TranslationSession private constructor(private val spec: Ct2ModelSpec, 
         val target=when { spec.tokenizerMode==2 || spec.tokenizerMode==4 -> arabicDialect; spec.tokenizerMode==1 && normalized=="fil" -> "tl"; else -> normalized }
         val targetBytes=target.toByteArray(Charsets.UTF_8)
         Ct2TextTranslation.translate(text,::ensureRunning) { part ->
-            runtime.translate(current,part.toByteArray(Charsets.UTF_8),targetBytes).toString(Charsets.UTF_8)
+            runtime.translate(current,input.encode(part).toByteArray(Charsets.UTF_8),targetBytes).toString(Charsets.UTF_8)
         }
     }
     override fun cancel() { cancelled.set(true);handle.get().takeIf { it!=0L }?.let(runtime::cancel) }
-    override fun close() { cancelled.set(true);handle.getAndSet(0).takeIf { it!=0L }?.let(runtime::destroy) }
+    override fun close() {
+        cancelled.set(true)
+        handle.getAndSet(0).takeIf { it!=0L }?.let { current ->
+            try { runtime.destroy(current) } finally { input.close() }
+        }
+    }
     companion object {
         fun open(directory: File,spec: Ct2ModelSpec, arabicDialect: String = "ar"): Ct2TranslationSession = openWithRuntime(directory,spec,JniCt2Runtime,arabicDialect)
         internal fun openWithRuntime(directory: File,spec: Ct2ModelSpec,runtime: Ct2Runtime, arabicDialect: String = "ar"): Ct2TranslationSession {
@@ -62,9 +67,15 @@ class Ct2TranslationSession private constructor(private val spec: Ct2ModelSpec, 
             val protocol=try { runtime.protocolVersion() } catch(e: LinkageError) { throw IllegalStateException("CT2 runtime is unavailable for this APK architecture: ${e.message}",e) }
             check(protocol==2) { "CT2 native runtime protocol mismatch; update the app runtime" }
             spec.verify(directory)
-            val handle=runtime.create(directory.absolutePath.toByteArray(Charsets.UTF_8),spec.tokenizerMode)
-            check(handle!=0L) { "CT2 returned an invalid handle" }
-            return Ct2TranslationSession(spec,handle,runtime,arabicDialect)
+            val input = Ct2RuntimeInput.prepare(directory, spec)
+            try {
+                val handle=runtime.create(input.directory.absolutePath.toByteArray(Charsets.UTF_8),input.nativeMode)
+                check(handle!=0L) { "CT2 returned an invalid handle" }
+                return Ct2TranslationSession(spec,handle,runtime,arabicDialect,input)
+            } catch (error: Throwable) {
+                input.close()
+                throw error
+            }
         }
     }
 }

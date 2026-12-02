@@ -43,12 +43,13 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
     var config by remember { mutableStateOf(CaptionOverlayConfig()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
-    val sections = (if(onTranslationSelected==null) listOf("Recommended") else emptyList()) + listOf("Speech", "Translation", "Camera", "Voices")
-    var section by rememberSaveable(initialSection) { mutableStateOf(initialSection.takeIf { it in sections } ?: "Speech") }
-    var browseAll by rememberModelBrowseBoolean("browse-all", true)
+    val sections = if (onTranslationSelected != null) listOf("Translation") else listOf("Recommended", "Translation", "Speech", "Camera", "Voices")
+    var section by rememberSaveable(initialSection) { mutableStateOf(initialSection.takeIf { it in sections } ?: sections.first()) }
+    var browseAll by rememberModelBrowseBoolean("browse-all", false)
     var tools by remember { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(onTranslationSelected != null) {
+        if (section !in sections) section = sections.first()
         if (onTranslationSelected != null && sheet == "bundles") sheet = ""
     }
     LaunchedEffect(openIntegrity) {
@@ -86,7 +87,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
                 }
             }
         }
-        ScrollableTabRow(sections.indexOf(section), edgePadding = 12.dp) {
+        ScrollableTabRow(sections.indexOf(section).coerceAtLeast(0), edgePadding = 12.dp) {
             sections.forEach { name -> Tab(section == name, onClick = { if (name == "Voices") onVoices() else section = name }, text = { Text(if(name=="Recommended") (if(context.resources.configuration.locales[0].language=="zh") "常用模型" else "Recommended") else text.modelSection(name)) }) }
         }
         pages.SaveableStateProvider(section) {
@@ -98,13 +99,13 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
                 if (!loaded) { if (error == null) LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
                 val simpleTask = (section == "Speech" || section == "Translation") && onTranslationSelected == null
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    if (setupMode == SetupMode.BASIC && simpleTask) {
+                    if (setupMode == SetupMode.BASIC && simpleTask && section == "Speech") {
                         FilterChip(!browseAll, onClick = { browseAll = false }, label = { Text(text(UiR.string.library_recommended)) })
                         FilterChip(browseAll, onClick = { browseAll = true }, label = { Text(text(UiR.string.library_all_models)) })
                     }
-                    TextButton(onClick = { sheet = "speed" }) { Text(text(UiR.string.model_speed_title)) }
+                    if (setupMode == SetupMode.ADVANCED || browseAll) TextButton(onClick = { sheet = "speed" }) { Text(text(UiR.string.model_speed_title)) }
                 }
-                if (setupMode == SetupMode.BASIC && simpleTask && !browseAll) {
+                if (setupMode == SetupMode.BASIC && simpleTask && !browseAll && section == "Speech") {
                     LocalBundleUi(config, onDownloads = onDownloads, translationOnly = section == "Translation", showHeading = false)
                 } else when (section) {
                     "Speech" -> com.sal7one.transiber.settings.SettingsSpeechLocalUi(config, repairRevision, repairEngine, showFullLibrary = true, update = update)

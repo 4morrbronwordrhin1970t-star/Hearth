@@ -30,6 +30,7 @@ import com.sal7one.transiber.ui.components.FeatureAction
 internal fun SettingsScreen(
     initialConfig: CaptionOverlayConfig? = null,
     onEasySetup: () -> Unit,
+    onModelLibrary: () -> Unit = onEasySetup,
     onAppearance: () -> Unit,
     onShortcuts: () -> Unit,
     onFeature: (SettingsLocation, SettingsFeature) -> Unit,
@@ -107,23 +108,32 @@ internal fun SettingsScreen(
             if (matches == 0) Text(text(UiR.string.settings_directory_no_results),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            if (localAllowed) {
-                SettingsSection {
-                    SettingsHeading(text(UiR.string.settings_directory_models), text(UiR.string.settings_directory_models_detail))
-                    FeatureAction(text(UiR.string.settings_directory_benchmark), Icons.Default.Speed, onBenchmark,
-                        detail = text(UiR.string.settings_directory_benchmark_detail),
-                        modifier = Modifier.testTag("settings-benchmark"))
-                    FeatureAction(text(UiR.string.ui_downloads_imports_a2a3b), Icons.Default.Download, onDownloads,
-                        detail = text(UiR.string.settings_directory_downloads_detail),
-                        modifier = Modifier.testTag("settings-downloads"))
-                    SettingsLink(text(UiR.string.settings_flow_bundles), text(UiR.string.settings_directory_bundles_detail), onEasySetup)
-                }
-            } else if (ByokPolicy.FEATURE_BYOK) SettingsLink(text(UiR.string.ui_easy_setup_35fb5),
-                text(UiR.string.settings_directory_bundles_detail), onEasySetup)
             SettingsSection {
+                SettingsHeading(text(UiR.string.v9_settings_tasks), text(UiR.string.v9_settings_tasks_detail))
+                entries.filter { it in setOf(SettingsDirectoryEntry.TRANSLATION, SettingsDirectoryEntry.SPEECH,
+                    SettingsDirectoryEntry.VOICES, SettingsDirectoryEntry.CAMERA) }
+                    .sortedBy { listOf(SettingsDirectoryEntry.TRANSLATION, SettingsDirectoryEntry.SPEECH,
+                        SettingsDirectoryEntry.VOICES, SettingsDirectoryEntry.CAMERA).indexOf(it) }
+                    .forEach { entry ->
+                        val (title, detail) = settingsDirectoryLabels(entry)
+                        SettingsLink(title, detail) { open(entry) }
+                    }
+            }
+            if (localAllowed || ByokPolicy.FEATURE_BYOK) SettingsSection {
+                SettingsHeading(text(UiR.string.v9_settings_model_library), text(UiR.string.v9_model_flow))
+                if (localAllowed) {
+                    SettingsLink(text(UiR.string.v9_settings_browse_models), text(UiR.string.v9_settings_browse_models_detail), onModelLibrary)
+                    FeatureAction(text(UiR.string.model_download_queue), Icons.Default.Download, onDownloads,
+                        detail = text(UiR.string.v9_settings_queue_detail),
+                        modifier = Modifier.testTag("settings-downloads"))
+                } else SettingsLink(text(UiR.string.ui_easy_setup_35fb5), text(UiR.string.settings_directory_bundles_detail), onEasySetup)
+            }
+            var expert by rememberSaveable { mutableStateOf(false) }
+            com.sal7one.transiber.ui.components.ModelLibraryDisclosure(text(UiR.string.v9_advanced_model_options), expert, { expert = !expert }) {
+                if (localAllowed) SettingsLink(text(UiR.string.settings_flow_bundles), text(UiR.string.settings_directory_bundles_detail), onEasySetup)
+                if (localAllowed) FeatureAction(text(UiR.string.settings_directory_benchmark), Icons.Default.Speed, onBenchmark,
+                    detail = text(UiR.string.settings_directory_benchmark_detail), modifier = Modifier.testTag("settings-benchmark"))
                 SettingsPipelineUi(onFeature, onTranslationModels, initialConfig)
-                if (localAllowed) SettingsLink(text(UiR.string.label_settingsfeature_camera_label),
-                    text(UiR.string.settings_directory_camera_detail)) { onFeature(SettingsLocation.LOCAL, SettingsFeature.CAMERA) }
             }
             SettingsSection {
                 SettingsAppPreferences(onAppearance, onShortcuts, onAdvanced, onHelp)

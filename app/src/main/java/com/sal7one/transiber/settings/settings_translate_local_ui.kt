@@ -72,13 +72,13 @@ internal fun SettingsTranslateLocalUi(
     LaunchedEffect(selectionSource,selectionTarget) {
         if(onLocalModelSelected!=null) {selectionSource?.let {source=it};selectionTarget?.let {target=it}}
     }
-    var query by com.sal7one.transiber.models.rememberModelBrowseString("translation-query", "")
-    var kind by com.sal7one.transiber.models.rememberModelBrowseString("translation-kind", "any")
-    var installedOnly by com.sal7one.transiber.models.rememberModelBrowseBoolean("translation-installed")
+    var query by com.sal7one.transiber.models.rememberModelBrowseString("$browsePrefix-query", "")
+    var kind by com.sal7one.transiber.models.rememberModelBrowseString("$browsePrefix-kind", "any")
+    var installedOnly by com.sal7one.transiber.models.rememberModelBrowseBoolean("$browsePrefix-installed", true)
     var measuredOnly by rememberSaveable { mutableStateOf(false) }
-    var hardwareId by com.sal7one.transiber.models.rememberModelBrowseString("translation-hardware", "all")
+    var hardwareId by com.sal7one.transiber.models.rememberModelBrowseString("$browsePrefix-hardware", "all")
     val hardware = ModelHardwareFilter.fromKey(hardwareId)
-    var showPivots by com.sal7one.transiber.models.rememberModelBrowseBoolean("translation-pivots", MarianCascade.find(config.localTranslationModelId) != null)
+    var showPivots by com.sal7one.transiber.models.rememberModelBrowseBoolean("$browsePrefix-pivots", MarianCascade.find(config.localTranslationModelId) != null)
     var platformDetails by rememberSaveable { mutableStateOf(config.localTranslationModelId == TranslationOptions.ML_KIT) }
     var records by remember { mutableStateOf<List<FileDownload>>(emptyList()) }
     var installed by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -228,23 +228,26 @@ internal fun SettingsTranslateLocalUi(
             Tab(installedOnly, onClick = { installedOnly = true }, text = { Text(uiText(UiR.string.model_browser_manage)) })
         }
         ModelSearchField(query, { query = it })
-        FilterChip(measuredOnly, onClick = { measuredOnly = !measuredOnly }, label = { Text(uiText(UiR.string.model_speed_measured_only)) })
         SettingsFieldPair(
             first = { ModelFilterPicker(uiText(UiR.string.model_translation_source), source, options, { source = it }, it) },
             second = { ModelFilterPicker(uiText(UiR.string.translation_browser_target), target, options, { target = it }, it) },
         )
-        ModelFilterPicker(uiText(UiR.string.translation_browser_type), kind, listOf(
-            "any" to uiText(UiR.string.translation_browser_type_all),
-            "compact" to uiText(UiR.string.translation_browser_type_compact),
-            "text" to uiText(UiR.string.translation_browser_type_text)), { kind = it })
-        ModelHardwarePicker(hardware, { hardwareId = it })
-        if (kind != "text") Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Checkbox(showPivots, { showPivots = it })
-            Text(uiText(UiR.string.translation_browser_pivots), style = MaterialTheme.typography.bodyMedium)
+        var advancedFilters by rememberSaveable { mutableStateOf(false) }
+        ModelLibraryDisclosure(uiText(UiR.string.v9_advanced_model_options), advancedFilters, { advancedFilters = !advancedFilters }) {
+            FilterChip(measuredOnly, onClick = { measuredOnly = !measuredOnly }, label = { Text(uiText(UiR.string.model_speed_measured_only)) })
+            ModelFilterPicker(uiText(UiR.string.translation_browser_type), kind, listOf(
+                "any" to uiText(UiR.string.translation_browser_type_all),
+                "compact" to uiText(UiR.string.translation_browser_type_compact),
+                "text" to uiText(UiR.string.translation_browser_type_text)), { kind = it })
+            ModelHardwarePicker(hardware, { hardwareId = it })
+            if (kind != "text") Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(showPivots, { showPivots = it })
+                Text(uiText(UiR.string.translation_browser_pivots), style = MaterialTheme.typography.bodyMedium)
+            }
+            OutlinedButton(enabled = importBatch?.active != true, onClick = { importer.launch(arrayOf("*/*")) }) { Text(uiText(UiR.string.model_import_batch_translation)) }
+            OutlinedButton(enabled = importBatch?.active != true,
+                onClick = { moduleImporter.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Import local GGUF module (ZIP)") }
         }
-        OutlinedButton(enabled = importBatch?.active != true, onClick = { importer.launch(arrayOf("*/*")) }) { Text(uiText(UiR.string.model_import_batch_translation)) }
-        OutlinedButton(enabled = importBatch?.active != true,
-            onClick = { moduleImporter.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Import local GGUF module (ZIP)") }
         com.sal7one.transiber.models.ModelImportStatus("translation-gguf")
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(onLocalModelSelected!=null && selectionSource!=null && selectionTarget!=null)Text(uiText(UiR.string.ocr_model_browser_pair,
@@ -262,7 +265,7 @@ internal fun SettingsTranslateLocalUi(
             query = ""; source = "any"; target = "any"; kind = "any"; installedOnly = false; measuredOnly = false; showPivots = false; hardwareId = "all"
         })
         if (hardware.matches(emptySet()) && (!measuredOnly || shownCt2Count > 0)) {
-            Ct2ModelsUi(query,source,target,kind,installedOnly,config.localTranslationModelId,{ select(it) },{ error=it }, measuredOnly)
+            Ct2ModelsUi(query,source,target,kind,installedOnly,config.localTranslationModelId,{ select(it) },{ error=it }, measuredOnly, advancedFilters)
         }
         shown.forEach { item -> key(item.id) {
             var variantId by rememberSaveable { mutableStateOf("") }

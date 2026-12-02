@@ -6,6 +6,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -49,7 +51,7 @@ class SettingsDiscoverabilityTest {
         check(UserPreferences.store(context, "settings-directory").edit().putString("query", oldQuery).commit())
     }
 
-    @Test fun benchmarkIsVisibleAndOneTapFromNormalSettings() {
+    @Test fun benchmarkIsAvailableUnderAdvancedOptions() {
         var opens = 0
         compose.setContent {
             MaterialTheme {
@@ -59,7 +61,8 @@ class SettingsDiscoverabilityTest {
             }
         }
         compose.onNodeWithTag("settings-search").assertIsDisplayed()
-        compose.onNodeWithTag("settings-benchmark").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Advanced options").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-benchmark").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(1, opens)
     }
 

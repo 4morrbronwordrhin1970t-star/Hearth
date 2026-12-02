@@ -28,14 +28,14 @@ internal fun ct2BrowserMatches(spec: Ct2ModelSpec,query: String,source: String,t
     hardware: com.sal7one.transiber.models.ModelHardwareFilter = com.sal7one.transiber.models.ModelHardwareFilter.ALL): Boolean =
     hardware.matches(emptySet()) && kind!="text" && (source=="any" || source in spec.sources) && (target=="any" || target in spec.targets) &&
         (source=="any" || target=="any" || spec.supports(source,target)) &&
-        ModelSearch.matches(query,spec.id,spec.label,spec.precisionLabel,"CTranslate2 CT2 CPU compact Arabic English",spec.license,
-            if (spec.tokenizerMode>=2) "Jisr Saudi Egyptian Moroccan Algerian Tunisian Libyan Lebanese Syrian Palestinian Gulf Sudanese Yemeni Iraqi السعودية مصري دارجة شامي خليجي" else "",
+        ModelSearch.matches(query,spec.id,spec.label,spec.precisionLabel,"CTranslate2 CT2 CPU compact",spec.license,
+            if (spec.tokenizerMode in 2..5) "Jisr Saudi Egyptian Moroccan Algerian Tunisian Libyan Lebanese Syrian Palestinian Gulf Sudanese Yemeni Iraqi السعودية مصري دارجة شامي خليجي" else "",
             ModelSearch.languageTerms(spec.sources+spec.targets))
 
 /** Compact packages use one card per directional model, independent of GGUF backend settings. */
 @Composable
 internal fun Ct2ModelsUi(query: String,source: String,target: String,kind: String,installedOnly: Boolean,
-    selectedId: String,onSelect: (String) -> Unit,onError: (String) -> Unit, measuredOnly: Boolean = false) {
+    selectedId: String,onSelect: (String) -> Unit,onError: (String) -> Unit, measuredOnly: Boolean = false, showImport: Boolean = false) {
     val context=LocalContext.current;val scope=rememberCoroutineScope();val text=rememberUiText()
     val downloads=remember { FileDownloads(context) }
     var revision by remember { mutableIntStateOf(0) }
@@ -59,7 +59,7 @@ internal fun Ct2ModelsUi(query: String,source: String,target: String,kind: Strin
         revision++
     }
     com.sal7one.transiber.models.ModelImportStatus("translation-ct2")
-    OutlinedButton(
+    if (showImport) OutlinedButton(
         enabled = Ct2Package.runtimeSupported() && !busy && importBatch?.active != true,
         onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) },
         modifier = Modifier.fillMaxWidth(),
@@ -98,11 +98,10 @@ internal fun Ct2ModelsUi(query: String,source: String,target: String,kind: Strin
             val status=translationDownloadState(parts.map { it.id }.toSet(),records)
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(SettingsLayout.cardPadding),verticalArrangement=Arrangement.spacedBy(SettingsLayout.contentGap)) {
-                    Text(spec.label,style=MaterialTheme.typography.titleMedium)
-                    com.sal7one.transiber.models.ModelSpeedLine(spec.id, source, target)
+                    Text(if (spec.sources.size == 1 && spec.targets.size == 1) com.sal7one.common_jni.translation.TranslationLanguages.label(spec.sources.single()) + " → " + com.sal7one.common_jni.translation.TranslationLanguages.label(spec.targets.single()) else spec.label,style=MaterialTheme.typography.titleMedium)
+                    if (spec.sources.size == 1 && spec.targets.size == 1) Text(spec.label.substringBefore(" · "), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(android.text.format.Formatter.formatShortFileSize(context,spec.bytes) + " · CPU" + spec.precisionLabel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
                     if(!Ct2Package.runtimeSupported()) Text(text(UiR.string.ct2_runtime_hint),style=MaterialTheme.typography.bodySmall)
-                    Text(text(UiR.string.ct2_experimental),style=MaterialTheme.typography.bodySmall)
                     if (!ready && !spec.downloadEnabled) Text(text(UiR.string.jisr_import_hint),style=MaterialTheme.typography.bodySmall)
                     if(ready) Text(text(if(selectedId==spec.id) UiR.string.model_browser_selected else UiR.string.model_download_installed))
                     else if(status.total>0 && status.completed>0) Text(text(UiR.string.model_files_downloaded,status.completed,status.total))
@@ -124,6 +123,8 @@ internal fun Ct2ModelsUi(query: String,source: String,target: String,kind: Strin
                     }) { Text(text(if(ready) UiR.string.translation_browser_use else if(ByokPolicy.FEATURE_BYOK && spec.downloadEnabled) UiR.string.model_browser_download_install else UiR.string.translation_browser_import)) }
                     var details by rememberSaveable(spec.groupId) { mutableStateOf(false) }
                     ModelLibraryDisclosure(text(UiR.string.model_browser_details),details,{details=!details}) {
+                        com.sal7one.transiber.models.ModelSpeedLine(spec.id, source, target)
+                        Text(text(UiR.string.ct2_experimental),style=MaterialTheme.typography.bodySmall)
                         if (variants.size>1) ModelFilterPicker(text(UiR.string.model_browser_precision),spec.id,
                             variants.map { it.id to it.precisionLabel },{variantId=it},enabled=!busy)
                         if (spec.localModule != null) {

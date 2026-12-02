@@ -140,7 +140,6 @@ fun DownloadsScreen(onBrowseModels: () -> Unit = {}, onVoices: () -> Unit = {}) 
     }
    }
   }
-  com.sal7one.transiber.models.RecommendedDownloadsUi()
   HorizontalDivider()
   Text(uiText(UiR.string.library_queue_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

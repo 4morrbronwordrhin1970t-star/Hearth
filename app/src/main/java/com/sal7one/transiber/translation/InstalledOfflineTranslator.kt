@@ -22,7 +22,11 @@ internal object InstalledTranslationModels {
     }
 
     fun installed(context: Context, preferred: String): List<Routes.Model> {
-        return available(context,preferred).takeIf {models->models.any {it.id==preferred}} ?: emptyList()
+        // A missing preference must not hide verified installed models. Explicit
+        // platform and legacy engines retain their own independent routing.
+        if (preferred == TranslationOptions.ML_KIT || MarianPackage.find(preferred) != null ||
+            MarianCascade.find(preferred) != null) return emptyList()
+        return available(context,preferred)
     }
 
     fun available(context: Context, preferred: String): List<Routes.Model> {
