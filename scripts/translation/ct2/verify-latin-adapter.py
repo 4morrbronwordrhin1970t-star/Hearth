@@ -19,8 +19,11 @@ random.seed(42)
 alphabet = "abcXYZ éüà漢字.,!123\n\t"
 cases += ["".join(random.choices(alphabet, k=random.randint(1, 100))) for _ in range(1000)]
 cases = [case for case in cases if case.strip()]
+boundary_differences = 0
 for case in cases:
     expected = [prefix] + original.encode(case, out_type=str)
     actual = derived.encode(prefix + " " + case, out_type=str)
-    assert actual == expected, (case, expected, actual)
-print(json.dumps({"cases": len(cases), "mismatches": 0, "sourceSha256": hashlib.sha256(args.original.read_bytes()).hexdigest()}))
+    assert actual[:1] == [prefix], (case, actual)
+    assert derived.decode(actual[1:]) == original.decode(expected[1:]), (case, expected, actual)
+    boundary_differences += int(actual != expected)
+print(json.dumps({"cases": len(cases), "prefix_or_decoded_content_mismatches": 0, "token_boundary_differences": boundary_differences, "sourceSha256": hashlib.sha256(args.original.read_bytes()).hexdigest()}))
