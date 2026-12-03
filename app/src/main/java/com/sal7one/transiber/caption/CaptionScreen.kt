@@ -354,6 +354,12 @@ fun CaptionScreen(
         }
 
         com.sal7one.transiber.translation.CaptionTranslatorChooser(config, update, onBrowseModels)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(uiText(UiR.string.ui_speak_captions_47294), Modifier.weight(1f))
+            androidx.compose.material3.Switch(config.speakCaptions, { enabled ->
+                update { it.copy(speakCaptions = enabled) }
+            })
+        }
         if (config.effectiveEngine == CaptionEngineChoice.WHISPER || config.effectiveEngine == CaptionEngineChoice.VOSK) {
             HearthCard(modifier = Modifier.fillMaxWidth()) {
                 SectionTitle(uiText(UiR.string.ui_model_files_imports_233e7))

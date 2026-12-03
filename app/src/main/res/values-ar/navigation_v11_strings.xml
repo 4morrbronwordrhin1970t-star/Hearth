@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v11_settings_management">الإدارة</string>
+    <string name="v11_settings_management_detail">التنزيلات والترجمة والسجلات المحفوظة.</string>
+    <string name="v11_caption_settings">إعدادات الترجمة المباشرة</string>
+    <string name="v11_caption_settings_detail">مصدر الالتقاط وعرض النص وسلوك الجلسة.</string>
+    <string name="v11_tools">أدوات متقدمة</string>
+    <string name="v11_first_setup">إعداد النماذج الأولي</string>
+    <string name="v12_offline_models">النماذج غير المتصلة</string>
+    <string name="v12_offline_models_detail">إدارة النماذج المثبتة حسب الوظيفة.</string>
+    <string name="v12_app_preferences_detail">اللغة والواجهة والمظهر.</string>
+    <string name="v12_model_library_detail">الترجمة والتعرف على الصوت والصور والقراءة.</string>
+    <string name="v12_file_tasks">الملفات والمهام دون اتصال</string>
+</resources>

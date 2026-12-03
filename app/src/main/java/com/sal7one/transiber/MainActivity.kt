@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Home
 import com.sal7one.transiber.home.HomeScreen
 import com.sal7one.transiber.setup.EasySetupStep
-import com.sal7one.transiber.setup.SetupModePicker
 import com.sal7one.transiber.preferences.UserPreferences
 import com.sal7one.transiber.preferences.StartupModelAudit
 import com.sal7one.transiber.setup.ModelBindingRepairNotice
@@ -195,8 +194,6 @@ class MainActivity : AppCompatActivity() {
     var showHome by rememberSaveable { mutableStateOf(!intent.hasExtra("page") && !translationWorkspace) }
     var homeDestination by rememberSaveable { mutableStateOf<Int?>(null) }
     var homeEntry by rememberSaveable { mutableIntStateOf(0) }
-    var quickSettings by rememberSaveable { mutableStateOf(false) }
-    var quickSettingsSession by rememberSaveable { mutableIntStateOf(0) }
     var settingsReturns by rememberSaveable(stateSaver = listSaver(
      save = { history: List<SettingsSheetReturn> -> SettingsSheetReturn.saveHistory(history) },
      restore = { SettingsSheetReturn.restoreHistory(it) },
@@ -243,7 +240,7 @@ class MainActivity : AppCompatActivity() {
     LaunchedEffect(Unit) { if (intent.getIntExtra("page", 0) == 12) { voiceLocation = captionVoiceLocation(); voiceEntry++ } }
     val requestedPage by navigation.collectAsState()
     LaunchedEffect(requestedPage) {
-     requestedPage?.let { translationForOcr = false; if (it == 15) setupStep = setupEntry; if (it == 4) { speechLocation = SettingsLocation.CLOUD; speechEntry++ }; if (it == 12) { voiceLocation = captionVoiceLocation(); voiceEntry++ }; focus.clearFocus(); quickSettings = false; settingsReturns = emptyList(); route = AppNavigation.initial(it); homeDestination = null; showHome = false; navigation.value = null }
+     requestedPage?.let { translationForOcr = false; if (it == 15) setupStep = setupEntry; if (it == 4) { speechLocation = SettingsLocation.CLOUD; speechEntry++ }; if (it == 12) { voiceLocation = captionVoiceLocation(); voiceEntry++ }; focus.clearFocus(); settingsReturns = emptyList(); route = AppNavigation.initial(it); homeDestination = null; showHome = false; navigation.value = null }
     }
     var faceLayout by rememberSaveable { mutableStateOf(false) }
     var voiceRequested by rememberSaveable { mutableStateOf(false) }
@@ -254,12 +251,12 @@ class MainActivity : AppCompatActivity() {
      if (previousWorkspace != translationWorkspace) {
       previousWorkspace = translationWorkspace
       route = AppNavigation.initial(if(translationWorkspace) 11 else 0)
-      showHome = !translationWorkspace; homeDestination = null; quickSettings = false; settingsReturns = emptyList()
+      showHome = !translationWorkspace; homeDestination = null; settingsReturns = emptyList()
       voiceRequested = false; conversationSource = null; conversationTarget = null
      }
     }
     fun openConversation(face: Boolean, listen: Boolean, source: String, target: String) {
-     focus.clearFocus(); quickSettings = false; settingsReturns = emptyList()
+     focus.clearFocus(); settingsReturns = emptyList()
      faceLayout = face; voiceRequested = listen; conversationSource = source; conversationTarget = target
      route = AppNavigation.initial(7); showHome = false
     }
@@ -269,15 +266,34 @@ class MainActivity : AppCompatActivity() {
      }
     }
     var modelsSection by rememberSaveable { mutableStateOf(if(translationForOcr)"Translation" else "Speech") }
+    LaunchedEffect(page, atHome, tvUi) {
+     if (!atHome && !tvUi && !ByokPolicy.FEATURE_BYOK &&
+         com.sal7one.transiber.runtime.LocalModelPolicy.allowed(this@MainActivity)) {
+      com.sal7one.transiber.settings.SettingsRoutes.legacyOfflineSection(page)?.let { section ->
+       modelsSection = section
+       route = route.replaceLegacyLocalSettingsWithModels()
+       if (homeDestination == page) homeDestination = 1
+      }
+     }
+    }
+    var modelsEntry by rememberSaveable { mutableIntStateOf(0) }
     var reviewModelFiles by rememberSaveable { mutableStateOf(false) }
-    fun localModels(section: String,forOcr:Boolean=false) {translationForOcr=forOcr;modelsSection = section;go(1)}
-    fun speechSettings(location: SettingsLocation) { speechLocation = location; speechEntry++; go(4) }
-    fun translationSettings(location: SettingsLocation) { translationLocation = location; translationEntry++; go(9) }
+    fun localModels(section: String,forOcr:Boolean=false) {translationForOcr=forOcr;modelsSection = section;modelsEntry++;go(1)}
+    fun localFeatureAvailable(location: SettingsLocation) =
+     location == SettingsLocation.LOCAL && com.sal7one.transiber.runtime.LocalModelPolicy.allowed(this@MainActivity)
+    fun speechSettings(location: SettingsLocation) {
+     if (localFeatureAvailable(location) || (!ByokPolicy.FEATURE_BYOK && localFeatureAvailable(SettingsLocation.LOCAL))) localModels("Speech")
+     else { speechLocation = location; speechEntry++; go(4) }
+    }
+    fun translationSettings(location: SettingsLocation) {
+     if (localFeatureAvailable(location) || (!ByokPolicy.FEATURE_BYOK && localFeatureAvailable(SettingsLocation.LOCAL))) localModels("Translation")
+     else { translationLocation = location; translationEntry++; go(9) }
+    }
     fun voiceSettings(location: SettingsLocation? = null) {
      voiceLocation = location ?: if (com.sal7one.transiber.voice.VoiceSettings.choice(this@MainActivity).backend == "remote") SettingsLocation.CLOUD else SettingsLocation.LOCAL
-     voiceEntry++; go(12)
+     if (localFeatureAvailable(voiceLocation)) localModels("Voices") else { voiceEntry++; go(12) }
     }
-    fun home() { if(translationWorkspace) {translationForOcr=false;focus.clearFocus();quickSettings=false;settingsReturns=emptyList();route=AppNavigation.initial(11);showHome=false;homeDestination=null;voiceRequested=false;conversationSource=null;conversationTarget=null;return}; translationForOcr = false; focus.clearFocus(); quickSettings = false; settingsReturns = emptyList(); homeDestination = null; showHome = true }
+    fun home() { if(translationWorkspace) {translationForOcr=false;focus.clearFocus();settingsReturns=emptyList();route=AppNavigation.initial(11);showHome=false;homeDestination=null;voiceRequested=false;conversationSource=null;conversationTarget=null;return}; translationForOcr = false; focus.clearFocus(); settingsReturns = emptyList(); homeDestination = null; showHome = true }
     fun back() {
      focus.clearFocus()
      if (page == 15 && !tvUi) setupStep.back(setupEntry)?.let {
@@ -290,7 +306,6 @@ class MainActivity : AppCompatActivity() {
       showHome = origin.home
       homeDestination = origin.homeDestination
       settingsReturns = settingsReturns.dropLast(1)
-      quickSettings = true
       return
      }
      if (intent.action == android.content.Intent.ACTION_PROCESS_TEXT && page == 11 && route.isRoot) { finish(); return }
@@ -311,41 +326,28 @@ class MainActivity : AppCompatActivity() {
       SettingsFeature.CAMERA -> localModels("Camera")
      }
     }
-    fun fromSettingsSheet(open: () -> Unit) {
+    fun openGlobalSettings() {
+     if (!atHome && route.tab == MainTab.SETTINGS) {
+      route = route.openSettingsRoot()
+      return
+     }
      val origin = route
      val originHome = atHome
      val originDestination = homeDestination
-     quickSettings = false
-     open()
-     settingsReturns = SettingsSheetReturn.push(settingsReturns,
-      SettingsSheetReturn(origin, originHome, originDestination, route.page))
+     focus.clearFocus()
+     translationForOcr = false
+     route = route.openSettingsRoot()
+     showHome = false
+     homeDestination = null
+     settingsReturns = listOf(SettingsSheetReturn(origin, originHome, originDestination, MainTab.SETTINGS.page))
     }
     fun reading(preserveOrigin: Boolean = false) {
      com.sal7one.transiber.home.HomeServiceStore.remember(this@MainActivity, com.sal7one.transiber.home.HomeService.SCREEN)
      if (simple && !preserveOrigin) { homeEntry++; home() }
      startActivity(android.content.Intent(this@MainActivity, com.sal7one.transiber.reading.ReadingStartActivity::class.java)) }
-    LaunchedEffect(tvUi) { if (tvUi) { quickSettings = false; settingsReturns = emptyList() } }
+    LaunchedEffect(tvUi) { if (tvUi) settingsReturns = emptyList() }
     BackHandler(enabled = !atHome && !tvHome && (if(translationWorkspace) page != 11 || !route.isRoot || settingsReturns.isNotEmpty() else simple || route.canGoBack || settingsReturns.isNotEmpty())) { back() }
-    BackHandler(enabled = quickSettings && !tvUi && settingsConfig == null) { quickSettings = false }
     val readySettings = settingsConfig
-    RetainedSettingsSheet(visible = quickSettings && !tvUi, ready = readySettings != null,
-     presentationSession = quickSettingsSession, retainingForChild = settingsReturns.isNotEmpty()) { scroll, sheetState ->
-     SettingsQuickSheet(
-      scroll = scroll, sheetState = sheetState, config = checkNotNull(readySettings),
-      onDismiss = { quickSettings = false },
-      onFeature = { location, feature -> fromSettingsSheet { settingsFeature(location, feature) } },
-      onTranslationModels = { fromSettingsSheet { localModels("Translation") } },
-      onPage = { destination -> fromSettingsSheet { go(destination) } },
-      onReading = { reading(preserveOrigin = true) },
-     )
-    }
-    if (quickSettings && !tvUi && readySettings == null && settingsConfigError != null) AlertDialog(
-     onDismissRequest = { quickSettings = false },
-     title = { Text(uiText(R.string.setup_preferences_failed)) },
-     text = { Text(settingsConfigError.orEmpty()) },
-     confirmButton = { TextButton(onClick = { retrySettingsConfig() }) { Text(uiText(R.string.setup_preferences_retry)) } },
-     dismissButton = { TextButton(onClick = { quickSettings = false }) { Text(uiText(R.string.ui_close_bbfa7)) } },
-    )
     FeatureBackdrop(artwork = when { atHome -> null; page == 0 -> R.drawable.home_captions; page == 7 -> R.drawable.home_conversation; page == 10 -> R.drawable.home_camera; page == 11 -> R.drawable.home_text; else -> R.drawable.home_face },
      tint = androidx.compose.ui.graphics.Color(when(page) { 7 -> 0xFFEAA077; 10 -> 0xFFEDA84C; 11 -> 0xFF9470F5; else -> 0xFF448EFF })) {
     Scaffold(modifier = Modifier.semantics { testTagsAsResourceId = true }, containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, topBar = {
@@ -353,22 +355,26 @@ class MainActivity : AppCompatActivity() {
       0 -> uiText(R.string.label_maintab_captions_title); 1 -> uiText(R.string.ui_models_f3798); 2 -> uiText(R.string.nav_downloads); 3 -> uiText(R.string.label_maintab_settings_title)
       4 -> uiText(R.string.nav_speech_settings); 5 -> uiText(R.string.nav_advanced_captions)
       7 -> if (faceLayout) uiText(R.string.label_homeservice_face_title) else uiText(R.string.label_homeservice_conversation_title)
-      8 -> uiText(R.string.ui_local_benchmark_3acfe); 9 -> uiText(R.string.label_settingsfeature_translation_label); 10 -> uiText(R.string.label_maintab_camera_title)
+      17 -> uiText(R.string.v12_file_tasks); 8 -> uiText(R.string.ui_local_benchmark_3acfe); 9 -> uiText(R.string.label_settingsfeature_translation_label); 10 -> uiText(R.string.label_maintab_camera_title)
       11 -> uiText(R.string.label_maintab_translate_title); 12 -> uiText(R.string.label_settingsfeature_voices_label); 13 -> uiText(R.string.ui_appearance_navigation_433af); 14 -> uiText(R.string.overlay_shortcuts_title); 15 -> uiText(R.string.setup_presets_title); 16 -> uiText(R.string.caption_history_title); else -> uiText(R.string.nav_help)
      }, style = MaterialTheme.typography.titleMedium) },
       navigationIcon = { if (!atHome && !tvHome && ((if(translationWorkspace) page != 11 else simple) || !route.isRoot || settingsReturns.isNotEmpty())) IconButton(modifier = Modifier.testTag("app-back"), onClick = { if (page == 16) onBackPressedDispatcher.onBackPressed() else back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, uiText(R.string.ui_back_b52b3)) } },
       actions = {
        if (simple && !translationWorkspace && !atHome && !tvUi) IconButton(modifier = Modifier.testTag("app-home"), onClick = { home() }) { Icon(Icons.Default.Home, uiText(R.string.nav_home)) }
        if (television && fullInterface) TextButton(onClick = { fullInterface = false; home() }) { Text(uiText(R.string.tv_mode)) }
-       if (!tvUi && !translationWorkspace) SetupModePicker()
-       if (!tvUi) IconButton(modifier = Modifier.testTag("quick-settings-open"), onClick = { if (settingsConfigError != null) retrySettingsConfig(); quickSettingsSession++; quickSettings = true }) { Icon(Icons.Default.Settings, uiText(R.string.nav_quick_settings)) }
+       if (!tvUi && (simple || translationWorkspace) &&
+           (atHome || !com.sal7one.transiber.settings.SettingsRoutes.isSettingsSurface(page))) {
+        IconButton(modifier = Modifier.testTag("settings-open"), onClick = { openGlobalSettings() }) {
+         Icon(Icons.Default.Settings, uiText(R.string.label_maintab_settings_title))
+        }
+       }
       })
     }, bottomBar = {
-     if (!simple && !translationWorkspace) NavigationBar {
-      MainTab.entries.forEach { tab ->
+     if (!tvUi && (translationWorkspace && !atHome && page in setOf(0,7,10,11) || !simple && !translationWorkspace)) NavigationBar {
+      (if (translationWorkspace) listOf(MainTab.TRANSLATE,MainTab.TALK,MainTab.CAMERA,MainTab.CAPTIONS) else MainTab.entries).forEach { tab ->
        NavigationBarItem(
         selected = route.tab == tab,
-        onClick = { translationForOcr = false; focus.clearFocus(); quickSettings = false; settingsReturns = emptyList(); route = route.select(tab) },
+        onClick = { if (tab == MainTab.SETTINGS) openGlobalSettings() else { translationForOcr = false; focus.clearFocus(); settingsReturns = emptyList(); route = if (translationWorkspace) AppNavigation.initial(tab.page) else route.select(tab); showHome=false; if(tab==MainTab.TALK){faceLayout=false;voiceRequested=false} } },
         icon = { Icon(when(tab) {
          MainTab.CAPTIONS -> Icons.Default.ClosedCaption
          MainTab.TALK -> Icons.Default.Forum
@@ -385,7 +391,6 @@ class MainActivity : AppCompatActivity() {
      Column(Modifier.fillMaxSize().padding(padding)) {
       nativeFailure?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
       preferencesFailure?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-      if (quickSettings && readySettings == null && settingsConfigError == null) LinearProgressIndicator(Modifier.fillMaxWidth())
       ModelBindingRepairNotice(onRepair = { reviewModelFiles = true; localModels("Speech") }, launchError = modelCheckError)
       Box(Modifier.weight(1f)) {
        screenState.SaveableStateProvider(com.sal7one.transiber.ui.navigationStateKey(tvUi, atHome, page)) {
@@ -412,40 +417,35 @@ class MainActivity : AppCompatActivity() {
         onCamera = { go(10) },
         onReading = { reading() },
        ) else when(page) {
-        0 -> CaptionHome(onModels = { go(1) }, onPresets = { go(15) }, onCloud = { speechSettings(SettingsLocation.CLOUD) }, onHistory = { go(16) })
-        1 -> ModelsScreen(onDownloads = { go(2) }, onVoices = { voiceSettings(SettingsLocation.LOCAL) }, initialSection = modelsSection,
+        0 -> CaptionHome(onModels = { localModels("Speech") }, onPresets = { go(15) }, onSettings = { go(5) }, onTranslationModels = { localModels("Translation") }, onCloud = { speechSettings(SettingsLocation.CLOUD) }, onHistory = { go(16) })
+        1 -> ModelsScreen(onDownloads = { go(2) }, onVoices = { voiceSettings(SettingsLocation.LOCAL) }, initialSection = modelsSection, entryRevision = modelsEntry,
             openIntegrity = reviewModelFiles, onIntegrityOpened = { reviewModelFiles = false },
             scopedTranslationModelId=if(translationForOcr)ocrTranslationSelection.localModelId else null,
             onTranslationSelected=if(translationForOcr)({id ->ocrTranslationStore.update {it.withTranslator("local",id)}}) else null,
             scopedTranslationSource=if(translationForOcr)ocrTranslationSelection.source else null,
             scopedTranslationTarget=if(translationForOcr)ocrTranslationSelection.target else null,
             onBenchmark = { go(8) })
-        2 -> DownloadsScreen(onBrowseModels = { go(1) }, onVoices = { voiceSettings(SettingsLocation.LOCAL) })
-        3 -> if (readySettings != null) SettingsScreen(
+        2 -> DownloadsScreen(onBrowseModels = { localModels("Recommended") }, onVoices = { voiceSettings(SettingsLocation.LOCAL) })
+        3 -> SettingsScreen(
             initialConfig = readySettings,
-            onEasySetup = { go(15) }, onModelLibrary = { localModels("Recommended") }, onHistory = { go(16) },
+            onEasySetup = { go(15) }, onModelLibrary = { localModels("Translation") }, onHistory = { go(16) },
             onAppearance = { go(13) }, onShortcuts = { go(14) },
             onFeature = ::settingsFeature,
-            onTranslationModels = { localModels("Translation") },
             onDownloads = { go(2) }, onBenchmark = { go(8) }, onAdvanced = { go(5) }, onHelp = { go(6) },
-        ) else Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            settingsConfigError?.let { failure ->
-                Text(failure, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { retrySettingsConfig() }) { Text(uiText(R.string.setup_preferences_retry)) }
-            } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        15 -> com.sal7one.transiber.setup.EasySetupScreen(step=setupStep,entry=setupEntry,onStep={setupStep=it},onCaptions={go(0)},onHome={home()},onSettings={go(3)},onDownloads={go(2)},onModels={translate -> localModels(if (translate) "Translation" else "Speech")})
+        )
+        15 -> com.sal7one.transiber.setup.EasySetupScreen(step=setupStep,entry=setupEntry,onStep={setupStep=it},onCaptions={go(0)},onHome={home()},onDownloads={go(2)},onModels={translate -> localModels(if (translate) "Translation" else "Speech")})
         13 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { AppearanceSettings() }
         14 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) { SettingsShortcutsUi() }
         4 -> SettingsSpeechScreen(speechLocation, speechEntry, onHistory = { go(16) })
-        5 -> CaptionScreen(onBrowseModels = { go(1) })
-        7 -> ConversationScreen(onModels = { localModels("Speech") }, onCloud = { speechSettings(SettingsLocation.CLOUD) }, onLayoutChanged = { faceLayout = it }, initialFaceToFace = faceLayout, onVoices={voiceSettings()}, initialLanguages = if(translationWorkspace && conversationSource!=null && conversationTarget!=null) conversationSource!! to conversationTarget!! else null, startVoice = translationWorkspace && voiceRequested, onVoiceConsumed = {voiceRequested=false})
+        5 -> CaptionScreen(onBrowseModels = { localModels("Speech") })
+        7 -> ConversationScreen(onModels = { localModels("Speech") }, onCloud = { speechSettings(SettingsLocation.CLOUD) }, onLayoutChanged = { faceLayout = it }, initialFaceToFace = faceLayout, onVoices={voiceSettings()}, initialLanguages = if(translationWorkspace && conversationSource!=null && conversationTarget!=null) conversationSource!! to conversationTarget!! else null, startVoice = translationWorkspace && voiceRequested, onVoiceConsumed = {voiceRequested=false}, onDownloads = { go(2) })
         10 -> com.sal7one.transiber.ocr.CameraTranslateScreen(onModels = { localModels("Camera") }, onConnections = { translationSettings(SettingsLocation.CLOUD) }, onDownloads = { go(2) },onVoices={voiceSettings()},sharedImage=sharedImage,onShareConsumed={sharedImage=null},onReading={reading(preserveOrigin = true)},onTranslationModels={
             com.sal7one.transiber.preferences.UserPreferences.store(this@MainActivity,"translation-browser").edit().putBoolean("open",true).apply()
             localModels("Translation",forOcr=true)
         })
-        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Recommended")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false}, quickWorkspace=translationWorkspace, onSpeak={a,b->openConversation(false,true,a,b)},onFace={a,b->openConversation(true,false,a,b)},onCamera={route=AppNavigation.initial(10);showHome=false},onLive={route=AppNavigation.initial(0);showHome=false})
+        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Translation")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},onDownloads={go(2)},onFiles={go(17)},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false}, quickWorkspace=translationWorkspace, onSpeak={a,b->openConversation(false,true,a,b)},onFace={a,b->openConversation(true,false,a,b)},onCamera={route=AppNavigation.initial(10);showHome=false},onLive={route=AppNavigation.initial(0);showHome=false})
         12 -> com.sal7one.transiber.voice.VoiceSetup(onDownloads={go(2)}, initialLocation=voiceLocation, entryRevision=voiceEntry)
+        17 -> SettingsPageContent { com.sal7one.transiber.extensions.OfflineExtensionsPanel() }
         16 -> com.sal7one.transiber.caption.history.CaptionHistoryScreen()
         8 -> LocalBenchmarkScreen(onModels = { localModels(it) }, onDownloads = { go(2) })
         9 -> com.sal7one.transiber.translation.TranslationHub(onModels = { localModels("Translation") }, initialLocation = translationLocation, entryRevision = translationEntry)

@@ -56,27 +56,27 @@ class SettingsDiscoverabilityTest {
         compose.setContent {
             MaterialTheme {
                 SettingsScreen(initialConfig = CaptionOverlayConfig(), onEasySetup = {}, onAppearance = {},
-                    onShortcuts = {}, onFeature = { _, _ -> }, onTranslationModels = {}, onDownloads = {},
+                    onShortcuts = {}, onFeature = { _, _ -> }, onDownloads = {},
                     onBenchmark = { opens++ }, onAdvanced = {}, onHelp = {}, onHistory = {})
             }
         }
         compose.onNodeWithTag("settings-search").assertIsDisplayed()
-        compose.onNodeWithText("Advanced options").performScrollTo().performClick()
+        compose.onNodeWithText("Advanced tools").performScrollTo().performClick()
         compose.onNodeWithTag("settings-benchmark").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(1, opens)
     }
 
-    @Test fun quickSettingsBenchmarkNavigatesDirectlyToExistingPageEight() {
-        var page: Int? = null
+    @Test fun singleSettingsDirectoryOpensFeatureDirectly() {
+        var opened = 0
         compose.setContent {
             MaterialTheme {
-                RetainedSettingsSheet(visible = true, ready = true) { scroll, sheet ->
-                    SettingsQuickSheet(scroll, sheet, CaptionOverlayConfig(), onDismiss = {},
-                        onFeature = { _, _ -> }, onTranslationModels = {}, onPage = { page = it }, onReading = {})
-                }
+                SettingsScreen(initialConfig = CaptionOverlayConfig(), onEasySetup = {}, onAppearance = {},
+                    onShortcuts = {}, onFeature = { _, _ -> }, onModelLibrary = { opened++ }, onDownloads = {},
+                    onBenchmark = {}, onAdvanced = {}, onHelp = {}, onHistory = {})
             }
         }
-        compose.onNodeWithTag("quick-settings-benchmark").assertIsDisplayed().performClick()
-        assertEquals(8, page)
+        compose.onNodeWithText("Models").performScrollTo().performClick()
+        assertEquals(1, opened)
+        compose.onNodeWithText("All settings").assertDoesNotExist()
     }
 }

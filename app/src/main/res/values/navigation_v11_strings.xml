@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v11_settings_management">Management</string>
+    <string name="v11_settings_management_detail">Downloads, captions and saved records.</string>
+    <string name="v11_caption_settings">Live caption controls</string>
+    <string name="v11_caption_settings_detail">Capture source, caption display and session behavior.</string>
+    <string name="v11_tools">Advanced tools</string>
+    <string name="v11_first_setup">Initial model setup</string>
+    <string name="v12_offline_models">Offline models</string>
+    <string name="v12_offline_models_detail">Manage installed models by capability.</string>
+    <string name="v12_app_preferences_detail">Language, interface and appearance.</string>
+    <string name="v12_model_library_detail">Translation, speech, OCR and read aloud.</string>
+    <string name="v12_file_tasks">Files &amp; offline tasks</string>
+</resources>

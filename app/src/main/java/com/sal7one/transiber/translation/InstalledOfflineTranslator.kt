@@ -42,6 +42,10 @@ internal object InstalledTranslationModels {
             Ct2Package.requireRuntime(context)
             return Ct2TranslationSession.open(Ct2Package.directory(context,spec),spec,dialect)
         }
+        MarianPackage.find(id)?.let { pair ->
+            return com.sal7one.common_jni.marian.MarianTranslationSession.open(
+                MarianPackage.modelDirectory(context,pair),TranslationDirection(pair.source,pair.target),TranslationOptions.label(id))
+        }
         val spec = TranslationCatalog.find(id)
         return LocalTranslationSession.open(LocalTranslationModels(File(context.filesDir,"translation-models")).file(spec),
             spec,acceleration,File(context.cacheDir,"translation-opencl"))

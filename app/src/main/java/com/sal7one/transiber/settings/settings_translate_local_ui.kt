@@ -150,6 +150,9 @@ internal fun SettingsTranslateLocalUi(
                 uiText(UiR.string.ui_1_s_does_not_support_2_s_3_s_choose_a_supported_language_pair_or_c8a2b,TranslationOptions.label(id),selectionSource,selectionTarget) else null
             return
         }
+        if (!showCaptionControls) {
+            ConversationTranslationSettings.select(context, "local", id)
+        }
         update { current ->
             val requestedTarget = fixedTarget ?: target.takeIf { it != "any" && it in TranslationOptions.targetLanguages(id, source) }
             val next = current.copy(localTranslationModelId = id, textTranslationProviderId = "local",

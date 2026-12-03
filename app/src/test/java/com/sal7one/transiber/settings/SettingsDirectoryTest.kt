@@ -13,8 +13,8 @@ class SettingsDirectoryTest {
         }
     }
 
-    @Test fun advancedOverlayControlsStayInAdvancedMode() {
-        assertFalse(SettingsDirectoryEntry.OVERLAY in settingsDirectoryEntries(true, true, false))
+    @Test fun captionControlsAreAvailableWithoutChangingGlobalMode() {
+        assertTrue(SettingsDirectoryEntry.OVERLAY in settingsDirectoryEntries(true, true, false))
         assertTrue(SettingsDirectoryEntry.OVERLAY in settingsDirectoryEntries(true, true, true))
     }
 

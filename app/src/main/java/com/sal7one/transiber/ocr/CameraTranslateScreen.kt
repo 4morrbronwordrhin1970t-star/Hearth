@@ -91,7 +91,9 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
     var importing by remember {mutableStateOf(false)}
     val provider=ConversationTranslationSettings.provider(providerId)
     val cloudLanguages=remember(provider,translationRevision) {provider?.let {ConversationTranslationSettings.capabilities(context,it)}}
-    val targetCodes=ocrTranslationTargets(selection,localModelId,cloudLanguages,ByokPolicy.FEATURE_BYOK)
+    val localTranslation=providerId in setOf("","local") && localModelId != TranslationOptions.ML_KIT
+    val inventory=rememberLanguageInventory(localModelId,localTranslation && com.sal7one.transiber.runtime.LocalModelPolicy.allowed(context))
+    val targetCodes=if(localTranslation)inventory.plan.languages else ocrTranslationTargets(selection,localModelId,cloudLanguages,ByokPolicy.FEATURE_BYOK)
     val providerLabel=provider?.label ?: TranslationOptions.label(localModelId)
     fun changeSelection(next: OcrSelection) {
         controller.stop();controller.invalidate();voice.stop()
@@ -106,6 +108,11 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
         val selectedProvider=ConversationTranslationSettings.provider(selected.providerId)
         val capabilities=selectedProvider?.let {ConversationTranslationSettings.capabilities(context,it)}
         val localId=selected.translationModel(currentConfig.localTranslationModelId)
+        if(selected.providerId in setOf("","local") && localId != TranslationOptions.ML_KIT) {
+            val installed=TranslationLanguageSetup.installed(context,localId)
+            check(TranslationLanguagePlan(emptyList(),installed).canTranslate(selected.source,selected.target)) { "Download the required translation languages first." }
+            return ConversationTranslatorSnapshot(localId,installedModels=installed,jisrDialect=ConversationTranslationSettings.jisrDialect(context))
+        }
         uiText.ocrTranslationIssue(selected,localId,capabilities,ByokPolicy.FEATURE_BYOK)?.let {error(it)}
         return ConversationTranslationSettings.snapshot(context,localId,selected.providerId)
     }
@@ -153,7 +160,8 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         OcrLanguageControls(selection,targetCodes,providerLabel,::changeSelection,{editingTranslator=false;settings=true},enabled=!state.closing,
-            onTranslator={editingTranslator=true;settings=true},translationIssue=uiText.ocrTranslationIssue(selection,localModelId,cloudLanguages,ByokPolicy.FEATURE_BYOK),reader=profile)
+            onTranslator={editingTranslator=true;settings=true},translationIssue=if(localTranslation)null else uiText.ocrTranslationIssue(selection,localModelId,cloudLanguages,ByokPolicy.FEATURE_BYOK),reader=profile)
+        if(localTranslation && translate)PrepareLanguages(inventory,listOf(source to target),onDownloads)
         if(frozen!=null && !state.running && state.text.isBlank())Text(uiText(UiR.string.ui_settings_changed_tap_translate_again_to_update_this_photo_f837e),style=MaterialTheme.typography.bodySmall)
         if(translate && provider != null)Text(uiText(UiR.string.ui_only_recognized_text_is_sent_to_1_s_camera_images_stay_on_your_ph_0beab, provider.label),style=MaterialTheme.typography.bodySmall)
         Box(Modifier.fillMaxWidth().height(280.dp).background(Color.Black),contentAlignment=Alignment.Center) {

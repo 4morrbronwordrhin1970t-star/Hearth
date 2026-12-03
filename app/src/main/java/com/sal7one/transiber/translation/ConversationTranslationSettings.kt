@@ -132,10 +132,10 @@ internal object ConversationTranslationSettings {
         return json.toString()
     }
     fun localGraph(context: Context, localId: String): Routes.Graph? =
-        if (provider(selected(context)) != null) null else InstalledTranslationModels.installed(context,localId)
+        if (provider(selected(context)) != null || localId == TranslationOptions.ML_KIT && PlatformTranslation.available) null else TranslationLanguageSetup.installed(context,localId)
             .takeIf { it.isNotEmpty() }?.let { Routes.Graph(it) }
     fun label(context: Context, localId: String): String = provider(selected(context))?.label ?:
-        InstalledTranslationModels.installed(context,localId).let { models ->
+        TranslationLanguageSetup.installed(context,localId).let { models ->
             if (models.size > 1) "Installed offline models · Auto" else TranslationOptions.label(models.singleOrNull()?.id ?: localId)
         }
     fun languages(context: Context, localId: String): Set<String> = provider(selected(context))?.let { p ->
@@ -154,7 +154,7 @@ internal object ConversationTranslationSettings {
         check(providerId == LOCAL || providerId.isBlank() || provider(providerId) != null) { "Unknown translation provider: $providerId" }
         val provider = provider(providerId) ?: return ConversationTranslatorSnapshot(localId,
             acceleration = if (TranslationCatalog.models.any { it.id == localId }) acceleration(context) else TranslationAcceleration.CPU,
-            jisrDialect = jisrDialect(context), installedModels = InstalledTranslationModels.installed(context,localId))
+            jisrDialect = jisrDialect(context), installedModels = if(localId == TranslationOptions.ML_KIT && PlatformTranslation.available) emptyList() else TranslationLanguageSetup.installed(context,localId))
         return ConversationTranslatorSnapshot(localId, connection(context, provider), checkNotNull(capabilities(context, provider)) { "Check ${provider.label} languages in Translation settings first." })
     }
     private fun readKey(context: Context, provider: TextTranslationProvider): String {
@@ -188,15 +188,15 @@ internal data class ConversationTranslatorSnapshot(
     fun open(context: Context): CancellableTextTranslator {
         if (cloud == null) com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(context, "translation")
         return cloud?.let { CloudTextTranslator(it, checkNotNull(languages)) }
-        ?: if (localId == TranslationOptions.ML_KIT) PlatformTranslation.open()
+        ?: if (installedModels.isNotEmpty()) InstalledOfflineTranslator(installedModels) { id ->
+            InstalledTranslationModels.open(context,id,if (id == localId) acceleration else TranslationAcceleration.CPU,jisrDialect)
+        }
+        else if (localId == TranslationOptions.ML_KIT) PlatformTranslation.open()
         else if (MarianPackage.find(localId) != null) checkNotNull(MarianPackage.find(localId)).let { pair ->
             MarianTranslationSession.open(MarianPackage.modelDirectory(context, pair),
                 TranslationDirection(pair.source, pair.target), TranslationOptions.label(pair.id))
         }
         else if (MarianCascade.find(localId) != null) MarianCascade.open(context, checkNotNull(MarianCascade.find(localId)))
-        else if (installedModels.isNotEmpty()) InstalledOfflineTranslator(installedModels) { id ->
-            InstalledTranslationModels.open(context,id,if (id == localId) acceleration else TranslationAcceleration.CPU,jisrDialect)
-        }
         else if (com.sal7one.common_jni.translation.Ct2Catalog.find(localId) != null) com.sal7one.common_jni.translation.Ct2Catalog.find(localId)!!.let { spec -> Ct2Package.requireRuntime(context);com.sal7one.common_jni.translation.Ct2TranslationSession.open(Ct2Package.directory(context,spec),spec,jisrDialect) }
         else TranslationCatalog.find(localId).let { spec -> LocalTranslationSession.open(LocalTranslationModels(File(context.filesDir, "translation-models")).file(spec), spec, acceleration, File(context.cacheDir, "translation-opencl")) }
     }

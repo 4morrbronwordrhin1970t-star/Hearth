@@ -44,7 +44,7 @@ internal fun settingsDirectoryEntries(
     add(SettingsDirectoryEntry.LANGUAGE)
     add(SettingsDirectoryEntry.APPEARANCE)
     add(SettingsDirectoryEntry.SHORTCUTS)
-    if (advanced) add(SettingsDirectoryEntry.OVERLAY)
+    add(SettingsDirectoryEntry.OVERLAY)
     add(SettingsDirectoryEntry.HISTORY)
     add(SettingsDirectoryEntry.HELP)
 }

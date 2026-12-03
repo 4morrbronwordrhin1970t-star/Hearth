@@ -24,11 +24,22 @@ internal class AppNavigation private constructor(
         if (next == tab) replace(listOf(next.page)) else AppNavigation(next, stacks)
 
     fun open(next: Int): AppNavigation {
-        require(next in 0..16) { "Unknown page: $next" }
+        require(next in 0..17) { "Unknown page: $next" }
         MainTab.entries.firstOrNull { it.page == next }?.let { return select(it) }
         val stack = stacks[tab.ordinal]
         val existing = stack.indexOf(next)
         return replace(if (existing >= 0) stack.take(existing + 1) else stack + next)
+    }
+
+    /** The gear and classic Settings tab share exactly one root. */
+    fun openSettingsRoot(): AppNavigation = select(MainTab.SETTINGS).toRoot()
+
+    /** Legacy notification/deep-link IDs map to the existing local library. */
+    fun replaceLegacyLocalSettingsWithModels(): AppNavigation {
+        if (page !in setOf(4, 9, 12)) return this
+        val stack = stacks[tab.ordinal].dropLast(1)
+        val old = stack.indexOf(1)
+        return replace(if (old >= 0) stack.take(old + 1) else stack + 1)
     }
 
     fun back(): AppNavigation = if (!isRoot) replace(stacks[tab.ordinal].dropLast(1))
@@ -46,7 +57,7 @@ internal class AppNavigation private constructor(
 
     companion object {
         fun initial(page: Int = 0): AppNavigation {
-            val destination = page.coerceIn(0, 16)
+            val destination = page.coerceIn(0, 17)
             val root = MainTab.entries.firstOrNull { it.page == destination } ?: MainTab.SETTINGS
             val state = AppNavigation(root, MainTab.entries.map { listOf(it.page) })
             return if (destination == root.page) state else state.open(destination)
@@ -61,7 +72,7 @@ internal class AppNavigation private constructor(
                 val stack = saved.subList(offset, offset + size).toList()
                 offset += size
                 if (stack.first() != root.page || stack.distinct().size != stack.size ||
-                    stack.any { it !in 0..16 } || stack.drop(1).any { id -> MainTab.entries.any { it.page == id } }) return initial()
+                    stack.any { it !in 0..17 } || stack.drop(1).any { id -> MainTab.entries.any { it.page == id } }) return initial()
                 stack
             }
             return if (offset == saved.size) AppNavigation(tab, stacks) else initial()

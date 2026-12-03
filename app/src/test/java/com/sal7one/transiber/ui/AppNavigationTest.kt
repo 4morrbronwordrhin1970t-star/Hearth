@@ -24,7 +24,7 @@ class AppNavigationTest {
     }
 
     @Test fun oldOverlayAndExternalLinksOpenCorrectPageWithSettingsReturn() {
-        for (page in 0..16) {
+        for (page in 0..17) {
             val nav = AppNavigation.initial(page)
             assertEquals(page, nav.page)
             if (MainTab.entries.none { it.page == page }) {
@@ -69,5 +69,23 @@ class AppNavigationTest {
             assertEquals(AppNavigation.initial().save(), AppNavigation.restore(saved).save())
         }
         assertThrows(IllegalArgumentException::class.java) { AppNavigation.initial().open(99) }
+    }
+    @Test fun openingSettingsAlwaysResetsToSingleRoot() {
+        val previous = AppNavigation.initial(3).open(1).open(2).select(MainTab.TRANSLATE)
+        val root = previous.openSettingsRoot()
+        assertEquals(3, root.page)
+        assertTrue(root.isRoot)
+        assertEquals(3, root.open(1).open(2).back().back().page)
+        assertEquals(11, root.select(MainTab.TRANSLATE).page)
+    }
+
+    @Test fun legacyOfflineSettingsResolveToOneLibraryWithoutDuplicateBackStack() {
+        for (id in listOf(4, 9, 12)) {
+            val route = AppNavigation.initial(id).replaceLegacyLocalSettingsWithModels()
+            assertEquals(1, route.page)
+            assertEquals(3, route.back().page)
+            assertEquals(route.save(), AppNavigation.restore(route.save()).save())
+        }
+        assertEquals(1, AppNavigation.initial(11).open(1).open(4).replaceLegacyLocalSettingsWithModels().page)
     }
 }

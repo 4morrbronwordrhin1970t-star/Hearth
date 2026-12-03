@@ -22,7 +22,6 @@ internal fun EasySetupScreen(
     onStep: (EasySetupStep) -> Unit,
     onCaptions: () -> Unit,
     onHome: () -> Unit,
-    onSettings: () -> Unit,
     onDownloads: () -> Unit,
     onModels: (Boolean) -> Unit,
 ) {
@@ -77,7 +76,6 @@ internal fun EasySetupScreen(
                     }
                 }
             }
-            if (!step.finished) TextButton(onClick = onSettings) { Text(text(R.string.ui_open_full_settings_12aaa)) }
         }
     }
 }

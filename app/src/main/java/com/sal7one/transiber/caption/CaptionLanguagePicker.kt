@@ -114,6 +114,7 @@ fun LanguagePickerContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     searchable: Boolean = true,
+    status: ((String) -> String)? = null,
 ) {
     val uiText = rememberUiText()
     val television = TvControls.isTvDevice(LocalContext.current)
@@ -166,6 +167,9 @@ fun LanguagePickerContent(
                         Text(if (language.code in setOf("auto", "model")) uiText.languageName(language.code) else language.nativeName, style = MaterialTheme.typography.bodyLarge)
                         if (language.nativeName != uiText.languageName(language.code)) Text(uiText.languageName(language.code),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        status?.invoke(language.code)?.let { detail ->
+                            Text(detail,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     RadioButton(selected = language.code == selected, onClick = null, modifier = Modifier.padding(start = 8.dp))
                 }

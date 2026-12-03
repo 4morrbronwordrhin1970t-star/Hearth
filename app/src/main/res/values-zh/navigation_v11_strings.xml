@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v11_settings_management">管理</string>
+    <string name="v11_settings_management_detail">下載、字幕與保存記錄。</string>
+    <string name="v11_caption_settings">即時字幕設定</string>
+    <string name="v11_caption_settings_detail">設定擷取來源、字幕顯示與工作階段行為。</string>
+    <string name="v11_tools">進階工具</string>
+    <string name="v11_first_setup">首次模型配置</string>
+    <string name="v12_offline_models">離線模型</string>
+    <string name="v12_offline_models_detail">依功能管理已安裝的模型。</string>
+    <string name="v12_app_preferences_detail">語言、介面與外觀。</string>
+    <string name="v12_model_library_detail">文字翻譯、語音辨識、圖片辨識與朗讀。</string>
+    <string name="v12_file_tasks">檔案與離線任務</string>
+</resources>

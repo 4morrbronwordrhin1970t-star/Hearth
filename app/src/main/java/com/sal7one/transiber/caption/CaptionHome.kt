@@ -36,6 +36,8 @@ fun CaptionHome(
     onCloud: () -> Unit,
     onHistory: () -> Unit,
     onPresets: () -> Unit = onModels,
+    onSettings: () -> Unit = onModels,
+    onTranslationModels: () -> Unit = onModels,
 ) {
     val uiText = rememberUiText()
 
@@ -125,13 +127,13 @@ fun CaptionHome(
                 CaptionLanguageFields(cfg, ::update, enabled = !running, compact = true)
                 if (engineReady && cfg.effectiveEngine.speechBackend != null) CaptionSpeechTimingControls(cfg, ::update)
             }
-            FeatureAction(uiText(if (basic) UiR.string.setup_basic_manage else UiR.string.ui_speech_translation_8002b), Icons.Default.Tune, { if (basic) onPresets() else options = true }, detail = if (isCloud) uiText(UiR.string.ui_1_s_audio_sent_to_your_provider_db1f9, uiText.label(cfg.effectiveEngine)) else uiText(UiR.string.ui_1_s_on_this_phone_0832f, uiText.label(cfg.effectiveEngine)))
+            FeatureAction(uiText(UiR.string.v11_caption_settings), Icons.Default.Tune, onSettings, detail = if (isCloud) uiText(UiR.string.ui_1_s_audio_sent_to_your_provider_db1f9, uiText.label(cfg.effectiveEngine)) else uiText(UiR.string.ui_1_s_on_this_phone_0832f, uiText.label(cfg.effectiveEngine)))
             if (engineChecking) Text(uiText(UiR.string.setup_bundle_preparing), color = MaterialTheme.colorScheme.onSurfaceVariant)
             else if (!engineReady && speechLoadError == null) Text(if (isCloud) uiText(UiR.string.ui_connect_your_cloud_provider_to_start_14c5d) else uiText(UiR.string.ui_choose_a_speech_model_to_start_53e5a))
             if (!engineChecking && needsTranslator) Text(translationReadiness.detail,
                 color = if (translationReadiness.checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            if (!engineChecking && needsTranslator && !translationReadiness.checking) TextButton(onClick = { if (basic) onPresets() else options = true }) { Text(uiText(UiR.string.ui_set_up_translation_1d214)) }
+            if (!engineChecking && needsTranslator && !translationReadiness.checking) TextButton(onClick = { onTranslationModels() }) { Text(uiText(UiR.string.ui_set_up_translation_1d214)) }
             (error ?: speechLoadError.takeIf { usesSpeechPackage })?.let { Text(it, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
 
@@ -141,51 +143,21 @@ fun CaptionHome(
                 Button(modifier = Modifier.weight(1f).heightIn(min = 52.dp), enabled = running || (!engineChecking && (!engineReady || !translationReadiness.checking)), onClick = {
                     when {
                         running -> CaptionCaptureService.show(context)
-                        !engineReady -> if (isCloud) onCloud() else if (basic) onPresets() else onModels()
-                        needsTranslator -> if (basic) onPresets() else options = true
+                        !engineReady -> if (isCloud) onCloud() else onModels()
+                        needsTranslator -> onTranslationModels()
                         else -> scope.launch {
                             pendingWrite?.join()
                             if (!saveFailed) CaptionStartActivity.start(context, config!!.source)
                         }
                     }
-                }) { Text(when { running -> uiText(UiR.string.ui_show_captions_78946); engineChecking -> uiText(UiR.string.setup_bundle_preparing); !engineReady && isCloud -> uiText(UiR.string.ui_connect_cloud_663c4); !engineReady -> uiText(if (basic) UiR.string.setup_presets_title else UiR.string.ui_choose_a_model_fefb3); translationReadiness.checking -> translationReadiness.detail; needsTranslator -> uiText(UiR.string.ui_set_up_translation_1d214); else -> uiText(UiR.string.ui_start_captions_68e1c) }) }
+                }) { Text(when { running -> uiText(UiR.string.ui_show_captions_78946); engineChecking -> uiText(UiR.string.setup_bundle_preparing); !engineReady && isCloud -> uiText(UiR.string.ui_connect_cloud_663c4); !engineReady -> uiText(UiR.string.ui_choose_a_model_fefb3); translationReadiness.checking -> translationReadiness.detail; needsTranslator -> uiText(UiR.string.ui_set_up_translation_1d214); else -> uiText(UiR.string.ui_start_captions_68e1c) }) }
                 if (running) IconButton(onClick = { CaptionCaptureService.stop(context) }, modifier = Modifier.size(52.dp)) {
                     Icon(Icons.Default.Stop, uiText(UiR.string.ui_stop_captions_58b64))
                 }
             }
         }
     }
-    if (options) FeatureOptionsSheet(uiText(UiR.string.ui_caption_settings_da0c8), { options = false }, optionsScroll) {
-        com.sal7one.transiber.caption.history.CaptionHistoryOptions(cfg, ::update, onHistory)
-        HorizontalDivider()
-        if (basic) {
-            OutlinedButton(onClick = onPresets, modifier = Modifier.fillMaxWidth()) {
-                Text(uiText(UiR.string.setup_presets_title))
-            }
-            AdvancedSetupLink()
-            return@FeatureOptionsSheet
-        }
-        val engines = CaptionEngineChoice.entries.filter { it != CaptionEngineChoice.CLOUD || ByokPolicy.FEATURE_BYOK }
-        HomeChoice(uiText(UiR.string.ui_speech_engine_38c0a), uiText.label(cfg.effectiveEngine), engines.map { uiText.label(it) to it }, enabled = !running) { engine ->
-            if (engine != cfg.effectiveEngine || engine == CaptionEngineChoice.CLOUD) {
-                update { it.selectCaptionEngine(engine, CloudConfigStore.sttMode(context)) }
-            }
-        }
-        Text(if (isCloud) uiText(UiR.string.ui_audio_goes_to_your_configured_cloud_provider_77561) else uiText(UiR.string.ui_speech_stays_on_this_phone_c93d7), style = MaterialTheme.typography.bodySmall)
-        if (cfg.effectiveEngine.speechBackend != null) {
-            CaptionSpeechModelPicker(cfg, ::update, onModels, enabled = !running)
-        } else {
-            OutlinedButton(onClick = { if (isCloud) onCloud() else onModels() }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (isCloud) uiText(UiR.string.ui_manage_speech_connection_1959e) else uiText(UiR.string.ui_choose_or_download_speech_models_34085))
-            }
-        }
-        if (cfg.mode == CaptionMode.TRANSLATE) {
-            HorizontalDivider()
-            com.sal7one.transiber.translation.CaptionTranslatorChooser(cfg, ::update, onModels, enabled = !running)
-        }
-        if (running) Text(uiText(UiR.string.ui_stop_captions_to_change_setup_19d9d), style = MaterialTheme.typography.bodySmall)
-        if (cfg.source == CaptionSource.PLAYBACK_CAPTURE) Text(uiText(UiR.string.ui_some_apps_block_audio_capture_use_microphone_if_captions_stay_sil_60ad2), style = MaterialTheme.typography.bodySmall)
-    }
+
 }
 
 @Composable

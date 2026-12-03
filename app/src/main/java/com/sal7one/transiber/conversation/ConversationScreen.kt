@@ -55,13 +55,15 @@ import com.sal7one.common_jni.translation.TranslationCatalog
 import com.sal7one.transiber.byok.CloudConfigStore
 import com.sal7one.transiber.caption.*
 import com.sal7one.transiber.translation.TranslationOptions
+import com.sal7one.transiber.translation.rememberLanguageInventory
+import com.sal7one.transiber.translation.PrepareLanguages
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLayoutChanged: (Boolean) -> Unit = {}, initialFaceToFace: Boolean = false, onVoices: () -> Unit = {}, initialLanguages: Pair<String,String>? = null, startVoice: Boolean = false, onVoiceConsumed: () -> Unit = {}) {
+fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLayoutChanged: (Boolean) -> Unit = {}, initialFaceToFace: Boolean = false, onVoices: () -> Unit = {}, initialLanguages: Pair<String,String>? = null, startVoice: Boolean = false, onVoiceConsumed: () -> Unit = {}, onDownloads: () -> Unit = onModels) {
     val uiText = rememberUiText()
 
     val context = LocalContext.current
@@ -76,7 +78,9 @@ fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLa
     val localModelId = remember(translationRevision, config.localTranslationModelId) { ConversationTranslationSettings.localModel(context, config.localTranslationModelId) }
     val translationCodes = remember(translationRevision, localModelId) { ConversationTranslationSettings.languages(context, localModelId) }
     val translatorLabel = remember(translationRevision, localModelId) { ConversationTranslationSettings.label(context, localModelId) }
-    val codes = (translationCodes + recognitionCodes)
+    val localTranslation=ConversationTranslationSettings.provider(ConversationTranslationSettings.selected(context))==null
+    val inventory=rememberLanguageInventory(localModelId,localTranslation && com.sal7one.transiber.runtime.LocalModelPolicy.allowed(context))
+    val codes=translationCodes + recognitionCodes + if(localTranslation)inventory.plan.languages else emptySet()
     val languageChoices = CaptionLanguageChoices(codes,
         uiText(UiR.string.ui_choose_the_languages_you_and_the_other_person_use_speak_is_availa_164dc, uiText.note(sourceChoices)))
     var picker by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -123,7 +127,7 @@ fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLa
     var rename by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf("") }
 
-    fun directionAllowed(a: String, b: String): Boolean = ConversationTranslationSettings.supports(context, localModelId, a, b)
+    fun directionAllowed(a: String, b: String): Boolean = if(localTranslation && localModelId != TranslationOptions.ML_KIT) inventory.checked && inventory.plan.canTranslate(a,b) else ConversationTranslationSettings.supports(context, localModelId, a, b)
     fun canSpeak(side: Int): Boolean {
         val from = if (side == 0) state.session.first else state.session.second
         val to = if (side == 0) state.session.second else state.session.first
@@ -191,11 +195,15 @@ fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLa
     }
 
     if (faceToFace) Column(Modifier.fillMaxSize()) {
+        TextButton(onClick={faceToFace=false},enabled=!state.busy) { Text(uiText(UiR.string.ui_open_conversation_view_c60e0)) }
+        if(localTranslation)PrepareLanguages(inventory,listOf(state.session.first to state.session.second,state.session.second to state.session.first),onDownloads,Modifier.padding(horizontal=16.dp))
+        Box(Modifier.weight(1f)) {
         FaceToFacePanel(state = state.copy(error = voiceError ?: state.error, status = if (speaking) ConversationStatus.SPEAKING else state.status),
             textSize = textSize, showOriginal = showOriginal, canSpeak = ::canSpeak,
             onSpeak = {speak(it)}, onFinish = controller::finish, onLanguage = { picker = it },
             onHistory = { faceHistory = it }, onOptions = { options = true },
             onCancel = controller::cancel, onSwap = { controller.languages(state.session.second, state.session.first) })
+        }
     } else Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             TextButton(onClick = { faceToFace = true }, enabled = !state.busy) { Text(uiText(UiR.string.ui_face_to_face_c104d)) }
@@ -218,7 +226,8 @@ fun ConversationScreen(onModels: () -> Unit = {}, onCloud: () -> Unit = {}, onLa
         }
         TextButton(onClick={translationSettings=true}) { Text(uiText(UiR.string.ui_translator_1_s_7405d, translatorLabel)) }
         if (config.engine == CaptionEngineChoice.CLOUD) Text(uiText(UiR.string.ui_audio_is_sent_to_your_speech_provider_e97e6), style = MaterialTheme.typography.bodySmall)
-        if (translationCodes.isEmpty()) TextButton(onClick = { translationSettings = true }) { Text(uiText(UiR.string.ui_set_up_translation_to_begin_887a3)) }
+        if(localTranslation)PrepareLanguages(inventory,listOf(state.session.first to state.session.second,state.session.second to state.session.first),onDownloads)
+        if(recognitionCodes.isEmpty())TextButton(onClick=onModels){Text(uiText(UiR.string.ui_choose_a_speech_model_to_start_53e5a))}
         if (state.session.turns.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
                 Image(painterResource(R.drawable.home_conversation),null,Modifier.fillMaxWidth().heightIn(max=160.dp).aspectRatio(2.5f).clip(RoundedCornerShape(28.dp)),contentScale=ContentScale.Crop)

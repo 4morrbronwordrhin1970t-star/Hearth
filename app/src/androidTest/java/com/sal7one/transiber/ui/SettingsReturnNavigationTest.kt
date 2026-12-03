@@ -78,19 +78,19 @@ class SettingsReturnNavigationTest {
         HardwareRendererCompat.setDrawingEnabled(requireNotNull(previousDrawing))
     }
 
-    @Test fun systemBackReopensScrolledSettingsForEveryOrigin() {
-        Origin.entries.forEach { exerciseSheetReturn(it, toolbarBack = false, recreate = false) }
+    @Test fun systemBackReturnsToSettingsThenOrigin() {
+        Origin.entries.forEach { exerciseSettingsReturn(it, toolbarBack = false, recreate = false) }
     }
 
-    @Test fun toolbarBackReopensScrolledSettingsForEveryOrigin() {
-        Origin.entries.forEach { exerciseSheetReturn(it, toolbarBack = true, recreate = false) }
+    @Test fun toolbarBackReturnsToSettingsThenOrigin() {
+        Origin.entries.forEach { exerciseSettingsReturn(it, toolbarBack = true, recreate = false) }
     }
 
     @Test fun recreationInChildKeepsSettingsReturnAndItsOriginalScreen() {
-        Origin.entries.forEach { exerciseSheetReturn(it, toolbarBack = false, recreate = true) }
+        Origin.entries.forEach { exerciseSettingsReturn(it, toolbarBack = false, recreate = true) }
     }
 
-    @Test fun fullSettingsPageKeepsItsScrollAfterChildAndRecreation() {
+    @Test fun settingsPageKeepsItsScrollAfterChildAndRecreation() {
         ActivityScenario.launch<MainActivity>(launchIntent(3)).use { scenario ->
             val appearance = scrollPageTo(By.text(label(R.string.ui_appearance_navigation_433af)))
             val before = stableBounds(By.text(label(R.string.ui_appearance_navigation_433af)))
@@ -105,59 +105,38 @@ class SettingsReturnNavigationTest {
         }
     }
 
-    private fun exerciseSheetReturn(origin: Origin, toolbarBack: Boolean, recreate: Boolean) {
+    private fun exerciseSettingsReturn(origin: Origin, toolbarBack: Boolean, recreate: Boolean) {
         ActivityScenario.launch<MainActivity>(launchIntent(origin.page)).use { scenario ->
             assertOrigin(origin)
-            await(By.res("quick-settings-open")).click()
-            await(By.res("quick-settings-sheet"))
-            // Wait for saved pipeline data before positioning the anchor below its cards.
-            await(By.text(label(R.string.settings_flow_speech)))
-            val anchor = scrollSheetToAppearance()
-            val sheetBefore = stableBounds(By.res("quick-settings-sheet"))
-            val anchorBefore = stableBounds(By.res("quick-settings-appearance"))
-            assertFalse("Exercise a nonzero sheet scroll, not only reopening at the top",
-                visibleInside(By.text(label(R.string.settings_flow_pipeline)), sheetBefore))
+            await(By.res("settings-open")).click()
+            await(By.res("settings-search"))
+            assertFalse("There is no settings gateway sheet", device.hasObject(By.res("quick-settings-sheet")))
+            assertFalse("Settings cannot open another Settings page", device.hasObject(By.res("settings-open")))
+            val selector = By.text(label(R.string.ui_appearance_navigation_433af))
+            val anchor = scrollPageTo(selector)
+            val before = stableBounds(selector)
             anchor.click()
             await(By.text(label(R.string.ui_appearance_navigation_433af)))
-            assertFalse("Child must replace the settings sheet", device.hasObject(By.res("quick-settings-sheet")))
+            await(By.res("app-back"))
+            assertFalse(device.hasObject(By.res("settings-open")))
             if (recreate) {
                 scenario.recreate()
-                await(By.text(label(R.string.ui_appearance_navigation_433af)))
-                assertFalse(device.hasObject(By.res("quick-settings-sheet")))
+                await(By.res("app-back"))
             }
             if (toolbarBack) await(By.res("app-back")).click() else device.pressBack()
-            val sheetAfter = stableBounds(By.res("quick-settings-sheet"))
-            val anchorAfter = stableBounds(By.res("quick-settings-appearance"))
-            assertClose("${origin.name}: Back restores the visible settings anchor",
-                anchorBefore.centerY() - sheetBefore.top, anchorAfter.centerY() - sheetAfter.top)
-            assertFalse("Back must retain the scrolled sheet",
-                visibleInside(By.text(label(R.string.settings_flow_pipeline)), sheetAfter))
-            val close = englishContext().getString(R.string.ui_close_1_s_93864, label(R.string.ui_settings_c7f73))
-            await(By.desc(close)).click()
-            assertTrue(device.wait(Until.gone(By.res("quick-settings-sheet")), TIMEOUT))
+            await(By.res("settings-search"))
+            val after = stableBounds(selector)
+            assertClose("${origin.name}: Settings restores the same scroll position", before.centerY(), after.centerY())
+            if (toolbarBack) await(By.res("app-back")).click() else device.pressBack()
             assertOrigin(origin)
         }
-    }
-
-    private fun scrollSheetToAppearance(): UiObject2 {
-        repeat(8) {
-            val sheet = await(By.res("quick-settings-sheet"))
-            val bounds = sheet.visibleBounds
-            val target = device.findObject(By.res("quick-settings-appearance"))
-            if (target != null && bounds.contains(target.visibleBounds) &&
-                !visibleInside(By.text(label(R.string.settings_flow_pipeline)), bounds)) return target
-            sheet.scroll(Direction.DOWN, .65f)
-            device.waitForIdle()
-        }
-        error("Could not scroll settings to its Appearance action in this phone viewport")
     }
 
     private fun scrollPageTo(selector: BySelector): UiObject2 {
         repeat(8) {
             val target = device.findObject(selector)
             val viewport = Rect(0, 0, device.displayWidth, device.displayHeight)
-            if (target != null && target.visibleBounds.height() > 0 &&
-                !visibleInside(By.text(label(R.string.settings_flow_pipeline)), viewport)) return target
+            if (target != null && target.visibleBounds.height() > 0 && Rect.intersects(viewport, target.visibleBounds)) return target
             val scroll = device.findObjects(By.scrollable(true)).lastOrNull()
                 ?: error("Settings page has no scroll container")
             scroll.scroll(Direction.DOWN, .65f)
@@ -168,7 +147,7 @@ class SettingsReturnNavigationTest {
 
     private fun assertOrigin(origin: Origin) {
         await(By.text(origin.title?.let(::label) ?: "Hearth"))
-        await(By.res("quick-settings-open"))
+        await(By.res("settings-open"))
         assertFalse("Child settings page must not remain visible", device.hasObject(By.res("app-back")) && origin == Origin.HOME)
     }
 

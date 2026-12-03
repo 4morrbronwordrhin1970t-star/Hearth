@@ -61,7 +61,7 @@ fun rememberAccentPreset(): AccentPreset = AccentPreset.fromStored(rememberAppea
 fun rememberColorfulUi(): Boolean = rememberAppearanceValue("surface-style") != "minimal"
 
 @Composable
-fun rememberTranslationWorkspace(): Boolean = rememberAppearanceValue(WORKSPACE_KEY) == "translate"
+fun rememberTranslationWorkspace(): Boolean = rememberAppearanceValue(WORKSPACE_KEY) != "original"
 
 @Composable
 fun rememberNavigationLayout(): NavigationLayout = NavigationLayout.fromStored(rememberAppearanceValue(LAYOUT_KEY))
@@ -86,7 +86,6 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
     fun t(cn: String, en: String) = if (context.resources.configuration.locales[0].language == "zh") cn else en
     val prefs = remember(context) { com.sal7one.transiber.preferences.UserPreferences.store(context, APPEARANCE_PREFS) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        com.sal7one.transiber.i18n.AppLanguageSettings()
         Text(uiText(UiR.string.ui_cards_background_7cc95), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected=colorful,onClick={prefs.edit().putString("surface-style","colorful").apply()},label={Text(uiText(UiR.string.ui_color_blur_74755))})
@@ -115,12 +114,6 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
             }
         }
         Text(uiText.description(accent), style = MaterialTheme.typography.bodySmall)
-        Text(t("使用界面", "Workspace"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!workspace, { prefs.edit().putString(WORKSPACE_KEY,"original").apply() }, label = { Text(t("Hearth 原版", "Original Hearth")) })
-            FilterChip(workspace, { prefs.edit().putString(WORKSPACE_KEY,"translate").apply() }, label = { Text(t("简洁翻译", "Quick translation")) })
-        }
-        Text(t("简洁翻译直接打开文字翻译，语音、相机和面对面从同一入口进入。", "Quick translation opens text first, with voice, camera and face-to-face at hand."), style = MaterialTheme.typography.bodySmall)
         if (!workspace) {
         Text(uiText(UiR.string.ui_navigation_cf03c), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,5 +127,20 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
         }
         Text(uiText(UiR.string.ui_system_follows_your_phone_bubble_appearance_has_its_own_controls_9159c),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The workspace switch belongs at the top of global settings, not under visual styling. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WorkspaceSettings() {
+    val context=LocalContext.current.applicationContext
+    val workspace=rememberTranslationWorkspace()
+    val prefs=remember(context){com.sal7one.transiber.preferences.UserPreferences.store(context,APPEARANCE_PREFS)}
+    val zh=context.resources.configuration.locales[0].language=="zh"
+    Text(if(zh)"使用介面" else "Workspace",style=MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        FilterChip(workspace,{prefs.edit().putString(WORKSPACE_KEY,"translate").apply()},label={Text(if(zh)"翻譯介面" else "Translation")})
+        FilterChip(!workspace,{prefs.edit().putString(WORKSPACE_KEY,"original").apply()},label={Text(if(zh)"Hearth 原版" else "Original Hearth")})
     }
 }

@@ -16,16 +16,20 @@ internal fun AppLanguageSettings() {
     val text = rememberUiText()
     val revision by AppLocale.revision.collectAsState()
     val selected = remember(revision, text) { AppLocale.selected().substringBefore('-') }
-    Text(text(R.string.app_language), style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.semantics { heading() })
-    Text(text(R.string.app_language_detail), style = MaterialTheme.typography.bodySmall)
-    listOf("" to R.string.follow_phone, "en" to R.string.locale_en,
-        "ar" to R.string.locale_ar, "zh" to R.string.locale_zh).forEach { (code, label) ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .selectable(selected == code, role = Role.RadioButton) { AppLocale.select(code) }
-            .padding(horizontal = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            RadioButton(selected == code, onClick = null)
-            Text(text(label), Modifier.padding(start = 8.dp))
-        }
-    }
+    val choices=listOf("" to R.string.follow_phone, "en" to R.string.locale_en,
+        "ar" to R.string.locale_ar, "zh" to R.string.locale_zh)
+    var open by remember { mutableStateOf(false) }
+    com.sal7one.transiber.settings.SettingsLink(text(R.string.app_language),
+        text(choices.firstOrNull { it.first==selected }?.second ?: R.string.follow_phone)) { open=true }
+    if(open) AlertDialog(onDismissRequest={open=false},title={Text(text(R.string.app_language))},
+        text={Column {
+            choices.forEach { (code,label) ->
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+                    .selectable(selected==code,role=Role.RadioButton){open=false;AppLocale.select(code)},
+                    verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                    RadioButton(selected==code,onClick=null)
+                    Text(text(label),Modifier.padding(start=8.dp))
+                }
+            }
+        }},confirmButton={TextButton(onClick={open=false}){Text(text(R.string.ui_close_bbfa7))}})
 }

@@ -8,8 +8,8 @@ internal class SettingsSheetReturn(
     val destination: Int,
 ) {
     init {
-        require(destination in 0..16)
-        require(homeDestination == null || homeDestination in 0..16)
+        require(destination in 0..17)
+        require(homeDestination == null || homeDestination in 0..17)
     }
 
     // Model/download subpages unwind first. A cross-tab root has no path back to
@@ -39,7 +39,7 @@ internal class SettingsSheetReturn(
                 if (size !in 14..128 || size > saved.size - offset) return emptyList()
                 val frame = saved.subList(offset, offset + size)
                 offset += size
-                if (frame[0] !in 0..16 || frame[1] !in 0..1 || frame[2] !in -1..16) return emptyList()
+                if (frame[0] !in 0..17 || frame[1] !in 0..1 || frame[2] !in -1..17) return emptyList()
                 val rawRoute = frame.drop(3)
                 val origin = AppNavigation.restore(rawRoute)
                 if (origin.save() != rawRoute) return emptyList()

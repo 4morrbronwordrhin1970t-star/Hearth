@@ -25,7 +25,7 @@ import com.sal7one.transiber.runtime.LocalModelPolicy
 import com.sal7one.transiber.setup.AdvancedSetupLink
 import com.sal7one.transiber.ui.components.FeatureAction
 
-/** A visible model lab and a searchable directory; no tools are hidden behind a second menu. */
+/** The single global settings directory. It does not render model or pipeline editors. */
 @Composable
 internal fun SettingsScreen(
     initialConfig: CaptionOverlayConfig? = null,
@@ -34,7 +34,6 @@ internal fun SettingsScreen(
     onAppearance: () -> Unit,
     onShortcuts: () -> Unit,
     onFeature: (SettingsLocation, SettingsFeature) -> Unit,
-    onTranslationModels: () -> Unit,
     onDownloads: () -> Unit,
     onBenchmark: () -> Unit,
     onAdvanced: () -> Unit,
@@ -45,12 +44,11 @@ internal fun SettingsScreen(
     val context = LocalContext.current
     val advanced = rememberSetupMode() == SetupMode.ADVANCED
     val localAllowed = LocalModelPolicy.allowed(context)
-    var query by rememberSaveable { mutableStateOf(SettingsDirectoryPreferences.query(context)) }
+    var query by rememberSaveable { mutableStateOf("") }
     fun setQuery(value: String) {
         query = value.take(SettingsDirectoryPreferences.MAX_QUERY_LENGTH)
-        SettingsDirectoryPreferences.setQuery(context, query)
     }
-    // Searching must not destroy the position in the full settings directory.
+    // Searching must not destroy the position in the settings directory.
     val directoryScroll = rememberScrollState()
     val searchScroll = rememberScrollState()
     val searching = query.isNotBlank()
@@ -109,39 +107,33 @@ internal fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             SettingsSection {
-                SettingsHeading(text(UiR.string.v9_settings_tasks), text(UiR.string.v9_settings_tasks_detail))
-                entries.filter { it in setOf(SettingsDirectoryEntry.TRANSLATION, SettingsDirectoryEntry.SPEECH,
-                    SettingsDirectoryEntry.VOICES, SettingsDirectoryEntry.CAMERA) }
-                    .sortedBy { listOf(SettingsDirectoryEntry.TRANSLATION, SettingsDirectoryEntry.SPEECH,
-                        SettingsDirectoryEntry.VOICES, SettingsDirectoryEntry.CAMERA).indexOf(it) }
-                    .forEach { entry ->
-                        val (title, detail) = settingsDirectoryLabels(entry)
-                        SettingsLink(title, detail) { open(entry) }
-                    }
+                SettingsHeading(text(UiR.string.ui_app_fc4a6), text(UiR.string.v12_app_preferences_detail))
+                com.sal7one.transiber.ui.theme.WorkspaceSettings()
+                SettingsAppPreferences(onAppearance, onShortcuts)
             }
-            if (localAllowed || ByokPolicy.FEATURE_BYOK) SettingsSection {
-                SettingsHeading(text(UiR.string.v9_settings_model_library), text(UiR.string.v9_model_flow))
+            SettingsSection {
+                SettingsHeading(text(UiR.string.v12_offline_models), text(UiR.string.v12_offline_models_detail))
                 if (localAllowed) {
-                    SettingsLink(text(UiR.string.v9_settings_browse_models), text(UiR.string.v9_settings_browse_models_detail), onModelLibrary)
-                    FeatureAction(text(UiR.string.model_download_queue), Icons.Default.Download, onDownloads,
-                        detail = text(UiR.string.v9_settings_queue_detail),
-                        modifier = Modifier.testTag("settings-downloads"))
-                } else SettingsLink(text(UiR.string.ui_easy_setup_35fb5), text(UiR.string.settings_directory_bundles_detail), onEasySetup)
+                    SettingsLink(text(UiR.string.model_library_title), text(UiR.string.v12_model_library_detail), onModelLibrary)
+                    SettingsLink(text(UiR.string.model_download_queue), text(UiR.string.v9_settings_queue_detail), onDownloads)
+                }
+            }
+            if (ByokPolicy.FEATURE_BYOK || !localAllowed) SettingsSection {
+                entries.filter { it in setOf(SettingsDirectoryEntry.SPEECH,SettingsDirectoryEntry.TRANSLATION,SettingsDirectoryEntry.VOICES,SettingsDirectoryEntry.CAMERA) }
+                    .forEach { entry -> val (title,detail)=settingsDirectoryLabels(entry);SettingsLink(title,detail){open(entry)} }
+            }
+            SettingsSection {
+                SettingsHeading(text(UiR.string.v11_settings_management), text(UiR.string.v11_settings_management_detail))
+                SettingsLink(text(UiR.string.caption_history_title), text(UiR.string.settings_flow_history_detail), onHistory)
             }
             var expert by rememberSaveable { mutableStateOf(false) }
-            com.sal7one.transiber.ui.components.ModelLibraryDisclosure(text(UiR.string.v9_advanced_model_options), expert, { expert = !expert }) {
-                if (localAllowed) SettingsLink(text(UiR.string.settings_flow_bundles), text(UiR.string.settings_directory_bundles_detail), onEasySetup)
+            com.sal7one.transiber.ui.components.ModelLibraryDisclosure(text(UiR.string.v11_tools), expert, { expert = !expert }) {
+                com.sal7one.transiber.setup.SetupModePicker()
+                if (localAllowed || ByokPolicy.FEATURE_BYOK)
+                    SettingsLink(text(UiR.string.v11_first_setup), text(UiR.string.settings_directory_bundles_detail), onEasySetup)
                 if (localAllowed) FeatureAction(text(UiR.string.settings_directory_benchmark), Icons.Default.Speed, onBenchmark,
                     detail = text(UiR.string.settings_directory_benchmark_detail), modifier = Modifier.testTag("settings-benchmark"))
-                SettingsPipelineUi(onFeature, onTranslationModels, initialConfig)
-            }
-            SettingsSection {
-                SettingsAppPreferences(onAppearance, onShortcuts, onAdvanced, onHelp)
-            }
-            SettingsSection {
-                if (advanced) com.sal7one.transiber.caption.history.CaptionHistorySettings(onHistory)
-                else SettingsLink(text(UiR.string.caption_history_title), text(UiR.string.settings_flow_history_detail), onHistory)
-                if (!advanced) AdvancedSetupLink()
+                SettingsLink(text(UiR.string.ui_help_diagnostics_68022), text(UiR.string.ui_setup_guidance_and_actual_engine_errors_30852), onHelp)
             }
         }
     }
@@ -152,16 +144,16 @@ private fun settingsDirectoryLabels(entry: SettingsDirectoryEntry): Pair<String,
     val text = rememberUiText()
     val (title, detail) = when (entry) {
         SettingsDirectoryEntry.BENCHMARK -> UiR.string.settings_directory_benchmark to UiR.string.settings_directory_benchmark_detail
-        SettingsDirectoryEntry.DOWNLOADS -> UiR.string.ui_downloads_imports_a2a3b to UiR.string.settings_directory_downloads_detail
-        SettingsDirectoryEntry.BUNDLES -> UiR.string.settings_flow_bundles to UiR.string.settings_directory_bundles_detail
-        SettingsDirectoryEntry.SPEECH -> UiR.string.label_settingsfeature_speech_label to UiR.string.settings_directory_speech_detail
-        SettingsDirectoryEntry.TRANSLATION -> UiR.string.label_settingsfeature_translation_label to UiR.string.settings_directory_translation_detail
-        SettingsDirectoryEntry.VOICES -> UiR.string.label_settingsfeature_voices_label to UiR.string.settings_directory_voices_detail
-        SettingsDirectoryEntry.CAMERA -> UiR.string.label_settingsfeature_camera_label to UiR.string.settings_directory_camera_detail
+        SettingsDirectoryEntry.DOWNLOADS -> UiR.string.model_download_queue to UiR.string.v9_settings_queue_detail
+        SettingsDirectoryEntry.BUNDLES -> UiR.string.v11_first_setup to UiR.string.settings_directory_bundles_detail
+        SettingsDirectoryEntry.SPEECH -> UiR.string.v9_group_speech to UiR.string.settings_directory_speech_detail
+        SettingsDirectoryEntry.TRANSLATION -> UiR.string.v9_group_translation to UiR.string.settings_directory_translation_detail
+        SettingsDirectoryEntry.VOICES -> UiR.string.v9_group_voice to UiR.string.settings_directory_voices_detail
+        SettingsDirectoryEntry.CAMERA -> UiR.string.v9_group_camera to UiR.string.settings_directory_camera_detail
         SettingsDirectoryEntry.LANGUAGE -> UiR.string.settings_directory_language to UiR.string.settings_directory_language_detail
         SettingsDirectoryEntry.APPEARANCE -> UiR.string.ui_appearance_navigation_433af to UiR.string.ui_themes_light_or_dark_simple_home_or_classic_tabs_24bee
         SettingsDirectoryEntry.SHORTCUTS -> UiR.string.overlay_shortcuts_title to UiR.string.overlay_shortcuts_detail
-        SettingsDirectoryEntry.OVERLAY -> UiR.string.ui_caption_overlay_controls_64e81 to UiR.string.ui_audio_languages_appearance_and_accessibility_04684
+        SettingsDirectoryEntry.OVERLAY -> UiR.string.v11_caption_settings to UiR.string.v11_caption_settings_detail
         SettingsDirectoryEntry.HISTORY -> UiR.string.caption_history_title to UiR.string.settings_flow_history_detail
         SettingsDirectoryEntry.HELP -> UiR.string.ui_help_diagnostics_68022 to UiR.string.ui_setup_guidance_and_actual_engine_errors_30852
     }

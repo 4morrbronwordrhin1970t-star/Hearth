@@ -50,8 +50,6 @@ internal fun StarterTranslationCard(onModels:()->Unit,onReady:()->Unit) {
                     }
                     com.sal7one.transiber.preferences.ModelSourceBindings.recheck(context)
                     ConversationTranslationSettings.useEverywhere(context,ConversationTranslationSettings.LOCAL,StarterModels.MULTILINGUAL)
-                    if(zh) {TypedTranslationSettings.source(context,"en");TypedTranslationSettings.target(context,"zh")}
-                    else {TypedTranslationSettings.source(context,"en");TypedTranslationSettings.target(context,"fr")}
                     status=t("模型已准备好，可以开始离线翻译。","Models ready. You can translate offline.")
                     onReady()
                 } catch(e:CancellationException){throw e}
@@ -69,7 +67,6 @@ internal fun StarterTranslationCard(onModels:()->Unit,onReady:()->Unit) {
                 job=scope.launch {
                     try {
                         ConversationTranslationSettings.useEverywhere(context,ConversationTranslationSettings.LOCAL,StarterModels.MULTILINGUAL)
-                        TypedTranslationSettings.source(context,"en");TypedTranslationSettings.target(context,if(zh)"zh" else "fr")
                         onReady()
                     } catch(e:CancellationException){throw e}
                     catch(e:Exception){status=e.message ?: e.toString()}
@@ -84,6 +81,5 @@ internal fun StarterTranslationCard(onModels:()->Unit,onReady:()->Unit) {
             if(running){LinearProgressIndicator(progress={progress/3f},modifier=Modifier.fillMaxWidth());Text("$progress / 3");TextButton(onClick={job?.cancel()}){Text(t("取消","Cancel"))}}
             status?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
             Text(t("仅文字翻译不需要语音或图片识别模型。其他模型可稍后添加。","Voice and image recognition are optional. Add them later."))
-            TextButton(enabled=!running,onClick=onModels){Text(t("高级模型管理","Advanced model library"))}
     }
 }
