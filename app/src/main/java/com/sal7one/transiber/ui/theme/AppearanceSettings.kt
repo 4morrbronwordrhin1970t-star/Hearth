@@ -82,7 +82,7 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
     val accent = rememberAccentPreset()
     val layout = rememberNavigationLayout()
     val colorful = rememberColorfulUi()
-    val workspace = rememberTranslationWorkspace()
+    val workspace = !com.sal7one.transiber.caption.TvControls.isTvDevice(context)
     fun t(cn: String, en: String) = if (context.resources.configuration.locales[0].language == "zh") cn else en
     val prefs = remember(context) { com.sal7one.transiber.preferences.UserPreferences.store(context, APPEARANCE_PREFS) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -29,7 +29,7 @@ internal fun rememberLanguageInventory(preferred:String, enabled:Boolean):Langua
                 installed=withContext(Dispatchers.IO){TranslationLanguageSetup.installed(context,preferred)}
                 checked=true;error=null
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){error=e.message ?: e.toString();checked=true}
+            catch(e:Exception){installed=emptyList();error=e.message ?: e.toString();checked=false}
             delay(1800)
         }
     }
@@ -38,7 +38,7 @@ internal fun rememberLanguageInventory(preferred:String, enabled:Boolean):Langua
 
 /** The same confirmed, pinned language preparation action works in every translation workspace. */
 @Composable
-internal fun PrepareLanguages(inventory:LanguageInventory,pairs:List<Pair<String,String>>,onDownloads:()->Unit,modifier:Modifier=Modifier) {
+internal fun PrepareLanguages(inventory:LanguageInventory,pairs:List<Pair<String,String>>,onDownloads:()->Unit,modifier:Modifier=Modifier,onQueued:()->Unit={}) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val zh=context.resources.configuration.locales[0].language=="zh"
@@ -46,9 +46,9 @@ internal fun PrepareLanguages(inventory:LanguageInventory,pairs:List<Pair<String
     val plan=inventory.plan
     val missing=remember(plan,pairs){pairs.flatMap{(a,b)->plan.missing(a,b)}.distinct()}
     val ids=remember(missing){TranslationLanguageSetup.downloadIds(missing)}
-    var rows by remember{mutableStateOf(emptyList<FileDownload>())}
+    var rows by remember(ids){mutableStateOf(emptyList<FileDownload>())}
     var busy by remember{mutableStateOf(false)}
-    var error by remember{mutableStateOf<String?>(null)}
+    var error by remember(ids){mutableStateOf<String?>(null)}
     LaunchedEffect(ids){
         if(ids.isNotEmpty())while(true){
             try{rows=withContext(Dispatchers.IO){FileDownloads(context.applicationContext).list().filter{it.modelId in ids}}}
@@ -57,7 +57,7 @@ internal fun PrepareLanguages(inventory:LanguageInventory,pairs:List<Pair<String
             delay(1500)
         }
     }
-    if(!inventory.checked)return
+    if(!inventory.checked) { inventory.error?.let { Text(it,color=MaterialTheme.colorScheme.error) }; return }
     val needed=pairs.any{(a,b)->a!=b && !plan.canTranslate(a,b)}
     if(!needed)return
     Column(modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -68,10 +68,17 @@ internal fun PrepareLanguages(inventory:LanguageInventory,pairs:List<Pair<String
                 val total=active.sumOf{it.total.coerceAtLeast(0)}
                 if(total>0)LinearProgressIndicator(progress={ (active.sumOf{it.bytes}.toFloat()/total).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
                 TextButton(onClick=onDownloads){Text(t("下載進度","Download progress"))}
+            }else if(rows.any { it.failed || it.paused || it.phase == "Interrupted" }) {
+                Text(rows.firstOrNull { it.error.isNotBlank() }?.error ?: t("下載暫停或失敗","Download paused or failed"),color=MaterialTheme.colorScheme.error)
+                TextButton(enabled=!busy,onClick={scope.launch{
+                    busy=true;error=null
+                    try{withContext(Dispatchers.IO){val manager=FileDownloads(context.applicationContext);rows.filter{it.id<0 && (it.failed || it.paused || it.phase=="Interrupted")}.forEach{manager.retry(it.id)}}}
+                    catch(e:CancellationException){throw e}catch(e:Exception){error=e.message ?: e.toString()}finally{busy=false}
+                }}){Text(t("繼續或重試","Resume / retry"))}
             }else Button(enabled=!busy,onClick={
                 scope.launch{
                     busy=true;error=null
-                    try{withContext(Dispatchers.IO){TranslationLanguageSetup.enqueue(context,missing)};onDownloads()}
+                    try{withContext(Dispatchers.IO){TranslationLanguageSetup.enqueue(context,missing)};onQueued()}
                     catch(e:CancellationException){throw e}
                     catch(e:Exception){error=e.message ?: e.toString()}
                     finally{busy=false}

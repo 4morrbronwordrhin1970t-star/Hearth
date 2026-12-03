@@ -16,7 +16,7 @@ import kotlinx.coroutines.*
 /** One batch workbench for installed native models and independent extensions. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OfflineExtensionsPanel() {
+internal fun OfflineExtensionsPanel(initialFile:Uri?=null,initialSource:String="",onUseText:((String,String)->Unit)?=null) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val session=remember(context,scope){OfflineTaskSession<Uri>(scope)}
@@ -28,6 +28,15 @@ internal fun OfflineExtensionsPanel() {
         catch(e:Exception){session.error(e.message ?: e.toString())}
     }
     LaunchedEffect(Unit){refresh()}
+    var appliedAttachment by remember{mutableStateOf(false)}
+    LaunchedEffect(state.busy,state.providers,initialFile){
+        if(initialFile!=null && !appliedAttachment && !state.busy && state.providers.isNotEmpty()){
+            val match=state.providers.firstOrNull{binding->binding.builtIn && binding.descriptor.operations.any{it.kind=="asr" && (initialSource in it.sources || it.sources.isEmpty())}}
+            if(match!=null){
+                session.selectProvider(match.key);session.setSource(initialSource);session.setInput(initialFile);appliedAttachment=true
+            }
+        }
+    }
     val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)session.setInput(uri)}
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         if(uri!=null)session.save{result->
@@ -38,12 +47,12 @@ internal fun OfflineExtensionsPanel() {
         }
     }
     val busy=state.busy
-    Text("Offline tasks & extensions",style=MaterialTheme.typography.titleLarge)
-    Text("Use installed native models or trusted independent APKs. File recognition, translation and speech can be combined in one offline task.")
+    if(onUseText==null)Text("Offline tasks & extensions",style=MaterialTheme.typography.titleLarge)
+    if(initialFile!=null && !appliedAttachment && !busy)Text("Choose an installed recognizer compatible with the file and language.")
     OutlinedButton(onClick=::refresh,enabled=!busy){Text("Refresh installed engines")}
     if(state.providers.isEmpty() && !busy)Text("Install compatible models in Models, or load an extension below.")
     state.providers.forEach{binding->
-        OutlinedButton(enabled=!busy,onClick={session.selectProvider(binding.key)}){
+        OutlinedButton(enabled=!busy,onClick={session.selectProvider(binding.key);if(initialFile!=null && binding.descriptor.operations.first().input=="file"){session.setInput(initialFile);if(initialSource in binding.descriptor.operations.first().sources)session.setSource(initialSource)}}){
             Text(binding.descriptor.label + if(state.isTrusted(binding)) " · ready" else " · not trusted")
         }
     }
@@ -104,7 +113,12 @@ internal fun OfflineExtensionsPanel() {
     state.output?.let{out->
         out.stages.forEach{stage->Text(stage.label,style=MaterialTheme.typography.titleMedium);SelectionContainer{Text(stage.text)}}
         out.artifact?.let{file->OutlinedButton(enabled=!busy,onClick={save.launch(file.name)}){Text("Save output file")}}
-        if(out.text.isNotBlank())OutlinedButton(enabled=!busy,onClick={session.setText(out.text)}){Text("Use output as next text input")}
+        if(out.text.isNotBlank())OutlinedButton(enabled=!busy,onClick={
+            if(onUseText!=null){
+                val language=if(state.translation!=null)state.translationTarget else state.operation?.let{outputLanguage(it,state.source,state.target)}.orEmpty()
+                onUseText(out.text,language)
+            }else session.setText(out.text)
+        }){Text(if(onUseText!=null)"Use text in translation" else "Use output as next text input")}
     }
     state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
 }

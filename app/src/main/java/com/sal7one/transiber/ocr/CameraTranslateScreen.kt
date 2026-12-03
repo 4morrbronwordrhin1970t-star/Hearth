@@ -53,13 +53,14 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable
-internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Unit,onDownloads: () -> Unit, onVoices: () -> Unit = {}, sharedImage: android.net.Uri? = null, onShareConsumed: () -> Unit = {}, onReading: () -> Unit, onTranslationModels: () -> Unit = onModels) {
+internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Unit,onDownloads: () -> Unit, onVoices: () -> Unit = {}, sharedImage: android.net.Uri? = null, onShareConsumed: () -> Unit = {}, onReading: () -> Unit, onTranslationModels: () -> Unit = onModels, onUseText: ((String,String) -> Unit)? = null, inputLanguage: String? = null) {
     val uiText = rememberUiText()
 
     val context=LocalContext.current;val scope=rememberCoroutineScope();val lifecycle=LocalLifecycleOwner.current
     val (selection,selectionStore)=rememberOcrPreferences()
     val source=selection.source;val target=selection.target
-    val providerId=selection.providerId;val translate=selection.translate
+    LaunchedEffect(inputLanguage){if(inputLanguage!=null && inputLanguage in OcrSelection.sourceLanguages && inputLanguage!=selection.source)selectionStore.update{it.withSource(inputLanguage)}}
+    val providerId=selection.providerId;val translate=selection.translate && onUseText==null
     val translationRevision by ConversationTranslationSettings.revision.collectAsState()
     val models=remember {OcrModels(File(context.filesDir,"ocr-models"))}
     var reader by remember(selection.profileId,selection.legacyMangaPinned) {
@@ -103,7 +104,7 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
     // Capture callbacks can outlive the composition that created them. Snapshot the
     // current saved selection at the action boundary, never a captured old profile.
     fun snapshot(selected: OcrSelection): ConversationTranslatorSnapshot? {
-        if(!selected.translate)return null
+        if(!selected.translate || onUseText != null)return null
         check(selected.source in selected.profile.languages) {uiText(UiR.string.ui_choose_a_text_language_supported_by_1_s_4940a, uiText.label(selected.profile))}
         val selectedProvider=ConversationTranslationSettings.provider(selected.providerId)
         val capabilities=selectedProvider?.let {ConversationTranslationSettings.capabilities(context,it)}
@@ -160,8 +161,8 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         OcrLanguageControls(selection,targetCodes,providerLabel,::changeSelection,{editingTranslator=false;settings=true},enabled=!state.closing,
-            onTranslator={editingTranslator=true;settings=true},translationIssue=if(localTranslation)null else uiText.ocrTranslationIssue(selection,localModelId,cloudLanguages,ByokPolicy.FEATURE_BYOK),reader=profile)
-        if(localTranslation && translate)PrepareLanguages(inventory,listOf(source to target),onDownloads)
+            onTranslator={editingTranslator=true;settings=true},translationIssue=if(localTranslation)null else uiText.ocrTranslationIssue(selection,localModelId,cloudLanguages,ByokPolicy.FEATURE_BYOK),reader=profile,recognitionOnly=onUseText!=null)
+        if(localTranslation && translate && onUseText == null)PrepareLanguages(inventory,listOf(source to target),onDownloads)
         if(frozen!=null && !state.running && state.text.isBlank())Text(uiText(UiR.string.ui_settings_changed_tap_translate_again_to_update_this_photo_f837e),style=MaterialTheme.typography.bodySmall)
         if(translate && provider != null)Text(uiText(UiR.string.ui_only_recognized_text_is_sent_to_1_s_camera_images_stay_on_your_ph_0beab, provider.label),style=MaterialTheme.typography.bodySmall)
         Box(Modifier.fillMaxWidth().height(280.dp).background(Color.Black),contentAlignment=Alignment.Center) {
@@ -204,6 +205,8 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
             if(frozen!=null)OutlinedButton(onClick={frozen?.let(::photo)},enabled=!state.loading&&!state.closing){Text(if(translate) uiText(UiR.string.ui_translate_again_02b28) else uiText(UiR.string.ui_read_again_c6c84))}
             if(frozen!=null)TextButton(onClick={controller.stop();frozen=null}){Text(uiText(UiR.string.ui_retake_16457))}
         }
+        if(onUseText != null && state.text.isNotBlank() && !state.processing && !state.loading)
+            Button(onClick={val value=state.text;controller.stop();scope.launch{controller.awaitStopped();onUseText(value,source)}},modifier=Modifier.fillMaxWidth()){Text(if(context.resources.configuration.locales[0].language=="zh") "使用辨識文字" else "Use recognized text")}
         FeatureAction(uiText(UiR.string.ui_camera_settings_c1947), Icons.Default.Tune, {settings=true}, detail=if(translate)providerLabel else uiText(UiR.string.ui_original_text_only_7381b))
         if(state.loading || state.processing || state.translating || state.closing)LinearProgressIndicator(Modifier.fillMaxWidth())
         Text(when{state.closing->uiText(UiR.string.ui_releasing_models_53a44);state.loading->uiText(UiR.string.ui_loading_1_s_aba14, uiText.label(profile));state.processing && state.stage==PageOcrStage.SEGMENTATION->uiText(UiR.string.ocr_koharu_refining);state.processing && state.stage==PageOcrStage.CLEANUP->uiText(UiR.string.ocr_cleaning_background);state.detecting->uiText(UiR.string.ocr_detecting_regions);state.processing && state.regions.isNotEmpty()->uiText(UiR.string.ocr_reading_regions,state.lines.size,state.regions.size);state.translating->uiText(UiR.string.ui_translating_settled_text_06e2b);state.live->uiText(UiR.string.ui_live_ocr_1_s_ms_hold_steady_c9ca4, state.ocrMs);state.running->uiText(UiR.string.ui_captured_ocr_1_s_ms_faf13, state.ocrMs);else->uiText(UiR.string.ui_ready_camera_opens_only_on_this_page_ae38b)},style=MaterialTheme.typography.bodySmall)
@@ -246,6 +249,7 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
         scope.launch {controller.stop();controller.awaitStopped();begin(false,crop)}
     }) }
     if(settings)FeatureOptionsSheet(uiText(UiR.string.ui_camera_reading_settings_a67f8), {settings=false}, settingsScroll) {
+            if(onUseText==null){
             OutlinedButton(onClick={voice.stop();onVoices()}){Text(uiText(UiR.string.ui_voices_read_aloud_64e95))}
             TranslatorChooser(providerId,localModelId,uiText(UiR.string.ui_used_by_camera_and_the_screen_reading_overlay_ef332),source,target,
                 enabled=!state.closing,initiallyExpanded=editingTranslator,onModels=onTranslationModels, onSelect={provider,model->scope.launch {
@@ -255,6 +259,7 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
                 }})
             Text(uiText(UiR.string.ui_changing_settings_stops_recognition_your_captured_photo_stays_ava_a5b31),style=MaterialTheme.typography.bodySmall)
             HorizontalDivider()
-            SettingsOcrLocalUi(onDownloads=onDownloads,selected=profileId,onSelect={changeSelection(selection.withProfile(it));settings=false})
+            }
+            CompactOcrResources(source,profileId,onSelect={changeSelection(selection.withProfile(it))})
     }
 }

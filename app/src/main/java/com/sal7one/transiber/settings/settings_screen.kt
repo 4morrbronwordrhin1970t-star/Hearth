@@ -39,6 +39,7 @@ internal fun SettingsScreen(
     onAdvanced: () -> Unit,
     onHelp: () -> Unit,
     onHistory: () -> Unit,
+    compact: Boolean = false,
 ) {
     val text = rememberUiText()
     val context = LocalContext.current
@@ -69,6 +70,7 @@ internal fun SettingsScreen(
     }
     fun open(entry: SettingsDirectoryEntry) = when (entry) {
         SettingsDirectoryEntry.BENCHMARK -> onBenchmark()
+        SettingsDirectoryEntry.MODEL_LIBRARY -> onModelLibrary()
         SettingsDirectoryEntry.DOWNLOADS -> onDownloads()
         SettingsDirectoryEntry.BUNDLES -> onEasySetup()
         SettingsDirectoryEntry.SPEECH -> openFeature(SettingsFeature.SPEECH)
@@ -81,6 +83,10 @@ internal fun SettingsScreen(
         SettingsDirectoryEntry.HISTORY -> onHistory()
         SettingsDirectoryEntry.HELP -> onHelp()
         SettingsDirectoryEntry.LANGUAGE -> Unit // An inline language picker, never a dead-end page.
+    }
+    if(compact) {
+        CompactSettingsRoot(onModelLibrary,onDownloads,onAppearance,onShortcuts,onHistory,onBenchmark,onAdvanced,onHelp,onEasySetup,onFeature)
+        return
     }
     SettingsPageContent(scroll = if (searching) searchScroll else directoryScroll) {
         OutlinedTextField(
@@ -144,6 +150,7 @@ private fun settingsDirectoryLabels(entry: SettingsDirectoryEntry): Pair<String,
     val text = rememberUiText()
     val (title, detail) = when (entry) {
         SettingsDirectoryEntry.BENCHMARK -> UiR.string.settings_directory_benchmark to UiR.string.settings_directory_benchmark_detail
+        SettingsDirectoryEntry.MODEL_LIBRARY -> UiR.string.model_library_title to UiR.string.v12_model_library_detail
         SettingsDirectoryEntry.DOWNLOADS -> UiR.string.model_download_queue to UiR.string.v9_settings_queue_detail
         SettingsDirectoryEntry.BUNDLES -> UiR.string.v11_first_setup to UiR.string.settings_directory_bundles_detail
         SettingsDirectoryEntry.SPEECH -> UiR.string.v9_group_speech to UiR.string.settings_directory_speech_detail

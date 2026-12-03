@@ -22,21 +22,32 @@ internal class TranslationLanguagePlan(
         if (!canDownload(source,target)) return emptyList()
         // Choose the least additional transfer, not the shortest hop count through
         // a multi-gigabyte model. Existing compatible engines have zero transfer cost.
-        data class Node(val language: String,val cost: Long,val ids: List<String>,val hops: Int)
-        val queue=java.util.PriorityQueue(compareBy<Node>{it.cost}.thenBy{it.hops})
-        val best=mutableMapOf(source to 0L)
-        queue.add(Node(source,0L,emptyList(),0))
-        while(queue.isNotEmpty()) {
-            val current=queue.remove()
-            if(current.cost != best[current.language])continue
-            if(current.language==target)return current.ids
-            for(model in candidates) {
-                val missing=model.id !in installedIds
-                val cost=current.cost + if(missing)downloadBytes(model.id).coerceAtLeast(1L) else 0L
-                for(next in model.outputs(current.language)) {
-                    if(next==current.language || next !in model.targets || cost >= (best[next] ?: Long.MAX_VALUE))continue
-                    best[next]=cost
-                    queue.add(Node(next,cost,if(missing)(current.ids+model.id).distinct() else current.ids,current.hops+1))
+        // The search state includes purchased model IDs. A model may supply
+        // several edges but its archive is downloaded only once.
+        data class Node(val language: String, val cost: Long, val ids: Set<String>, val hops: Int)
+        val queue = java.util.PriorityQueue(compareBy<Node> { it.cost }.thenBy { it.hops })
+        val frontier = mutableMapOf<String, MutableList<Node>>()
+        fun offer(node: Node) {
+            val states = frontier.getOrPut(node.language) { mutableListOf() }
+            if (states.any { old -> node.ids.containsAll(old.ids) && old.cost <= node.cost &&
+                    (old.cost < node.cost || old.hops <= node.hops) }) return
+            states.removeAll { old -> old.ids.containsAll(node.ids) && node.cost <= old.cost &&
+                    (node.cost < old.cost || node.hops <= old.hops) }
+            states.add(node)
+            queue.add(node)
+        }
+        offer(Node(source, 0L, emptySet(), 0))
+        while (queue.isNotEmpty()) {
+            val current = queue.remove()
+            if (current !in frontier[current.language].orEmpty()) continue
+            if (current.language == target) return current.ids.toList()
+            for (model in candidates) {
+                val purchase = model.id !in installedIds && model.id !in current.ids
+                val bytes = if (purchase) downloadBytes(model.id).coerceAtLeast(1L) else 0L
+                val cost = if (Long.MAX_VALUE - current.cost < bytes) Long.MAX_VALUE else current.cost + bytes
+                for (next in model.outputs(current.language)) {
+                    if (next == current.language || next !in model.targets) continue
+                    offer(Node(next, cost, if (purchase) current.ids + model.id else current.ids, current.hops + 1))
                 }
             }
         }

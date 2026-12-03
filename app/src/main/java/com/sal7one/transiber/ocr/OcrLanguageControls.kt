@@ -22,17 +22,17 @@ import com.sal7one.transiber.caption.LanguagePickerContent
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun OcrLanguageControls(selection: OcrSelection, targets: Set<String>, translator: String,
     onChange: (OcrSelection) -> Unit, onModel: () -> Unit, enabled: Boolean = true, showMangaModes: Boolean = true,
-    onTranslator: ()->Unit = {}, translationIssue: String? = null, reader: OcrProfile = selection.profile) {
+    onTranslator: ()->Unit = {}, translationIssue: String? = null, reader: OcrProfile = selection.profile, recognitionOnly:Boolean=false) {
     val uiText = rememberUiText()
 
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            listOf("source" to uiText(UiR.string.ui_text_in_image_a7bcf), "target" to uiText(UiR.string.ui_translate_to_a1ba6)).forEach { (which,title) ->
+            listOf("source" to uiText(UiR.string.ui_text_in_image_a7bcf), "target" to uiText(UiR.string.ui_translate_to_a1ba6)).filter{!recognitionOnly || it.first=="source"}.forEach { (which,title) ->
                 val code=if(which=="source") selection.source else selection.target
-                OutlinedCard(onClick={picker=which},enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=80.dp)
+                OutlinedCard(onClick={picker=which},enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=56.dp)
                     .semantics { contentDescription="$title, ${uiText.languageName(code)}" }) {
-                    Column(Modifier.padding(12.dp)) {
+                    Column(Modifier.padding(8.dp)) {
                         Text(title,style=MaterialTheme.typography.labelMedium)
                         Text(LanguageCatalog.option(code).nativeName,style=MaterialTheme.typography.titleMedium)
                     }
@@ -54,6 +54,7 @@ import com.sal7one.transiber.caption.LanguagePickerContent
             }
             Text(uiText(UiR.string.ocr_manga_mode_explainer),style=MaterialTheme.typography.bodySmall)
         }
+        if(!recognitionOnly){
         Row(verticalAlignment=Alignment.CenterVertically) {
             Switch(selection.translate,{onChange(selection.copy(translate=it))},enabled=enabled,
                 modifier=Modifier.semantics { contentDescription=uiText(UiR.string.ui_translate_recognized_text_f69ef) })
@@ -69,7 +70,7 @@ import com.sal7one.transiber.caption.LanguagePickerContent
             translationIssue ?: if(selection.source==selection.target) uiText(UiR.string.ui_choose_a_different_destination_to_translate_or_turn_translation_o_55817)
             else uiText(UiR.string.ui_1_s_does_not_support_this_pair_yet_change_translate_to_or_choose_3834f, translator),
             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
-
+        }
     }
     picker?.let { which -> Dialog(onDismissRequest={picker=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.fillMaxSize().systemBarsPadding()) { LanguagePickerContent(

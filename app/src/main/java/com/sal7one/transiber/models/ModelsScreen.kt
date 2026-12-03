@@ -27,7 +27,12 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
     openIntegrity: Boolean = false, onIntegrityOpened: () -> Unit = {},
     scopedTranslationModelId: String? = null, onTranslationSelected: ((String)->Unit)? = null,
     scopedTranslationSource:String? = null,scopedTranslationTarget:String? = null,
-    onBenchmark: (() -> Unit)? = null) {
+    onBenchmark: (() -> Unit)? = null, onFiles: (() -> Unit)? = null, compact: Boolean = false) {
+    var expertLibrary by rememberSaveable {mutableStateOf(false)}
+    if(compact && !expertLibrary) {
+        CompactResourceLibrary(onExpert={expertLibrary=true},onDownloads=onDownloads)
+        return
+    }
     val text = rememberUiText()
     val context = LocalContext.current
     if (!com.sal7one.transiber.runtime.LocalModelPolicy.allowed(context)) {
@@ -73,6 +78,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
     }
     val pages = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
+        if(compact) TextButton(onClick={expertLibrary=false}){Text("‹ Resources")}
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
@@ -82,7 +88,7 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
                 DropdownMenu(tools, onDismissRequest = { tools = false }) {
                     DropdownMenuItem(text = { Text(text(UiR.string.library_portable)) }, onClick = { tools = false; sheet = "portable" })
                     DropdownMenuItem(text = { Text(text(UiR.string.library_integrity)) }, onClick = { tools = false; sheet = "integrity" })
-                    DropdownMenuItem(text = { Text("Offline extensions") }, onClick = { tools = false; sheet = "extensions" })
+                    if (onFiles != null) DropdownMenuItem(text = { Text(text(UiR.string.v12_file_tasks)) }, onClick = { tools = false; onFiles() })
                 }
             }
         }
@@ -119,7 +125,6 @@ fun ModelsScreen(onDownloads: () -> Unit = {}, onVoices: () -> Unit = {}, initia
         Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (sheet) {
-                "extensions" -> com.sal7one.transiber.extensions.OfflineExtensionsPanel()
                 "speed" -> ModelSpeedPanel(section, onBenchmark?.let { open -> { sheet = ""; open() } })
                 "portable" -> PortableSetupUi(
                     onSpeechModels = { browseAll = true; section = "Speech"; sheet = "" },

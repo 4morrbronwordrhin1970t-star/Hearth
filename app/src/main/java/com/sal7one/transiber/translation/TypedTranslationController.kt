@@ -66,6 +66,13 @@ internal class TypedTranslationController(
         if(text.length>3000){error(IllegalArgumentException("Type at most 3000 characters"));return}
         debounce=scope.launch {if(!immediate)delay(500);queue.trySend(Request(text,source,target,snapshot,current))}
     }
+    /** Explicit handoff to capture work: cancel inference and wait for its native lease. */
+    suspend fun releaseForCapture() {
+        val previous=mutable.value
+        pause()
+        mutable.value=previous.copy(busy=false)
+        com.sal7one.transiber.runtime.LocalWorkGate.awaitIdle()
+    }
     fun error(error: Throwable){pause();mutable.value=TypedTranslationState(error=error.message ?: error.toString())}
     fun clear(){pause()}
     fun pause(){

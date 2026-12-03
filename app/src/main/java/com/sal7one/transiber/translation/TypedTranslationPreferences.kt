@@ -32,7 +32,7 @@ internal object TypedTranslationSettings {
 
     // Every language gesture writes one pair in a single snapshot. Other saved
     // choices, including automatic mode, remain independent of that gesture.
-    private fun pair(context: Context, source: String, target: String) {
+    fun pair(context: Context, source: String, target: String) {
         preferences(context).edit().putString("source", source).putString("target", target).apply()
     }
     fun source(context: Context, source: String) { pair(context, source, current(context).target) }

@@ -57,7 +57,8 @@ private fun healthLabel(health: DownloadHealth): String {
 }
 
 @Composable
-fun DownloadsScreen(onBrowseModels: () -> Unit = {}, onVoices: () -> Unit = {}) {
+fun DownloadsScreen(onBrowseModels: () -> Unit = {}, onVoices: () -> Unit = {}, compact:Boolean=false) {
+    if(compact){CompactDownloadQueue(onBrowseModels,onVoices);return}
     val uiText = rememberUiText()
 
  val context = LocalContext.current

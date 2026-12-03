@@ -4,6 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AppNavigationTest {
+    @Test fun coldAndWarmIntentUseSamePageRange() {
+        for (page in -1..18) assertEquals(AppNavigation.initial(page).page, AppNavigation.normalizePage(page))
+        assertEquals(17, AppNavigation.normalizePage(17))
+    }
+
     @Test fun setupReturnsToItsOriginAndTabsKeepIndependentPaths() {
         var nav = AppNavigation.initial(11).open(12).open(2)
         nav = nav.select(MainTab.SETTINGS).open(1)

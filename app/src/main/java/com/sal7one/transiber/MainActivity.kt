@@ -88,7 +88,7 @@ class MainActivity : AppCompatActivity() {
  private val navigation=kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
  override fun onNewIntent(intent: android.content.Intent) {
   super.onNewIntent(intent);setIntent(intent);receiveShare(intent)
-  if(intent.hasExtra("page"))navigation.value=intent.getIntExtra("page",0).coerceIn(0,16)
+  if(intent.hasExtra("page"))navigation.value=AppNavigation.normalizePage(intent.getIntExtra("page",0))
  }
  /**
   * Remote/TV keys: media play-pause toggles capture pause, media stop kills
@@ -182,7 +182,7 @@ class MainActivity : AppCompatActivity() {
       isAppearanceLightNavigationBars = lightBars
      }
     }
-    val translationWorkspace = com.sal7one.transiber.ui.theme.rememberTranslationWorkspace() && !TvControls.isTvDevice(this@MainActivity)
+    val translationWorkspace = !TvControls.isTvDevice(this@MainActivity)
     var route by rememberSaveable(stateSaver = listSaver(
      save = { state: AppNavigation -> state.save() }, restore = { AppNavigation.restore(it) }
     )) { mutableStateOf(AppNavigation.initial(intent.getIntExtra("page", if (translationWorkspace) 11 else 0))) }
@@ -351,7 +351,7 @@ class MainActivity : AppCompatActivity() {
     FeatureBackdrop(artwork = when { atHome -> null; page == 0 -> R.drawable.home_captions; page == 7 -> R.drawable.home_conversation; page == 10 -> R.drawable.home_camera; page == 11 -> R.drawable.home_text; else -> R.drawable.home_face },
      tint = androidx.compose.ui.graphics.Color(when(page) { 7 -> 0xFFEAA077; 10 -> 0xFFEDA84C; 11 -> 0xFF9470F5; else -> 0xFF448EFF })) {
     Scaffold(modifier = Modifier.semantics { testTagsAsResourceId = true }, containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, topBar = {
-     if (!tvHome) TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .55f)), title = { Text(if (atHome || tvHome) "Hearth" else if (tvUi) uiText(R.string.tv_setup_title) else when(page) {
+     if (!tvHome) TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .55f)), title = { Text(if (atHome || tvHome) "Hearth" else if (tvUi) uiText(R.string.tv_setup_title) else if(translationWorkspace && page == 11) "Hearth" else when(page) {
       0 -> uiText(R.string.label_maintab_captions_title); 1 -> uiText(R.string.ui_models_f3798); 2 -> uiText(R.string.nav_downloads); 3 -> uiText(R.string.label_maintab_settings_title)
       4 -> uiText(R.string.nav_speech_settings); 5 -> uiText(R.string.nav_advanced_captions)
       7 -> if (faceLayout) uiText(R.string.label_homeservice_face_title) else uiText(R.string.label_homeservice_conversation_title)
@@ -362,7 +362,7 @@ class MainActivity : AppCompatActivity() {
       actions = {
        if (simple && !translationWorkspace && !atHome && !tvUi) IconButton(modifier = Modifier.testTag("app-home"), onClick = { home() }) { Icon(Icons.Default.Home, uiText(R.string.nav_home)) }
        if (television && fullInterface) TextButton(onClick = { fullInterface = false; home() }) { Text(uiText(R.string.tv_mode)) }
-       if (!tvUi && (simple || translationWorkspace) &&
+       if (!tvUi && !translationWorkspace && simple &&
            (atHome || !com.sal7one.transiber.settings.SettingsRoutes.isSettingsSurface(page))) {
         IconButton(modifier = Modifier.testTag("settings-open"), onClick = { openGlobalSettings() }) {
          Icon(Icons.Default.Settings, uiText(R.string.label_maintab_settings_title))
@@ -370,10 +370,10 @@ class MainActivity : AppCompatActivity() {
        }
       })
     }, bottomBar = {
-     if (!tvUi && (translationWorkspace && !atHome && page in setOf(0,7,10,11) || !simple && !translationWorkspace)) NavigationBar {
-      (if (translationWorkspace) listOf(MainTab.TRANSLATE,MainTab.TALK,MainTab.CAMERA,MainTab.CAPTIONS) else MainTab.entries).forEach { tab ->
+     if (!tvUi && (translationWorkspace && !atHome && page in setOf(0,7,10,11,3,17) || !simple && !translationWorkspace)) NavigationBar {
+      (if (translationWorkspace) listOf(MainTab.TRANSLATE,MainTab.SETTINGS) else MainTab.entries).forEach { tab ->
        NavigationBarItem(
-        selected = route.tab == tab,
+        selected = if (translationWorkspace) (tab == MainTab.SETTINGS) == (page == 3) else route.tab == tab,
         onClick = { if (tab == MainTab.SETTINGS) openGlobalSettings() else { translationForOcr = false; focus.clearFocus(); settingsReturns = emptyList(); route = if (translationWorkspace) AppNavigation.initial(tab.page) else route.select(tab); showHome=false; if(tab==MainTab.TALK){faceLayout=false;voiceRequested=false} } },
         icon = { Icon(when(tab) {
          MainTab.CAPTIONS -> Icons.Default.ClosedCaption
@@ -424,14 +424,14 @@ class MainActivity : AppCompatActivity() {
             onTranslationSelected=if(translationForOcr)({id ->ocrTranslationStore.update {it.withTranslator("local",id)}}) else null,
             scopedTranslationSource=if(translationForOcr)ocrTranslationSelection.source else null,
             scopedTranslationTarget=if(translationForOcr)ocrTranslationSelection.target else null,
-            onBenchmark = { go(8) })
-        2 -> DownloadsScreen(onBrowseModels = { localModels("Recommended") }, onVoices = { voiceSettings(SettingsLocation.LOCAL) })
+            onBenchmark = { go(8) }, onFiles = { go(17) }, compact = translationWorkspace && !translationForOcr)
+        2 -> DownloadsScreen(onBrowseModels = { localModels("Translation") }, onVoices = { voiceSettings(SettingsLocation.LOCAL) }, compact = translationWorkspace)
         3 -> SettingsScreen(
             initialConfig = readySettings,
             onEasySetup = { go(15) }, onModelLibrary = { localModels("Translation") }, onHistory = { go(16) },
             onAppearance = { go(13) }, onShortcuts = { go(14) },
             onFeature = ::settingsFeature,
-            onDownloads = { go(2) }, onBenchmark = { go(8) }, onAdvanced = { go(5) }, onHelp = { go(6) },
+            onDownloads = { go(2) }, onBenchmark = { go(8) }, onAdvanced = { go(5) }, onHelp = { go(6) }, compact = translationWorkspace,
         )
         15 -> com.sal7one.transiber.setup.EasySetupScreen(step=setupStep,entry=setupEntry,onStep={setupStep=it},onCaptions={go(0)},onHome={home()},onDownloads={go(2)},onModels={translate -> localModels(if (translate) "Translation" else "Speech")})
         13 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { AppearanceSettings() }
@@ -443,7 +443,7 @@ class MainActivity : AppCompatActivity() {
             com.sal7one.transiber.preferences.UserPreferences.store(this@MainActivity,"translation-browser").edit().putBoolean("open",true).apply()
             localModels("Translation",forOcr=true)
         })
-        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Translation")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},onDownloads={go(2)},onFiles={go(17)},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false}, quickWorkspace=translationWorkspace, onSpeak={a,b->openConversation(false,true,a,b)},onFace={a,b->openConversation(true,false,a,b)},onCamera={route=AppNavigation.initial(10);showHome=false},onLive={route=AppNavigation.initial(0);showHome=false})
+        11 -> com.sal7one.transiber.translation.TypedTranslateScreen(onModels={localModels("Translation")},onConnections={translationSettings(SettingsLocation.CLOUD)},onVoices={voiceSettings()},onDownloads={go(2)},onFiles={go(17)},sharedText=sharedText,translateSharedTextImmediately=translateSharedTextImmediately,onShareConsumed={sharedText=null;translateSharedTextImmediately=false}, quickWorkspace=translationWorkspace, onSpeak={a,b->openConversation(false,true,a,b)},onFace={a,b->openConversation(true,false,a,b)},onCamera={route=AppNavigation.initial(10);showHome=false},onLive={go(0)},onReading={reading(preserveOrigin=true)})
         12 -> com.sal7one.transiber.voice.VoiceSetup(onDownloads={go(2)}, initialLocation=voiceLocation, entryRevision=voiceEntry)
         17 -> SettingsPageContent { com.sal7one.transiber.extensions.OfflineExtensionsPanel() }
         16 -> com.sal7one.transiber.caption.history.CaptionHistoryScreen()

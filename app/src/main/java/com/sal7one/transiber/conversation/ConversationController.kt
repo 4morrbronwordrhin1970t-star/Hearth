@@ -35,12 +35,12 @@ internal data class ConversationState(
 )
 
 /** Screen-owned microphone sessions; never creates an overlay or changes caption preferences. */
-internal class ConversationController(private val context: Context, initialLanguages: Pair<String,String>? = null) : AutoCloseable {
+internal class ConversationController(private val context: Context, initialLanguages: Pair<String,String>? = null, private val transient: Boolean = false) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val disk = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val store = ConversationStore(context)
     private val prefs = com.sal7one.transiber.preferences.UserPreferences.store(context, "conversation-options")
-    private val _state = MutableStateFlow(ConversationState(session = initialLanguages?.let {ConversationSession(first=it.first,second=it.second)} ?: ConversationSession(), saveHistory = prefs.getBoolean("save", true)))
+    private val _state = MutableStateFlow(ConversationState(session = initialLanguages?.let {ConversationSession(first=it.first,second=it.second)} ?: ConversationSession(), saveHistory = !transient && prefs.getBoolean("save", true)))
     val state: StateFlow<ConversationState> = _state.asStateFlow()
     private var engine: CaptionEngineController? = null
     private var recorder: AudioRecord? = null
@@ -52,7 +52,7 @@ internal class ConversationController(private val context: Context, initialLangu
     var onTranslation: ((ConversationTurn) -> Unit)? = null
 
     init {
-        scope.launch {
+        if(!transient)scope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) { store.list() }
                 if (initialLanguages != null) _state.update { it.copy(history=saved) }
@@ -65,7 +65,7 @@ internal class ConversationController(private val context: Context, initialLangu
 
     fun languages(first: String, second: String) {
         if (_state.value.busy) return
-        prefs.edit().putString("first", first).putString("second", second).apply()
+        if(!transient)prefs.edit().putString("first", first).putString("second", second).apply()
         _state.update { it.copy(session = it.session.copy(first = first, second = second)) }; persist()
     }
     fun rename(title: String) { _state.update { it.copy(session = it.session.copy(title = title.trim().ifBlank { "Conversation" })) }; persist() }
@@ -97,6 +97,7 @@ internal class ConversationController(private val context: Context, initialLangu
     }
 
     fun speak(speaker: Int, config: CaptionOverlayConfig) = begin(speaker, config, null)
+    fun recognize(speaker: Int, config: CaptionOverlayConfig) = begin(speaker, config, null, recognitionOnly = true)
     fun type(speaker: Int, text: String, config: CaptionOverlayConfig) { if (text.isNotBlank()) begin(speaker, config, text.trim()) }
     fun finish() { finish.complete(Unit); _state.update { it.copy(status = ConversationStatus.FINISHING, listening = false) } }
     fun cancel() {
@@ -108,7 +109,7 @@ internal class ConversationController(private val context: Context, initialLangu
         if (!_state.value.busy && turn.original.isNotBlank()) begin(turn.speaker, config, turn.original, turn)
     }
 
-    private fun begin(speaker: Int, config: CaptionOverlayConfig, typed: String?, retry: ConversationTurn? = null) {
+    private fun begin(speaker: Int, config: CaptionOverlayConfig, typed: String?, retry: ConversationTurn? = null, recognitionOnly: Boolean = false) {
         if (_state.value.busy) return
         if (CaptionCaptureService.running.value) { reportError("Stop live captions before starting a conversation."); return }
         val session = _state.value.session
@@ -116,12 +117,12 @@ internal class ConversationController(private val context: Context, initialLangu
         val target = retry?.target ?: if (speaker == 0) session.second else session.first
         if (source == target) { reportError("Choose two different languages."); return }
         val localModelId = ConversationTranslationSettings.localModel(context, config.localTranslationModelId)
-        val translationRoute = try { ConversationTranslationSettings.snapshot(context, localModelId) }
+        val translationRoute = try { if(recognitionOnly) null else ConversationTranslationSettings.snapshot(context, localModelId) }
             catch (e: Exception) { reportError(e.message ?: e.toString()); return }
-        if (!ConversationTranslationSettings.supports(context, localModelId, source, target)) {
-            reportError("${translationRoute.label} does not support $source → $target. Check Translation settings."); return
+        if (!recognitionOnly && !ConversationTranslationSettings.supports(context, localModelId, source, target)) {
+            reportError("${translationRoute?.label ?: "Recognition"} does not support $source → $target. Check Translation settings."); return
         }
-        val route = "${config.engine.label} / ${config.modelId} → ${translationRoute.label}"
+        val route = "${config.engine.label} / ${config.modelId} → ${translationRoute?.label ?: "Recognition"}"
         val turn = retry?.copy(status = TurnStatus.TRANSLATING, error = null, route = route) ?: ConversationTurn(speaker = speaker, source = source, target = target, route = route,
             original = typed.orEmpty(), status = if (typed == null) TurnStatus.LISTENING else TurnStatus.TRANSLATING)
         _state.update { it.copy(session = if (retry == null) it.session.copy(turns = it.session.turns + turn) else it.session.updateTurn(session.id, turn),
@@ -178,15 +179,22 @@ internal class ConversationController(private val context: Context, initialLangu
                     controller.shutdown(); controller.awaitReleased(); engine = null
                 }
                 check(currentTurn.original.isNotBlank()) { "No speech was recognized. Try speaking closer to the microphone." }
+                if (recognitionOnly) {
+                    currentTurn = currentTurn.copy(status = TurnStatus.COMPLETE, error = null)
+                    _state.update { it.copy(session = it.session.updateTurn(session.id, currentTurn)) }
+                    onTranslation?.invoke(currentTurn)
+                    return@launch
+                }
+                val activeRoute=checkNotNull(translationRoute)
                 currentTurn = currentTurn.copy(status = TurnStatus.TRANSLATING)
                 _state.update { it.copy(session = it.session.updateTurn(session.id, currentTurn), status = ConversationStatus.TRANSLATING, partial = "") }; persist()
                 val translated = withContext(Dispatchers.IO) {
-                    val opened = translationRoute.open(context)
+                    val opened = activeRoute.open(context)
                     translator = opened
                     try {
                         ensureActive()
                         TextTranslationChunks.translate(opened, currentTurn.original, TranslationDirection(source, target),
-                            maximumCharacters = if (translationRoute.cloud == null) 320 else 4000) { completed, total ->
+                            maximumCharacters = if (activeRoute.cloud == null) 320 else 4000) { completed, total ->
                             _state.update { it.copy(translatedParts = completed, translationParts = total) }
                         }
                     }

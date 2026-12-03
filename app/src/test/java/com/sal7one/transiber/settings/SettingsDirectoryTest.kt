@@ -21,8 +21,8 @@ class SettingsDirectoryTest {
     @Test fun offlinePhoneKeepsBenchmarkAndLocalStagesWithoutCloudDependence() {
         val entries = settingsDirectoryEntries(false, true, false)
         assertTrue(entries.containsAll(listOf(SettingsDirectoryEntry.BENCHMARK, SettingsDirectoryEntry.DOWNLOADS,
-            SettingsDirectoryEntry.BUNDLES, SettingsDirectoryEntry.SPEECH, SettingsDirectoryEntry.TRANSLATION,
-            SettingsDirectoryEntry.VOICES, SettingsDirectoryEntry.CAMERA)))
+            SettingsDirectoryEntry.BUNDLES, SettingsDirectoryEntry.MODEL_LIBRARY)))
+        assertFalse(entries.any { it in setOf(SettingsDirectoryEntry.SPEECH, SettingsDirectoryEntry.TRANSLATION, SettingsDirectoryEntry.VOICES, SettingsDirectoryEntry.CAMERA) })
     }
 
     @Test fun televisionsNeverAdvertiseLocalModelBenchmarksOrTransfers() {
@@ -44,7 +44,7 @@ class SettingsDirectoryTest {
         assertTrue(settingsSearchMatches(SettingsDirectoryEntry.BENCHMARK, " GPU   speed ", "Benchmark models", ""))
         assertTrue(settingsSearchMatches(SettingsDirectoryEntry.BENCHMARK, "اختبار أَدَاء", "اختبار أداء النماذج", ""))
         assertTrue(settingsSearchMatches(SettingsDirectoryEntry.BENCHMARK, "بنشمارك", "Benchmark models", ""))
-        assertTrue(settingsSearchMatches(SettingsDirectoryEntry.DOWNLOADS, "导入", "Downloads", ""))
+        assertTrue(settingsSearchMatches(SettingsDirectoryEntry.MODEL_LIBRARY, "導入", "Models", ""))
         assertTrue(settingsSearchMatches(SettingsDirectoryEntry.TRANSLATION, "Arabic language", "Translation", ""))
         assertFalse(settingsSearchMatches(SettingsDirectoryEntry.BENCHMARK, "GPU unknownword", "Benchmark models", ""))
         assertTrue(settingsSearchMatches(SettingsDirectoryEntry.HELP, "", "Help", ""))

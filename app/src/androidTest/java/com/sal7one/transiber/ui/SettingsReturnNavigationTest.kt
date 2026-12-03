@@ -47,7 +47,7 @@ class SettingsReturnNavigationTest {
     private enum class Origin(val page: Int?, val title: Int?) {
         HOME(null, null),
         CONVERSATION(7, R.string.label_homeservice_conversation_title),
-        TRANSLATION(11, R.string.label_maintab_translate_title),
+        TRANSLATION(11, null),
     }
 
     @Before fun prepareDisposablePhone() {
@@ -78,6 +78,21 @@ class SettingsReturnNavigationTest {
         HardwareRendererCompat.setDrawingEnabled(requireNotNull(previousDrawing))
     }
 
+    @Test fun translationHasOnlyTwoMainTabsAndContextualInputControls() {
+        ActivityScenario.launch<MainActivity>(launchIntent(11)).use {
+            await(By.res("source-language"))
+            await(By.res("target-language"))
+            await(By.res("voice-translate"))
+            await(By.res("flip-translation")).click()
+            await(By.res("voice-translate"))
+            await(By.desc("Camera and images"))
+            await(By.desc(label(R.string.label_maintab_settings_title)))
+            assertFalse(device.hasObject(By.desc(label(R.string.label_maintab_camera_title))))
+            assertFalse(device.hasObject(By.desc(label(R.string.label_maintab_captions_title))))
+            assertFalse(device.hasObject(By.desc(label(R.string.label_maintab_talk_title))))
+        }
+    }
+
     @Test fun systemBackReturnsToSettingsThenOrigin() {
         Origin.entries.forEach { exerciseSettingsReturn(it, toolbarBack = false, recreate = false) }
     }
@@ -92,15 +107,15 @@ class SettingsReturnNavigationTest {
 
     @Test fun settingsPageKeepsItsScrollAfterChildAndRecreation() {
         ActivityScenario.launch<MainActivity>(launchIntent(3)).use { scenario ->
-            val appearance = scrollPageTo(By.text(label(R.string.ui_appearance_navigation_433af)))
-            val before = stableBounds(By.text(label(R.string.ui_appearance_navigation_433af)))
+            val appearance = scrollPageTo(By.text("Appearance"))
+            val before = stableBounds(By.text("Appearance"))
             appearance.click()
             await(By.res("app-back"))
             scenario.recreate()
             await(By.res("app-back")).click()
             await(By.text(label(R.string.label_maintab_settings_title)))
             assertFalse("Full settings must return as a page", device.hasObject(By.res("quick-settings-sheet")))
-            val after = stableBounds(By.text(label(R.string.ui_appearance_navigation_433af)))
+            val after = stableBounds(By.text("Appearance"))
             assertClose("Full settings link returned at its previous scroll position", before.centerY(), after.centerY())
         }
     }
@@ -108,11 +123,11 @@ class SettingsReturnNavigationTest {
     private fun exerciseSettingsReturn(origin: Origin, toolbarBack: Boolean, recreate: Boolean) {
         ActivityScenario.launch<MainActivity>(launchIntent(origin.page)).use { scenario ->
             assertOrigin(origin)
-            await(By.res("settings-open")).click()
-            await(By.res("settings-search"))
+            await(By.desc(label(R.string.label_maintab_settings_title))).click()
+            await(By.text("More settings"))
             assertFalse("There is no settings gateway sheet", device.hasObject(By.res("quick-settings-sheet")))
             assertFalse("Settings cannot open another Settings page", device.hasObject(By.res("settings-open")))
-            val selector = By.text(label(R.string.ui_appearance_navigation_433af))
+            val selector = By.text("Appearance")
             val anchor = scrollPageTo(selector)
             val before = stableBounds(selector)
             anchor.click()
@@ -124,7 +139,7 @@ class SettingsReturnNavigationTest {
                 await(By.res("app-back"))
             }
             if (toolbarBack) await(By.res("app-back")).click() else device.pressBack()
-            await(By.res("settings-search"))
+            await(By.text("More settings"))
             val after = stableBounds(selector)
             assertClose("${origin.name}: Settings restores the same scroll position", before.centerY(), after.centerY())
             if (toolbarBack) await(By.res("app-back")).click() else device.pressBack()
@@ -147,7 +162,7 @@ class SettingsReturnNavigationTest {
 
     private fun assertOrigin(origin: Origin) {
         await(By.text(origin.title?.let(::label) ?: "Hearth"))
-        await(By.res("settings-open"))
+        await(By.desc(label(R.string.label_maintab_settings_title)))
         assertFalse("Child settings page must not remain visible", device.hasObject(By.res("app-back")) && origin == Origin.HOME)
     }
 

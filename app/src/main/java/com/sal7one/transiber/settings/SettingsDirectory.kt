@@ -6,7 +6,8 @@ import java.util.Locale
 /** Search is a directory only: opening settings must never change the saved engine. */
 internal enum class SettingsDirectoryEntry(val keywords: String) {
     BENCHMARK("benchmark benchmarks bench speed latency quality performance gpu cpu compare test models بنشمارك اختبار مقارنة أداء سرعة نماذج 测试 基准 模型 性能"),
-    DOWNLOADS("models downloads downloader download import files storage library نماذج تنزيل تحميل استيراد ملفات 模型 下载 导入"),
+    MODEL_LIBRARY("models model library import install remove translation speech voice OCR نماذج استيراد 模型 導入 模型库"),
+    DOWNLOADS("downloads downloader download files storage تنزيل تحميل 下载 下載"),
     BUNDLES("bundles presets setup workflow configuration حزم إعداد إعدادات 配置 预设"),
     SPEECH("stt asr speech recognition transcription language microphone cloud local صوت نسخ التعرف كلام 语音 识别"),
     TRANSLATION("translation translator language arabic english cloud local ترجمة مترجم لغة عربي إنجليزي 翻译 语言"),
@@ -28,10 +29,12 @@ internal fun settingsDirectoryEntries(
 ): List<SettingsDirectoryEntry> = buildList {
     if (localModelsAllowed) {
         add(SettingsDirectoryEntry.BENCHMARK)
+        add(SettingsDirectoryEntry.MODEL_LIBRARY)
         add(SettingsDirectoryEntry.DOWNLOADS)
     }
     if (localModelsAllowed || cloudAvailable) add(SettingsDirectoryEntry.BUNDLES)
     SettingsFeature.entries.forEach { feature ->
+        if (localModelsAllowed && !cloudAvailable) return@forEach
         if (settingsStageLocations(feature, cloudAvailable, localModelsAllowed).isNotEmpty()) {
             add(when (feature) {
                 SettingsFeature.SPEECH -> SettingsDirectoryEntry.SPEECH
