@@ -40,7 +40,7 @@ class TypedTranslationControllerTest {
         engines[0].pending[0].complete("stale");runCurrent()
         assertEquals(1,engines[0].closed);assertEquals(2,engines.size);assertEquals(1,held);assertEquals("",c.state.value.output)
         engines[1].pending[0].completeExceptionally(IllegalStateException("actual failure"));runCurrent()
-        assertEquals("actual failure",c.state.value.error);assertEquals(0,held)
+        assertEquals("Translation part 1/1: actual failure",c.state.value.error);assertEquals(0,held)
         c.close();runCurrent()
     }
     @Test fun deletingTextReleasesTheModelAndItsWorkloadLease()=runTest {

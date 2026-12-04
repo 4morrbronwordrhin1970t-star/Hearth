@@ -121,11 +121,11 @@ internal fun SettingsLink(title: String, subtitle: String, onClick: () -> Unit) 
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick=onClick).padding(horizontal=4.dp,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text(title,style=MaterialTheme.typography.bodyLarge)
+                Text(title,style=MaterialTheme.typography.titleSmall)
                 if(subtitle.isNotBlank())Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider()
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
     }
 }

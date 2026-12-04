@@ -82,7 +82,7 @@ internal fun DownloadQueueToolbar(downloads: FileDownloads, records: List<FileDo
 }
 
 @Composable
-private fun DownloadQueueSettings(current: DownloadQueuePolicy, ariaAvailable: Boolean, onDismiss: () -> Unit,
+internal fun DownloadQueueSettings(current: DownloadQueuePolicy, ariaAvailable: Boolean, onDismiss: () -> Unit,
     onSave: (DownloadQueuePolicy) -> Unit) {
     val text = rememberUiText()
     var draft by remember { mutableStateOf(current) }

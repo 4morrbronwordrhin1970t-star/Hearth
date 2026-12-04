@@ -15,9 +15,9 @@ import java.io.File
 /** Android adapter: discover installed model capabilities, without selecting or loading an engine. */
 internal object InstalledTranslationModels {
     fun catalogModel(id: String): Routes.Model? {
-        Ct2Catalog.find(id)?.let { return Routes.Model(it.id, it.sources, it.targets) }
+        Ct2Catalog.find(id)?.let { return Routes.Model(it.id, it.sources, it.targets,it.directions.map{d->Routes.Direction(d.source,d.target)}.toSet()) }
         val gguf = TranslationCatalog.models.firstOrNull { it.id == id } ?: return null
-        val pairs = if (gguf.family == "riva-translate") gguf.directions.map { Routes.Direction(it.source,it.target) }.toSet() else null
+        val pairs = gguf.directions.map { Routes.Direction(it.source,it.target) }.toSet()
         return Routes.Model(gguf.id,gguf.sourceLanguages,gguf.targetLanguages,pairs)
     }
 
@@ -90,7 +90,15 @@ internal class InstalledOfflineTranslator(
                 graph.execute(text,direction.source,direction.target) { step,input ->
                     currentCoroutineContext().ensureActive()
                     check(!cancelled) { "Translation cancelled" }
-                    engine(step.modelId).translate(input,TranslationDirection(step.source,step.target))
+                    val backend=engine(step.modelId)
+                    val leg=TranslationDirection(step.source,step.target)
+                    check(leg in backend.directions) {"${step.modelId} does not support ${step.source} → ${step.target}"}
+                    try {
+                        // Every pivot leg has its own text limit; a previous leg may expand the input.
+                        TextTranslationChunks.translate(backend,input,leg)
+                    } catch(e: kotlinx.coroutines.CancellationException){throw e}
+                    catch(e: Exception){throw IllegalStateException("${step.modelId} · ${step.source} → ${step.target}: ${e.message ?: e}",e)}
+                    catch(e: LinkageError){throw IllegalStateException("${step.modelId} native runtime: ${e.message ?: e}",e)}
                 }
             }
         }

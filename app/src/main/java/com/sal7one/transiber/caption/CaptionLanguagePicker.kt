@@ -115,6 +115,7 @@ fun LanguagePickerContent(
     modifier: Modifier = Modifier,
     searchable: Boolean = true,
     status: ((String) -> String)? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val uiText = rememberUiText()
     val television = TvControls.isTvDevice(LocalContext.current)
@@ -176,5 +177,6 @@ fun LanguagePickerContent(
             }
 
         }
+        if(footer!=null){HorizontalDivider();Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),content=footer)}
     }
 }

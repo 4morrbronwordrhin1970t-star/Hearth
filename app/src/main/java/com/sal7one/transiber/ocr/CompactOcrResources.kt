@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import com.sal7one.transiber.downloads.*
 import kotlinx.coroutines.*
 import java.io.File
+import com.sal7one.transiber.ui.components.ModelStatusLabel
+import com.sal7one.transiber.ui.theme.AppDesign
 
 @Composable
 internal fun CompactOcrResources(language:String,selected:String,onSelect:(String)->Unit){
@@ -41,7 +43,7 @@ internal fun CompactOcrResources(language:String,selected:String,onSelect:(Strin
         val active=queue.any{it.active}
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
-                Text(profile.label,style=MaterialTheme.typography.bodyMedium)
+                Text(profile.label,style=MaterialTheme.typography.titleSmall)
                 Text(if(missing.isEmpty())t("已安裝","Installed") else if(active)t("下載中","Downloading") else "${missing.sumOf{it.bytes}/1048576} MiB",style=MaterialTheme.typography.labelSmall)
                 if(active){val total=queue.sumOf{it.total.coerceAtLeast(0)};if(total>0)LinearProgressIndicator(progress={(queue.sumOf{it.bytes}.toFloat()/total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
                 queue.firstOrNull{it.failed}?.error?.takeIf{it.isNotBlank()}?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
@@ -60,7 +62,7 @@ internal fun CompactOcrResources(language:String,selected:String,onSelect:(Strin
                 }
             }){Text(if(missing.isEmpty())if(selected==profile.id)t("已選擇","Selected")else t("使用","Use") else if(queue.any{it.failed||it.paused})t("重試","Retry")else t("下載","Download"))}
         }
-        HorizontalDivider()
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
     }
     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
 }

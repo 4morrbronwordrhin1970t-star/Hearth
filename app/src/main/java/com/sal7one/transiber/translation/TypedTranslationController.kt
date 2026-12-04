@@ -49,12 +49,12 @@ internal class TypedTranslationController(
                     }
                     val engine=checkNotNull(translator);val direction=TranslationDirection(request.source,request.target)
                     check(direction in engine.directions){"${requestedRoute.label} does not support ${request.source} → ${request.target}"}
-                    val translated=withContext(io){engine.translate(request.text,direction)}
+                    val translated=withContext(io){if(engine is InstalledOfflineTranslator)engine.translate(request.text,direction) else com.sal7one.common_jni.translation.TextTranslationChunks.translate(engine,request.text,direction)}
                     if(request.revision==revision)mutable.value=TypedTranslationState(translated, executionInfo=engine.executionInfo)
                 }catch(e: CancellationException){if(!scope.isActive)throw e;release()}
-                catch(e: Exception){if(request.revision==revision)mutable.value=TypedTranslationState(error=e.message ?: e.toString(),
+                catch(e: Exception){android.util.Log.e("HearthTranslation","Translation failed for ${request.source} → ${request.target}",e);if(request.revision==revision)mutable.value=TypedTranslationState(error=e.message ?: e.toString(),
                     canRetryOnCpu=request.route?.acceleration.let { it != null && it != TranslationAcceleration.CPU });release()}
-                catch(e: LinkageError){if(request.revision==revision)mutable.value=TypedTranslationState(error=e.message ?: e.toString(),
+                catch(e: LinkageError){android.util.Log.e("HearthTranslation","Native translation failed",e);if(request.revision==revision)mutable.value=TypedTranslationState(error=e.message ?: e.toString(),
                     canRetryOnCpu=request.route?.acceleration.let { it != null && it != TranslationAcceleration.CPU });release()}
             }
         }finally {release()}
@@ -71,7 +71,7 @@ internal class TypedTranslationController(
         val previous=mutable.value
         pause()
         mutable.value=previous.copy(busy=false)
-        com.sal7one.transiber.runtime.LocalWorkGate.awaitIdle()
+        try{com.sal7one.transiber.runtime.LocalWorkGate.awaitIdle()}catch(e:TimeoutCancellationException){throw IllegalStateException("Translation resources are still releasing; try again.",e)}
     }
     fun error(error: Throwable){pause();mutable.value=TypedTranslationState(error=error.message ?: error.toString())}
     fun clear(){pause()}
@@ -81,7 +81,10 @@ internal class TypedTranslationController(
         queue.trySend(Request("","","",null,revision))
     }
     private suspend fun release()=withContext(io+NonCancellable) {
-        try {translator?.close()}finally {translator=null;route=null;lease?.close();lease=null}
+        try {translator?.close()}
+        catch(e:Exception){android.util.Log.e("HearthTranslation","Model close failed",e)}
+        catch(e:LinkageError){android.util.Log.e("HearthTranslation","Native model close failed",e)}
+        finally {translator=null;route=null;try{lease?.close()}finally{lease=null}}
     }
     override fun close(){debounce?.cancel();translator?.cancel();queue.cancel();scope.cancel()}
 }

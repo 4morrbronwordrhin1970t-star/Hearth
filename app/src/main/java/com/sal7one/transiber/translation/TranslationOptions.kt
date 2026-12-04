@@ -35,8 +35,10 @@ object TranslationOptions {
     /** Use the same installed-model identity in setup, captions and shortcut preflight. */
     fun installed(context: Context, id: String): Boolean = when {
         id == ML_KIT -> PlatformTranslation.available
-        ct2(id) != null -> Ct2Package.installed(context,checkNotNull(ct2(id)))
-        MarianPackage.find(id) != null -> MarianPackage.installed(context, checkNotNull(MarianPackage.find(id))) != null
+        ct2(id) != null -> Ct2Package.runtimeSupported() && Ct2Package.installed(context,checkNotNull(ct2(id)))
+        MarianPackage.find(id) != null -> checkNotNull(MarianPackage.find(id)).let{pair->
+            MarianPackage.installed(context,pair)?.let{row->row.isValid && pair.parts.all{part->File(row.path,part.fileName).let{it.isFile && it.length()==part.bytes}}}==true
+        }
         MarianCascade.find(id) != null -> MarianCascade.installed(context, checkNotNull(MarianCascade.find(id)))
         TranslationCatalog.models.any { it.id == id } ->
             LocalTranslationModels(File(context.filesDir, "translation-models")).installed().any { it.id == id }

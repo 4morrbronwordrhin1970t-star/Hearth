@@ -16,7 +16,7 @@ internal object TranslationLanguageSetup {
     )
     fun catalog(): List<Routes.Model> {
         val ids = (Ct2Catalog.models.filter { it.downloadEnabled }.sortedBy { it.id != StarterModels.MULTILINGUAL }.map { it.id } +
-            TranslationCatalog.models.map { it.id }).distinct()
+            TranslationCatalog.models.filter{it.localModule==null}.map { it.id }).distinct()
         return (ids.mapNotNull(InstalledTranslationModels::catalogModel) + latinModels() +
             MarianPackage.pairs.map { Routes.Model(it.id,setOf(it.source),setOf(it.target)) }).distinctBy { it.id }
     }

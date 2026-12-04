@@ -260,6 +260,6 @@ internal fun CameraTranslateScreen(onModels: () -> Unit,onConnections: () -> Uni
             Text(uiText(UiR.string.ui_changing_settings_stops_recognition_your_captured_photo_stays_ava_a5b31),style=MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             }
-            CompactOcrResources(source,profileId,onSelect={changeSelection(selection.withProfile(it))})
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){CompactOcrResources(source,profileId,onSelect={changeSelection(selection.withProfile(it))})}
     }
 }

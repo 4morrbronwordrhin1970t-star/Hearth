@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import com.sal7one.transiber.downloads.*
 import kotlinx.coroutines.*
 import java.io.File
+import com.sal7one.transiber.ui.components.ModelStatusLabel
+import com.sal7one.transiber.ui.theme.AppDesign
 
 @Composable
 internal fun CompactVoiceResources(language:String,onSelected:()->Unit={}){
@@ -45,7 +47,7 @@ internal fun CompactVoiceResources(language:String,onSelected:()->Unit={}){
         Column(Modifier.weight(1f)){Text(t("系統語音","Android voice"));Text(t("使用裝置的朗讀引擎","Uses device speech engine"),style=MaterialTheme.typography.labelSmall)}
         TextButton(onClick={choice=choice.copy(backend="system");VoiceSettings.save(context,choice);onSelected()}){Text(if(choice.backend=="system")t("已選擇","Selected") else t("使用","Use"))}
     }
-    HorizontalDivider()
+    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
     if(!loaded||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     families.forEach{family->
         val voice=selectedVoices[family.id].orEmpty()
@@ -58,7 +60,7 @@ internal fun CompactVoiceResources(language:String,onSelected:()->Unit={}){
         val selected=choice.backend=="supertonic" && choice.family==family.id && choice.voice==voice
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
-                Text(family.label,style=MaterialTheme.typography.bodyMedium)
+                Text(family.label,style=MaterialTheme.typography.titleSmall)
                 Text(if(isReady)t("已安裝","Installed") else if(active)t("下載中","Downloading") else "${ids.sumOf{DownloadAssets.find(it)?.bytes ?: 0L}/1048576} MiB",style=MaterialTheme.typography.labelSmall)
                 if(active){val total=queued.sumOf{it.total.coerceAtLeast(0)};if(total>0)LinearProgressIndicator(progress={(queued.sumOf{it.bytes}.toFloat()/total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
                 queued.firstOrNull{it.failed}?.error?.takeIf{it.isNotBlank()}?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)}
@@ -85,7 +87,7 @@ internal fun CompactVoiceResources(language:String,onSelected:()->Unit={}){
         if(expanded==family.id){
             family.voices.forEach{v->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(voice==v,{selectedVoices=selectedVoices+(family.id to v)});Text(v)}}
         }
-        HorizontalDivider()
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
     }
     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
 }

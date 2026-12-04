@@ -370,7 +370,7 @@ class MainActivity : AppCompatActivity() {
        }
       })
     }, bottomBar = {
-     if (!tvUi && (translationWorkspace && !atHome && page in setOf(0,7,10,11,3,17) || !simple && !translationWorkspace)) NavigationBar {
+     if (!tvUi && (translationWorkspace && !atHome && page in setOf(0,7,10,11,3,17) || !simple && !translationWorkspace)) NavigationBar(containerColor=MaterialTheme.colorScheme.surface.copy(alpha=.92f)) {
       (if (translationWorkspace) listOf(MainTab.TRANSLATE,MainTab.SETTINGS) else MainTab.entries).forEach { tab ->
        NavigationBarItem(
         selected = if (translationWorkspace) (tab == MainTab.SETTINGS) == (page == 3) else route.tab == tab,

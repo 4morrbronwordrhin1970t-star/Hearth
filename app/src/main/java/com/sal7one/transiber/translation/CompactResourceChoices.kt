@@ -15,9 +15,11 @@ import com.sal7one.transiber.downloads.*
 import com.sal7one.transiber.i18n.rememberUiText
 import kotlinx.coroutines.*
 import java.io.File
+import com.sal7one.transiber.ui.components.ModelStatusLabel
+import com.sal7one.transiber.ui.theme.AppDesign
 
 @Composable
-internal fun CompactTranslationChoice(inventory: LanguageInventory, source:String,target:String,preferred:String,onDownloads:()->Unit,onQueued:()->Unit) {
+internal fun CompactTranslationChoice(inventory: LanguageInventory, source:String,target:String,preferred:String,onDownloads:()->Unit,onQueued:()->Unit,bothDirections:Boolean=false) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val zh=context.resources.configuration.locales[0].language=="zh"
@@ -27,7 +29,8 @@ internal fun CompactTranslationChoice(inventory: LanguageInventory, source:Strin
     var busy by remember {mutableStateOf(false)}
     val plan=inventory.plan
     val installed=plan.installed.map{it.id}.toSet()
-    val direct=remember(plan,source,target){(plan.installed+plan.available).distinctBy{it.id}.filter{target in it.outputs(source)}.sortedWith(compareBy({it.id !in installed},{TranslationLanguageSetup.bytes(it.id)}))}
+    val pairs=if(bothDirections)listOf(source to target,target to source) else listOf(source to target)
+    val direct=remember(plan,source,target,bothDirections){(plan.installed+plan.available).distinctBy{it.id}.filter{target in it.outputs(source) || (bothDirections && source in it.outputs(target))}.sortedWith(compareBy({it.id !in installed},{TranslationLanguageSetup.bytes(it.id)}))}
     Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Text(t("翻譯模型","Translation model"),Modifier.weight(1f),style=MaterialTheme.typography.labelLarge)
@@ -37,7 +40,8 @@ internal fun CompactTranslationChoice(inventory: LanguageInventory, source:Strin
             direct.forEach { model ->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
-                        Text(TranslationOptions.label(model.id),style=MaterialTheme.typography.bodySmall)
+                        Text(TranslationOptions.label(model.id),style=MaterialTheme.typography.titleSmall)
+                        if(bothDirections)Text(if(target in model.outputs(source) && source in model.outputs(target))t("雙向","Both directions") else if(target in model.outputs(source))"$source → $target" else "$target → $source",style=MaterialTheme.typography.labelSmall)
                         Text(if(model.id in installed)t("已安裝","Installed") else "${TranslationLanguageSetup.bytes(model.id)/1048576} MiB",style=MaterialTheme.typography.labelSmall)
                     }
                     TextButton(enabled=!busy,onClick={scope.launch{
@@ -48,11 +52,11 @@ internal fun CompactTranslationChoice(inventory: LanguageInventory, source:Strin
                         }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message ?: e.toString()}finally{busy=false}
                     }}){Text(if(model.id in installed)if(preferred==model.id)t("已選擇","Selected") else t("使用","Use") else t("下載","Download"))}
                 }
-                HorizontalDivider()
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
             }
             if(direct.isEmpty())Text(t("無直接模型，使用自動路線","No direct model; use automatic routing"),style=MaterialTheme.typography.bodySmall)
         }
-        PrepareLanguages(inventory,listOf(source to target),onDownloads,onQueued=onQueued)
+        PrepareLanguages(inventory,pairs,onDownloads,onQueued=onQueued)
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     }
 }
@@ -92,8 +96,8 @@ internal fun CompactSpeechResources(language:String,config:CaptionOverlayConfig,
         val selected=snapshot?.registered?.get(item.id)?.id==config.modelId || snapshot?.publisher?.get(item.id)?.id==config.modelId
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
-                Text(item.label,style=MaterialTheme.typography.bodyMedium)
-                Text(if(installed)t("已安裝","Installed") else if(active)t("下載中","Downloading") else "${item.bytes/1048576} MiB",style=MaterialTheme.typography.labelSmall)
+                Text(item.label,style=MaterialTheme.typography.titleSmall)
+                if(installed||active)ModelStatusLabel(if(installed)t("已安裝","Installed") else t("下載中","Downloading"),selected=installed) else Text("${item.bytes/1048576} MiB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(active){val total=queue.sumOf{it.total.coerceAtLeast(0)};if(total>0)LinearProgressIndicator(progress={(queue.sumOf{it.bytes}.toFloat()/total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
                 queue.firstOrNull{it.failed}?.error?.takeIf{it.isNotBlank()}?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)}
             }
@@ -112,7 +116,7 @@ internal fun CompactSpeechResources(language:String,config:CaptionOverlayConfig,
                 }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message ?: e.toString()}finally{busy=""}
             }}){Text(if(selected)t("已選擇","Selected") else if(installed)t("使用","Use") else if(queue.any{it.failed || it.paused})t("重試","Retry") else t("下載","Download"))}
         }
-        HorizontalDivider()
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
     }
     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
 }

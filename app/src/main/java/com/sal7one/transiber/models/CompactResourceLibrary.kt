@@ -18,6 +18,18 @@ import com.sal7one.transiber.voice.*
 import com.sal7one.transiber.i18n.*
 import kotlinx.coroutines.*
 import java.io.File
+import com.sal7one.transiber.ui.components.*
+import com.sal7one.transiber.ui.theme.AppDesign
+import com.sal7one.transiber.ui.theme.glassPanel
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+
 
 internal data class CompactResource(val id:String,val label:String,val category:Int,val languages:Set<String>,val parts:Set<String>,val ready:Boolean,val languageRow:Boolean=false,val members:Set<String> = emptySet())
 
@@ -150,62 +162,67 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
             }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message ?: e.toString()}finally{busy=false}
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal=12.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Text(t("模型資源","Resources"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-            TextButton(onClick=onDownloads){Text(t("下載","Downloads"))}
-            TextButton(onClick=onExpert){Text(t("詳情／匯入","Details / import"))}
+    Column(Modifier.fillMaxSize().padding(horizontal=AppDesign.Dimens.SpacingMd),verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            TextButton(onClick=onDownloads){Text(t("下載管理","Downloads"))}
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick=onExpert){Text(t("模型詳情／匯入","Details / import"))}
         }
-        ScrollableTabRow(category,edgePadding=0.dp){
+        ScrollableTabRow(category,edgePadding=0.dp,containerColor=androidx.compose.ui.graphics.Color.Transparent){
             listOf(t("翻譯","Translation"),t("辨識","Speech"),"OCR",t("朗讀","Voice")).forEachIndexed{i,label->Tab(category==i,{category=i},text={Text(label)})}
         }
         Row(verticalAlignment=Alignment.CenterVertically){
             FilterChip(byLanguage,{byLanguage=true},label={Text(t("按語言","Languages"))})
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(AppDesign.Dimens.SpacingXs))
             FilterChip(!byLanguage,{byLanguage=false},label={Text(t("按模型","Models"))})
             Spacer(Modifier.weight(1f))
-            if(byLanguage && category==0)TextButton(onClick={chooseBase=true}){Text(uiText.languageName(baseLanguage)+" →")}
+            if(byLanguage && category==0)TextButton(onClick={chooseBase=true}){Text(uiText.languageName(baseLanguage)+" ↔");Icon(Icons.Default.ExpandMore,null)}
         }
-        OutlinedTextField(query,{query=it},singleLine=true,placeholder={Text(t("搜尋語言或模型","Search language or model"))},modifier=Modifier.fillMaxWidth().padding(vertical=4.dp))
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        ModelSearchField(query,{query=it},label=t("搜尋語言或模型","Search language or model"))
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs)){
             listOf(t("全部","All"),t("已安裝","Installed"),t("未安裝","Missing")).forEachIndexed{i,label->FilterChip(filter==i,{filter=i},label={Text(label)})}
-        }
-        Row(verticalAlignment=Alignment.CenterVertically){
-            TextButton(onClick={chosen=chosen+eligible},enabled=!busy && eligible.isNotEmpty()){Text(t("全選","All"))}
-            TextButton(onClick={chosen=(chosen-eligible)+(eligible-chosen)},enabled=!busy && eligible.isNotEmpty()){Text(t("反選","Invert"))}
-            TextButton(onClick={chosen=emptySet()},enabled=chosen.isNotEmpty()){Text(t("清空","Clear"))}
-            Spacer(Modifier.weight(1f));Text("${selected.size}",style=MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
+            Box{
+                var actions by remember{mutableStateOf(false)}
+                IconButton(onClick={actions=true}){Icon(Icons.Default.MoreVert,t("多選操作","Selection actions"))}
+                DropdownMenu(actions,{actions=false}){
+                    DropdownMenuItem(text={Text(t("全選","Select all"))},enabled=!busy && eligible.isNotEmpty(),onClick={chosen=chosen+eligible;actions=false})
+                    DropdownMenuItem(text={Text(t("反選","Invert selection"))},enabled=!busy && eligible.isNotEmpty(),onClick={chosen=(chosen-eligible)+(eligible-chosen);actions=false})
+                    DropdownMenuItem(text={Text(t("清空","Clear selection"))},enabled=chosen.isNotEmpty(),onClick={chosen=emptySet();actions=false})
+                }
+            }
         }
         if(!loaded||busy||(byLanguage && languageLoading))LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
         message?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
-        LazyColumn(Modifier.weight(1f)){
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().glassPanel(),contentPadding=PaddingValues(horizontal=AppDesign.Dimens.SpacingSm,vertical=AppDesign.Dimens.SpacingXs)){
             items(shown,key={key(it)}){r->
                 val id=key(r);val missing=pending(r);val active=records.any{it.modelId in r.parts && it.active}
-                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
-                    Checkbox(id in chosen,{v->chosen=if(v)chosen+id else chosen-id},enabled=id in eligible && !busy)
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).toggleable(id in chosen,enabled=id in eligible && !busy,role=Role.Checkbox,onValueChange={v->chosen=if(v)chosen+id else chosen-id}),verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(id in chosen,null,enabled=id in eligible && !busy,modifier=Modifier.size(48.dp))
                     Column(Modifier.weight(1f)){
-                        Text(if(r.languageRow)uiText.languageName(r.id) else r.label,style=MaterialTheme.typography.bodyMedium)
-                        Text(if(r.ready)t("已安裝","Installed") else if(active)t("下載中","Downloading") else "${missing.sumOf{DownloadAssets.find(it)?.bytes ?: 0L}/1048576} MiB"+if(r.languageRow)"" else " · ${r.languages.size} "+t("種語言","languages"),style=MaterialTheme.typography.labelSmall)
+                        Text(if(r.languageRow)uiText.languageName(r.id) else r.label,style=MaterialTheme.typography.titleSmall)
+                        if(r.ready || active) ModelStatusLabel(if(r.ready)t("已安裝","Installed") else t("下載中","Downloading"),selected=r.ready)
+                        else Text("${missing.sumOf{DownloadAssets.find(it)?.bytes ?: 0L}/1048576} MiB"+if(r.languageRow)"" else " · ${r.languages.size} "+t("種語言","languages"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick={details=if(details==id)null else id}){Text("⋯")}
+                    IconButton(onClick={details=if(details==id)null else id}){Icon(if(details==id)Icons.Default.ExpandLess else Icons.Default.ExpandMore,t("詳情","Details"))}
                 }
-                if(details==id){
+                if(details==id)Column(Modifier.padding(start=48.dp,end=AppDesign.Dimens.SpacingSm,bottom=AppDesign.Dimens.SpacingSm),verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs)){
                     if(r.languageRow)resources.filter{it.category==r.category && it.id in r.members}.forEach{Text(it.label,style=MaterialTheme.typography.bodySmall)}
                     else Text(r.languages.sorted().joinToString(" · "){uiText.languageName(it)},style=MaterialTheme.typography.bodySmall)
                     TextButton(onClick=onExpert){Text(t("模型詳情、匯入及移除","Model details, import and removal"))}
                 }
-                HorizontalDivider()
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
             }
             if(loaded && (!byLanguage || !languageLoading) && shown.isEmpty())item{Text(t("沒有符合條件的模型","No matching resources"),Modifier.padding(16.dp))}
         }
         Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-            Text("${selected.size} · ${bytes/1048576} MiB",Modifier.weight(1f))
+            Column(Modifier.weight(1f)){Text(t("已選 ${selected.size} 項","Selected ${selected.size}"),style=MaterialTheme.typography.labelMedium);Text("${bytes/1048576} MiB",style=MaterialTheme.typography.titleMedium)}
             Button(enabled=!busy && parts.isNotEmpty(),onClick={confirm=true}){Text(t("下載所選","Download selected"))}
         }
     }
     if(chooseBase)androidx.compose.ui.window.Dialog(onDismissRequest={chooseBase=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.fillMaxSize().systemBarsPadding()){
+        Surface(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),color=MaterialTheme.colorScheme.surface){
             LanguagePickerContent(t("來源語言","Source language"),CaptionLanguageChoices(translationPlan?.languages.orEmpty(),t("選擇下載方向","Choose download direction")),baseLanguage,{code->
                 baseLanguage=code
                 chosen=chosen.filterNot{it.startsWith("lang:0:")}.toSet()

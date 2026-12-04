@@ -14,6 +14,9 @@ import com.sal7one.transiber.downloads.FileDownload
 import com.sal7one.transiber.runtime.LocalModelPolicy
 import com.sal7one.transiber.byok.ByokPolicy
 import kotlinx.coroutines.*
+import com.sal7one.transiber.ui.components.HearthCard
+import com.sal7one.transiber.ui.theme.AppDesign
+import com.sal7one.transiber.ui.components.FeatureOptionsSheet
 
 @Composable
 internal fun CompactSettingsRoot(onModels:()->Unit,onDownloads:()->Unit,onAppearance:()->Unit,onShortcuts:()->Unit,onHistory:()->Unit,onBenchmark:()->Unit,onCaption:()->Unit,onHelp:()->Unit,onSetup:()->Unit,onFeature:(SettingsLocation,SettingsFeature)->Unit){
@@ -31,9 +34,10 @@ internal fun CompactSettingsRoot(onModels:()->Unit,onDownloads:()->Unit,onAppear
         }
     }
     androidx.activity.compose.BackHandler(other){other=false}
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppDesign.Dimens.SpacingMd),verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingMd)){
         if(other){
             TextButton(onClick={other=false}){Text(t("‹ 返回設定","‹ Settings"))}
+            HearthCard(Modifier.fillMaxWidth()){
             SettingsLink(t("介面與導航","Interface and navigation"),"",onAppearance)
             SettingsLink(t("快捷操作","Shortcuts"),"",onShortcuts)
             SettingsLink(t("字幕偏好","Caption preferences"),"",onCaption)
@@ -45,19 +49,23 @@ internal fun CompactSettingsRoot(onModels:()->Unit,onDownloads:()->Unit,onAppear
                 com.sal7one.transiber.setup.SetupModePicker()
             }
             SettingsLink(t("診斷與說明","Diagnostics and help"),"",onHelp)
+            }
         }else{
             if(LocalModelPolicy.allowed(context)){
-                Text(t("資源","Resources"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+                Text(t("資源","Resources"),style=MaterialTheme.typography.titleMedium)
+                HearthCard(Modifier.fillMaxWidth()){
                 SettingsLink(t("模型與語言","Models and languages"),t("翻譯、語音辨識、OCR、朗讀","Translation, recognition, OCR, voice"),onModels)
                 val active=rows.count{it.active};val failed=rows.count{it.failed};val paused=rows.count{it.paused}
                 SettingsLink(t("下載管理","Downloads"),t("$active 進行中 · $paused 暫停 · $failed 失敗","$active active · $paused paused · $failed failed"),onDownloads)
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)}
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(t("應用設定","App settings"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+            Text(t("應用設定","App settings"),style=MaterialTheme.typography.titleMedium)
+            HearthCard(Modifier.fillMaxWidth()){
             com.sal7one.transiber.i18n.AppLanguageSettings()
             SettingsLink(t("外觀與主題","Appearance"),"",onAppearance)
             SettingsLink(t("其他設定","More settings"),"",{other=true})
+            }
             if(ByokPolicy.FEATURE_BYOK)SettingsFeature.entries.forEach{feature->
                 SettingsLink(feature.name,"Cloud"){onFeature(SettingsLocation.CLOUD,feature)}
             }

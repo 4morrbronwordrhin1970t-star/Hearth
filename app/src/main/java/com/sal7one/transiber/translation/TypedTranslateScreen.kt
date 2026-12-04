@@ -2,7 +2,7 @@ package com.sal7one.transiber.translation
 
 import com.sal7one.transiber.R as UiR
 import com.sal7one.transiber.i18n.rememberUiText
-import com.sal7one.transiber.i18n.languageName
+import com.sal7one.transiber.i18n.*
 
 import com.sal7one.transiber.ui.theme.glassPanel
 import androidx.compose.ui.graphics.Color
@@ -36,7 +36,15 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ClosedCaption
-import com.sal7one.transiber.ui.components.FeatureAction
+import com.sal7one.transiber.ui.components.HearthCard
+import com.sal7one.transiber.ui.components.ModelStatusLabel
+import com.sal7one.transiber.ui.theme.AppDesign
+import com.sal7one.transiber.ui.theme.FeatureBackdrop
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.SwapVert
 import com.sal7one.transiber.ui.components.FeatureOptionsSheet
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
@@ -71,8 +79,13 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val advanced = com.sal7one.transiber.preferences.rememberSetupMode() == com.sal7one.transiber.preferences.SetupMode.ADVANCED
     val context=LocalContext.current;val lifecycle=LocalLifecycleOwner.current
     val preferences = rememberTypedTranslationPreferences()
-    val source = preferences.source
-    val target = preferences.target
+    // The persisted pair belongs to the two physical panels, not to the direction of a request.
+    var activeSide by rememberSaveable { mutableIntStateOf(0) }
+    val first=preferences.source
+    val second=preferences.target
+    val direction=WorkspaceDirection(first,second,activeSide)
+    val source=direction.source
+    val target=direction.target
     var text by rememberSaveable { mutableStateOf("") }
     var inputOrigin by rememberSaveable { mutableStateOf(TypedInputOrigin.TYPED) }
     val automatic = inputOrigin.automatic(preferences.automatic)
@@ -83,7 +96,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             onShareConsumed()
         }
     }
-    var picker by remember {mutableStateOf<String?>(null)};var options by rememberSaveable {mutableStateOf(false)}
+    var picker by rememberSaveable {mutableStateOf<Int?>(null)};var options by rememberSaveable {mutableStateOf(false)}
     val optionsScroll=rememberScrollState()
     var voiceError by remember {mutableStateOf<String?>(null)};var speaking by remember {mutableStateOf(false)}
     val config by remember {CaptionConfigStore.config(context)}.collectAsState(initial=CaptionOverlayConfig())
@@ -109,20 +122,26 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val pairReady=source!=target && if(isLocal) localAllowed && checked && plan.canTranslate(source,target)
         else ConversationTranslationSettings.supports(context,localModelId,source,target)
     val pairKey="$source/$target"
+    fun language(side:Int)=direction.language(side)
+    fun chooseLanguage(side:Int,code:String){if(side==0)TypedTranslationSettings.source(context,code) else TypedTranslationSettings.target(context,code)}
+    fun acceptInput(side:Int,value:String,origin:TypedInputOrigin=TypedInputOrigin.TYPED){
+        if(activeSide!=side)controller.clear()
+        activeSide=side;text=value.take(3000);inputOrigin=origin
+    }
     var flipped by rememberSaveable { mutableStateOf(false) }
-    var reversePanel by rememberSaveable {mutableStateOf(false)}
     var voiceSetupLanguage by rememberSaveable {mutableStateOf<String?>(null)}
-    var addMenu by remember { mutableStateOf(false) }
+    var addMenu by remember { mutableStateOf<Int?>(null) }
     var modeMenu by remember { mutableStateOf(false) }
     var camera by rememberSaveable { mutableStateOf(false) }
     var files by rememberSaveable { mutableStateOf(false) }
-    var attachedImage by remember {mutableStateOf<android.net.Uri?>(null)}
-    var attachedFile by remember {mutableStateOf<android.net.Uri?>(null)}
+    var attachedImage by rememberSaveable {mutableStateOf<android.net.Uri?>(null)}
+    var attachedFile by rememberSaveable {mutableStateOf<android.net.Uri?>(null)}
+    var inputSide by rememberSaveable {mutableIntStateOf(0)}
     var speechSetup by rememberSaveable { mutableStateOf(false) }
     var pendingSide by rememberSaveable { mutableIntStateOf(0) }
     var capturePending by remember { mutableStateOf(false) }
     var handledTurn by rememberSaveable { mutableStateOf("") }
-    val microphone=remember { ConversationController(context.applicationContext,source to target,transient=true) }
+    val microphone=remember { ConversationController(context.applicationContext,first to second,transient=true) }
     val micState by microphone.state.collectAsState()
     val speechModel=rememberCaptionLanguageModel(config)
     val speechCodes=CaptionLanguages.source(config,com.sal7one.transiber.byok.CloudConfigStore.sttMode(context),speechModel).codes
@@ -140,13 +159,13 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     }
     fun startMic(side:Int) {
         pendingSide=side
-        if(!speechReady || (if(side==0)source else target) !in speechCodes) {speechSetup=true;return}
+        if(!speechReady || language(side) !in speechCodes) {speechSetup=true;return}
         if(micState.busy || capturePending)return
         capturePending=true
         scope.launch {
             try {
                 voice.stop();controller.releaseForCapture()
-                microphone.languages(source,target)
+                microphone.languages(first,second)
                 microphone.recognize(side,config)
             } catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(e:Exception){voiceError=e.message ?: e.toString()}
@@ -173,7 +192,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
                                 String(buffer,0,count)
                             } ?: error("Cannot read the selected file")
                         }
-                        text=imported;inputOrigin=TypedInputOrigin.SHARED_IMMEDIATE
+                        acceptInput(inputSide,imported,TypedInputOrigin.SHARED_IMMEDIATE)
                     }
                     else->{attachedFile=uri;files=true}
                 }
@@ -192,9 +211,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
         val turn=micState.session.turns.lastOrNull()
         if(!micState.busy && turn!=null && turn.id!=handledTurn && turn.status==TurnStatus.COMPLETE){
             handledTurn=turn.id
-            if(flipped && turn.speaker==1)reversePanel=!reversePanel
-            TypedTranslationSettings.pair(context,turn.source,turn.target)
-            text=turn.original.take(3000);inputOrigin=TypedInputOrigin.SHARED_IMMEDIATE
+            acceptInput(turn.speaker,turn.original,TypedInputOrigin.SHARED_IMMEDIATE)
         }
     }
     val chinese=context.resources.configuration.locales[0].language=="zh"
@@ -219,154 +236,150 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     }
     DisposableEffect(lifecycle){val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_STOP){voice.stop();microphone.cancel();controller.pause()};if(event==Lifecycle.Event.ON_START)resumeRevision++};lifecycle.lifecycle.addObserver(observer);onDispose {lifecycle.lifecycle.removeObserver(observer);voice.close();microphone.close();controller.close()}}
     val enabled=!micState.busy && !capturePending
-    val sourceOnTop=!flipped || !reversePanel
-    fun flip(){flipped=!flipped;if(!flipped)reversePanel=false}
-    val originalPanel: @Composable ()->Unit = {
-        Column(Modifier.fillMaxWidth().glassPanel().then(if(flipped && sourceOnTop)Modifier.rotate(180f) else Modifier).padding(6.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            TextButton(onClick={picker="source"},enabled=enabled,modifier=Modifier.testTag("source-language")){Text(uiText.languageName(source));Icon(Icons.Default.KeyboardArrowDown,null,Modifier.size(18.dp))}
-            Spacer(Modifier.weight(1f))
-            if(sourceOnTop)IconButton(onClick={flip()},modifier=Modifier.testTag("flip-translation")){Icon(Icons.Default.ScreenRotation,t("翻轉畫面","Rotate panel"))}
+    fun flip(){flipped=!flipped}
+    fun openCamera(side:Int) {
+        inputSide=side;capturePending=true
+        scope.launch {
+            try {voice.stop();controller.releaseForCapture();camera=true}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){voiceError=e.message ?: e.toString()}
+            finally{capturePending=false}
         }
-
-        TextField(text,{ value -> text=value.take(3000);inputOrigin=inputOrigin.edited(text)},enabled=!micState.busy && !capturePending,label={Text(uiText(UiR.string.ui_enter_text_9c05f))},minLines=4,maxLines=10,shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth(),
-            colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,
-                focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent),
-            trailingIcon={if(text.isNotBlank())IconButton(onClick={text="";inputOrigin=TypedInputOrigin.TYPED;controller.clear();voice.stop()}){Icon(Icons.Default.Clear,uiText(UiR.string.ui_clear_text_19135))}},
-            supportingText={if(text.length>2700)Text("${text.length}/3000")})
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            IconButton(onClick={mic(0)},enabled=!capturePending && (!micState.busy || micState.listening),modifier=Modifier.testTag("voice-translate")){
-                Icon(if(micState.listening)Icons.Default.Stop else Icons.Default.Mic,t("語音輸入","Voice input"))
-            }
-            IconButton(enabled=!micState.busy && !capturePending,onClick={scope.launch {
-                try { controller.releaseForCapture();camera=true }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}
-            }}){Icon(Icons.Default.CameraAlt,t("相機與圖片","Camera and images"))}
-            Box {
-                IconButton(onClick={addMenu=true},enabled=!micState.busy){Icon(Icons.Default.Add,t("匯入","Import"))}
-                DropdownMenu(addMenu,{addMenu=false}){
-                    DropdownMenuItem(text={Text(t("相機與圖片","Camera and images"))},onClick={addMenu=false;scope.launch{try{controller.releaseForCapture();camera=true}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}}})
-                    DropdownMenuItem(text={Text(t("選擇檔案","Choose file"))},onClick={addMenu=false;attachmentPicker.launch(arrayOf("text/*","image/*","audio/wav","audio/x-wav","audio/wave"))})
-                    DropdownMenuItem(text={Text(uiText(UiR.string.v12_file_tasks))},onClick={addMenu=false;scope.launch{try{controller.releaseForCapture();attachedFile=null;files=true}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}}})
+    }
+    fun openFiles(side:Int) {
+        inputSide=side;capturePending=true
+        scope.launch{
+            try{voice.stop();controller.releaseForCapture();attachedFile=null;files=true}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){voiceError=e.message ?: e.toString()}
+            finally{capturePending=false}
+        }
+    }
+    val panel: @Composable (Int)->Unit = {side->
+        val code=language(side)
+        val editing=activeSide==side
+        val value=if(editing)text else state.output
+        val recording=micState.listening && micState.activeSpeaker==side
+        HearthCard(Modifier.fillMaxWidth().then(if(flipped && side==0)Modifier.rotate(180f) else Modifier)){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                TextButton(onClick={picker=side},enabled=enabled,modifier=Modifier.weight(1f).testTag(if(side==0)"source-language" else "target-language"),contentPadding=PaddingValues(horizontal=AppDesign.Dimens.SpacingXs)){
+                    val lang=LanguageCatalog.option(code)
+                    Text(lang.flag,Modifier.padding(end=AppDesign.Dimens.SpacingSm))
+                    Text(uiText.languageName(code),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Icon(Icons.Default.ExpandMore,null)
                 }
+                if(side==0)IconButton(onClick={flip()},modifier=Modifier.testTag("flip-translation")){Icon(Icons.Default.ScreenRotation,t("翻轉畫面","Rotate panel"))}
+                if(value.isNotBlank())IconButton(enabled=enabled,onClick={acceptInput(side,"");controller.clear();voice.stop()}){Icon(Icons.Default.Clear,uiText(UiR.string.ui_clear_text_19135))}
             }
-            IconButton(enabled=text.isNotBlank() && !micState.busy,onClick={voice.speak(text,source)}){Icon(Icons.Default.VolumeUp,t("朗讀原文","Read original"))}
-            IconButton(onClick={voiceSetupLanguage=source}){Icon(Icons.Default.KeyboardArrowDown,t("朗讀語音","Voice options"))}
-            Spacer(Modifier.weight(1f))
-        }
-        if(!automatic)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
-            FilledTonalButton(onClick={update(true)},enabled=pairReady && text.isNotBlank() && enabled,modifier=Modifier.testTag("translate-or-prepare")){Text(uiText(UiR.string.ui_translate_2be17))}
-        }
-        }
-    }
-    val captureStatus: @Composable ()->Unit = {
-        if(micState.busy || capturePending){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Text(if(micState.listening)t("正在聆聽","Listening") else t("準備語音辨識","Preparing speech recognition"),Modifier.weight(1f))
-                TextButton(enabled=micState.busy,onClick={microphone.cancel()}){Text(uiText(UiR.string.ui_cancel_77dfd))}
-            }
-            if(micState.partial.isNotBlank())Text(micState.partial)
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        micState.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
-        if (isLocal && localAllowed && !pairReady && source != target)
-            PrepareLanguages(inventory,listOf(source to target),onDownloads,onQueued={queuedPair=pairKey})
-    }
-    val resultPanel: @Composable ()->Unit = {
-        Card(Modifier.fillMaxWidth().glassPanel().then(if(flipped && !sourceOnTop)Modifier.rotate(180f) else Modifier), colors=CardDefaults.cardColors(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface)) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick={picker="target"},enabled=enabled,modifier=Modifier.testTag("target-language")){Text(uiText.languageName(target));Icon(Icons.Default.KeyboardArrowDown,null,Modifier.size(18.dp))}
-                Spacer(Modifier.weight(1f))
-                if(!sourceOnTop)IconButton(onClick={flip()},modifier=Modifier.testTag("flip-translation")){Icon(Icons.Default.ScreenRotation,t("翻轉畫面","Rotate panel"))}
-                IconButton(onClick={mic(1)},enabled=!capturePending && (!micState.busy || micState.listening)){Icon(if(micState.listening)Icons.Default.Stop else Icons.Default.Mic,t("回覆語音","Reply by voice"))}
-            }
-            if(!pairReady && isLocal)Text(when {
-                !checked -> t("正在檢查已安裝語言","Checking installed languages")
-                source==target -> t("請選擇不同的目標語言","Choose a different target language")
-                queuedPair==pairKey -> t("已加入下載佇列，安裝後可直接翻譯。","Queued. Translation becomes available after installation.")
-                plan.canDownload(source,target) -> t("此語言尚未下載，選擇上方下載即可。","This language is not downloaded yet. Download above.")
-                else -> t("目前沒有可下載的翻譯路線。","No downloadable route is available.")
-            },style=MaterialTheme.typography.bodyMedium)
-            if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (advanced) state.executionInfo?.let { Text(it, style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant) }
-            SelectionContainer {Text(state.output.ifBlank {if(state.busy)uiText(UiR.string.ui_translating_ae47b) else uiText(UiR.string.ui_your_translation_appears_here_aa064)},style=MaterialTheme.typography.headlineSmall)}
-            if(state.output.isNotBlank())FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                IconButton(onClick={voice.speak(state.output,target)}){Icon(Icons.Default.VolumeUp,t("朗讀譯文","Read translation"))}
-                IconButton(onClick={voiceSetupLanguage=target}){Icon(Icons.Default.KeyboardArrowDown,t("朗讀語音","Voice options"))}
-                IconButton(onClick={context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(uiText(UiR.string.ui_translation_ac26a),state.output))}){Icon(Icons.Default.ContentCopy,uiText(UiR.string.ui_copy_af74f))}
-            }
-        }}
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        if(!isLocal)Text(label,style=MaterialTheme.typography.labelSmall)
-        if(sourceOnTop)originalPanel() else resultPanel()
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-            IconButton(enabled=enabled,onClick={TypedTranslationSettings.swap(context);text=state.output.takeIf(String::isNotBlank) ?: text}){Icon(Icons.AutoMirrored.Filled.CompareArrows,uiText(UiR.string.ui_swap_languages_efa6c))}
-        }
-        captureStatus()
-        if(sourceOnTop)resultPanel() else originalPanel()
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(if(pairReady)t("可離線翻譯","Ready to translate") else t("選擇語言資源","Choose language resources"),Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
-            IconButton(onClick={options=true}){Icon(Icons.Default.Tune,t("翻譯偏好","Translation preferences"))}
-            Box {
-                IconButton(onClick={modeMenu=true}){Icon(Icons.Default.MoreVert,t("其他工作模式","Other modes"))}
-                DropdownMenu(modeMenu,{modeMenu=false}){
-                    DropdownMenuItem(text={Text(t("螢幕翻譯 · 懸浮控制","Screen translation · overlay"))},onClick={modeMenu=false;scope.launch{try{controller.releaseForCapture();onReading()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}}})
-                    DropdownMenuItem(text={Text(t("即時字幕","Live captions"))},onClick={modeMenu=false;scope.launch{try{controller.releaseForCapture();onLive()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}}})
-                    DropdownMenuItem(text={Text(t("完整對話記錄","Conversation workspace"))},onClick={modeMenu=false;onFace(source,target)})
+            TextField(value,{v->acceptInput(side,v,TypedInputOrigin.TYPED)},enabled=enabled,
+                placeholder={Text(if(!editing && state.busy)uiText(UiR.string.ui_translating_ae47b) else uiText(UiR.string.ui_enter_text_9c05f),color=MaterialTheme.colorScheme.onSurfaceVariant)},
+                minLines=3,maxLines=8,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth().testTag("translation-panel-$side"),
+                textStyle=MaterialTheme.typography.titleMedium,
+                colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,disabledContainerColor=Color.Transparent,
+                    focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent,disabledIndicatorColor=Color.Transparent))
+            if(!editing && state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(recording && micState.partial.isNotBlank())Text(micState.partial,style=MaterialTheme.typography.bodyMedium)
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs),verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs)){
+                FilledTonalIconButton(onClick={mic(side)},enabled=!capturePending && (!micState.busy || recording),modifier=Modifier.testTag(if(side==0)"voice-translate" else "voice-reply")){
+                    Icon(if(recording)Icons.Default.Stop else Icons.Default.Mic,t("語音輸入","Voice input"))
                 }
-            }
-        }
-        if(speaking)OutlinedButton(onClick=voice::stop){Text(uiText(UiR.string.ui_stop_speech_3f0d2))}
-        (voiceError ?: state.error)?.let {Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics {liveRegion=LiveRegionMode.Polite})}
-        if(state.canRetryOnCpu)OutlinedButton(onClick={
-            try {
-                ConversationTranslationSettings.setAcceleration(context,com.sal7one.common_jni.translation.TranslationAcceleration.CPU)
-                requestPolicy.requestImmediateAfter(ConversationTranslationSettings.revision.value)
-                retryRequest++
-            }
-            catch(e: Exception){controller.error(e)}
-        }){Text(uiText(UiR.string.translation_acceleration_retry_cpu))}
-    }
-    voiceSetupLanguage?.let{language->FeatureOptionsSheet(t("朗讀語音","Voice"),{voiceSetupLanguage=null}){CompactVoiceResources(language)}}
-    if(camera) {
-        Dialog(onDismissRequest={camera=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-            Surface(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Column {
-                    Row(verticalAlignment=Alignment.CenterVertically){Text(t("相機與圖片","Camera and images"),Modifier.weight(1f).padding(16.dp));IconButton(onClick={camera=false}){Icon(Icons.Default.Clear,t("關閉","Close"))}}
-                    Box(Modifier.weight(1f)){
-                        com.sal7one.transiber.ocr.CameraTranslateScreen(onModels=onModels,onConnections=onConnections,onDownloads=onDownloads,onVoices=onVoices,onReading=onReading,inputLanguage=source,sharedImage=attachedImage,onShareConsumed={attachedImage=null},
-                            onUseText={value,lang->capturePending=true;camera=false;scope.launch{try{com.sal7one.transiber.runtime.LocalWorkGate.awaitIdle();TypedTranslationSettings.source(context,lang);text=value.take(3000);inputOrigin=TypedInputOrigin.SHARED_IMMEDIATE}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}finally{capturePending=false}}})
+                IconButton(enabled=enabled,onClick={openCamera(side)}){Icon(Icons.Default.CameraAlt,t("相機與圖片","Camera and images"))}
+                Box{
+                    IconButton(onClick={addMenu=side},enabled=enabled){Icon(Icons.Default.Add,t("匯入","Import"))}
+                    DropdownMenu(addMenu==side,{addMenu=null}){
+                        DropdownMenuItem(text={Text(t("相機與圖片","Camera and images"))},leadingIcon={Icon(Icons.Default.CameraAlt,null)},onClick={addMenu=null;openCamera(side)})
+                        DropdownMenuItem(text={Text(t("選擇檔案","Choose file"))},leadingIcon={Icon(Icons.AutoMirrored.Filled.InsertDriveFile,null)},onClick={addMenu=null;inputSide=side;attachmentPicker.launch(arrayOf("text/*","image/*","audio/wav","audio/x-wav","audio/wave"))})
+                        DropdownMenuItem(text={Text(uiText(UiR.string.v12_file_tasks))},onClick={addMenu=null;openFiles(side)})
                     }
                 }
+                IconButton(enabled=value.isNotBlank() && enabled,onClick={if(speaking)voice.stop() else voice.speak(value,code)}){Icon(if(speaking)Icons.Default.Stop else Icons.Default.VolumeUp,t("朗讀","Read aloud"))}
+                IconButton(onClick={voiceSetupLanguage=code}){Icon(Icons.Default.ExpandMore,t("朗讀語音","Voice options"))}
+                IconButton(enabled=value.isNotBlank(),onClick={context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(uiText.languageName(code),value))}){Icon(Icons.Default.ContentCopy,uiText(UiR.string.ui_copy_af74f))}
+            }
+            if(editing && !automatic)Button(onClick={update(true)},enabled=pairReady && text.isNotBlank() && enabled,modifier=Modifier.fillMaxWidth().testTag("translate-or-prepare")){Text(uiText(UiR.string.ui_translate_2be17))}
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=AppDesign.Dimens.SpacingMd,vertical=AppDesign.Dimens.SpacingSm),verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingSm)) {
+        if(!isLocal)Text(label,style=MaterialTheme.typography.labelSmall)
+        panel(0)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            IconButton(enabled=enabled,onClick={
+                val other=state.output
+                acceptInput(1-activeSide,other,TypedInputOrigin.TYPED)
+            }){Icon(Icons.Default.SwapVert,uiText(UiR.string.ui_swap_languages_efa6c))}
+            Text(if(micState.busy || capturePending)uiText.label(micState.status) else if(state.busy)uiText(UiR.string.ui_translating_ae47b) else if(pairReady)t("可離線翻譯","Ready to translate") else t("選擇語言資源","Choose language resources"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(micState.busy)IconButton(onClick={microphone.cancel()}){Icon(Icons.Default.Clear,uiText(UiR.string.ui_cancel_77dfd))}
+            IconButton(onClick={options=true}){Icon(Icons.Default.Tune,t("翻譯偏好","Translation preferences"))}
+            Box{
+                IconButton(onClick={modeMenu=true}){Icon(Icons.Default.MoreVert,t("其他工作模式","Other modes"))}
+                DropdownMenu(modeMenu,{modeMenu=false}){
+                    DropdownMenuItem(text={Text(t("螢幕翻譯","Screen translation"))},leadingIcon={Icon(Icons.Default.AutoStories,null)},onClick={modeMenu=false;scope.launch{try{controller.releaseForCapture();onReading()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}}})
+                    DropdownMenuItem(text={Text(t("即時字幕","Live captions"))},leadingIcon={Icon(Icons.Default.ClosedCaption,null)},onClick={modeMenu=false;scope.launch{try{controller.releaseForCapture();onLive()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}}})
+                    DropdownMenuItem(text={Text(t("完整對話記錄","Conversation workspace"))},leadingIcon={Icon(Icons.Default.Forum,null)},onClick={modeMenu=false;onFace(first,second)})
+                }
+            }
+        }
+        if(isLocal && localAllowed && !pairReady && source!=target)PrepareLanguages(inventory,listOf(source to target),onDownloads,onQueued={queuedPair=pairKey})
+        panel(1)
+        if(advanced)state.executionInfo?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+        (voiceError ?: micState.error ?: state.error)?.let{failure->
+            HearthCard(Modifier.fillMaxWidth()){
+                Text(failure,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite},style=MaterialTheme.typography.bodyMedium)
+                if(state.error!=null && pairReady && text.isNotBlank())TextButton(onClick={update(true)}){Text(t("重試翻譯","Retry translation"))}
+                if(state.canRetryOnCpu)TextButton(onClick={
+                    try{ConversationTranslationSettings.setAcceleration(context,com.sal7one.common_jni.translation.TranslationAcceleration.CPU);requestPolicy.requestImmediateAfter(ConversationTranslationSettings.revision.value);retryRequest++}
+                    catch(e:Exception){controller.error(e)}
+                }){Text(uiText(UiR.string.translation_acceleration_retry_cpu))}
+            }
+        }
+    }
+    voiceSetupLanguage?.let{language->FeatureOptionsSheet(t("朗讀語音","Voice"),{voiceSetupLanguage=null}){Column(verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs)){CompactVoiceResources(language)}}}
+    if(camera) {
+        Dialog(onDismissRequest={camera=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+            FeatureBackdrop(artwork=UiR.drawable.home_camera,tint=Color(0xFFEDA84C)){
+                Scaffold(containerColor=Color.Transparent,topBar={
+                    TopAppBar(title={Text(t("相機與圖片","Camera and images"),style=MaterialTheme.typography.titleMedium)},
+                        colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.surface.copy(alpha=.55f)),
+                        navigationIcon={IconButton(onClick={camera=false}){Icon(Icons.AutoMirrored.Filled.ArrowBack,uiText(UiR.string.ui_back_b52b3))}})
+                }){padding->Box(Modifier.fillMaxSize().padding(padding)){
+                    com.sal7one.transiber.ocr.CameraTranslateScreen(onModels=onModels,onConnections=onConnections,onDownloads=onDownloads,onVoices=onVoices,onReading=onReading,inputLanguage=language(inputSide),sharedImage=attachedImage,onShareConsumed={attachedImage=null},
+                        onUseText={value,lang->capturePending=true;camera=false;scope.launch{
+                            try{com.sal7one.transiber.runtime.LocalWorkGate.awaitIdle();chooseLanguage(inputSide,lang);acceptInput(inputSide,value,TypedInputOrigin.SHARED_IMMEDIATE)}
+                            catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){voiceError=e.message}finally{capturePending=false}
+                        }})
+                }}
             }
         }
     }
     if(files)FeatureOptionsSheet(uiText(UiR.string.v12_file_tasks),{files=false}){
-        com.sal7one.transiber.extensions.OfflineExtensionsPanel(initialFile=attachedFile,initialSource=source,onUseText={value,lang->if(lang.isNotBlank())TypedTranslationSettings.source(context,lang);text=value.take(3000);inputOrigin=TypedInputOrigin.SHARED_IMMEDIATE;files=false;attachedFile=null})
+        com.sal7one.transiber.extensions.OfflineExtensionsPanel(initialFile=attachedFile,initialSource=language(inputSide),onUseText={value,lang->if(lang.isNotBlank())chooseLanguage(inputSide,lang);acceptInput(inputSide,value,TypedInputOrigin.SHARED_IMMEDIATE);files=false;attachedFile=null})
     }
     if(speechSetup)FeatureOptionsSheet(t("語音辨識資源","Speech recognition resources"),{speechSetup=false}){
-        CompactSpeechResources(if(pendingSide==0)source else target,config,onDownloads)
+        Column(verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs)){CompactSpeechResources(language(pendingSide),config,onDownloads)}
     }
-    picker?.let {which->Dialog(onDismissRequest={picker=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {Column { Box(Modifier.weight(1f)) { LanguagePickerContent(
-            title=if(which=="source")uiText(UiR.string.ui_source_language_c951f) else uiText(UiR.string.ui_translate_to_a1ba6),selected=if(which=="source")source else target,
-            choices=CaptionLanguageChoices(if(which=="source")selectableSources else selectableTargets,t("先選語言，需要時再下載。","Choose a language first; download only when needed.")),
-            status={code ->
-                val from=if(which=="source")code else source
-                val to=if(which=="target")code else target
-                when {
-                    from==to -> t("相同語言","Same language")
-                    isLocal && plan.canTranslate(from,to) -> t("已下載","Downloaded")
-                    isLocal && plan.canDownload(from,to) -> t("可下載","Available to download")
-                    !isLocal && ConversationTranslationSettings.supports(context,localModelId,from,to) -> t("可用","Available")
-                    else -> t("此方向暫不支援","Direction unavailable")
-                }
-            },
-            onSelect={if(which=="source")TypedTranslationSettings.source(context,it) else TypedTranslationSettings.target(context,it)},onDismiss={picker=null}) }
-        if(isLocal && localAllowed) CompactTranslationChoice(inventory,source,target,localModelId,onDownloads,onQueued={queuedPair=pairKey})
-        TextButton(onClick={picker=null},modifier=Modifier.align(Alignment.End).padding(end=12.dp)){Text(t("完成","Done"))}
-        }}
-    }}
+    picker?.let {side->
+        // Original shared language picker, with one contextual footer for resource choices.
+        Dialog(onDismissRequest={picker=null},properties=DialogProperties(usePlatformDefaultWidth=false)){
+            Surface(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),color=MaterialTheme.colorScheme.surface){
+                LanguagePickerContent(title=uiText.languageName(language(side)),selected=language(side),
+                    choices=CaptionLanguageChoices(languages+first+second,t("選擇語言及所需模型","Choose a language and its resources")),
+                    status={code->
+                        val other=language(1-side)
+                        when{
+                            code==other->t("相同語言","Same language")
+                            isLocal && plan.canTranslate(code,other) && plan.canTranslate(other,code)->t("雙向可用","Both directions ready")
+                            isLocal && (plan.canTranslate(code,other)||plan.canTranslate(other,code))->t("單向可用","One direction ready")
+                            isLocal && (plan.canDownload(code,other)||plan.canDownload(other,code))->t("可下載","Available to download")
+                            !isLocal && ConversationTranslationSettings.supports(context,localModelId,code,other)->t("可用","Available")
+                            else->t("暫不支援","Unavailable")
+                        }
+                    },onSelect={chooseLanguage(side,it)},onDismiss={picker=null},footer={
+                        if(isLocal && localAllowed)CompactTranslationChoice(inventory,language(side),language(1-side),localModelId,onDownloads,onQueued={queuedPair=pairKey},bothDirections=true)
+                        TextButton(onClick={picker=null},modifier=Modifier.align(Alignment.End)){Text(t("完成","Done"))}
+                    })
+            }
+        }
+    }
     if(options)FeatureOptionsSheet(uiText(UiR.string.ui_translation_settings_2aee9), {options=false}, optionsScroll) {
         if (advanced) TextButton(onClick={options=false;onModels()}){Text(t("管理翻譯模型","Manage translation models"))}
         if (advanced) TranslatorChooser(ConversationTranslationSettings.selected(context),localModelId,

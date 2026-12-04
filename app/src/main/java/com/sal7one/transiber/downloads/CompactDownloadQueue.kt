@@ -17,7 +17,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sal7one.transiber.byok.ByokPolicy
 import com.sal7one.transiber.i18n.*
-import com.sal7one.transiber.ui.components.downloadStage
+import com.sal7one.transiber.ui.components.*
+import com.sal7one.transiber.ui.theme.AppDesign
+import com.sal7one.transiber.ui.theme.glassPanel
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.*
 
 @Composable
@@ -37,6 +44,8 @@ internal fun CompactDownloadQueue(onModels:()->Unit,onVoices:()->Unit){
     var message by remember{mutableStateOf<String?>(null)}
     var confirm by remember{mutableStateOf(false)}
     var settings by rememberSaveable{mutableStateOf(false)}
+    var queueSettings by rememberSaveable{mutableStateOf(false)}
+    val preferences=remember{DownloadQueuePreferences(context.applicationContext)}
     LaunchedEffect(Unit){if(ByokPolicy.MODEL_DOWNLOADS)while(true){
         try{records=withContext(Dispatchers.IO){downloads.list()}}
         catch(e:CancellationException){throw e}catch(e:Exception){error=e.message ?: e.toString()}
@@ -70,12 +79,12 @@ internal fun CompactDownloadQueue(onModels:()->Unit,onVoices:()->Unit){
         ?: g.voiceFamily?.let{com.sal7one.transiber.voice.LocalVoiceFamilies.find(it)?.label}
         ?:g.modelId?.let{com.sal7one.transiber.translation.TranslationOptions.label(it)}
         ?:g.rows.first().title
-    Column(Modifier.fillMaxSize().padding(horizontal=12.dp)){
+    Column(Modifier.fillMaxSize().padding(horizontal=AppDesign.Dimens.SpacingMd),verticalArrangement=Arrangement.spacedBy(AppDesign.Dimens.SpacingXs)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Text(t("${groups.count{it.active}} 進行中 · ${groups.count{it.priority==1}} 待處理","${groups.count{it.active}} active · ${groups.count{it.priority==1}} need attention"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
-            TextButton(onClick={settings=true}){Text(t("下載設定","Queue settings"))}
+            IconButton(onClick={queueSettings=true}){Icon(Icons.Default.Settings,t("下載設定","Queue settings"))}
         }
-        ScrollableTabRow(filter,edgePadding=0.dp){
+        ScrollableTabRow(filter,edgePadding=0.dp,containerColor=androidx.compose.ui.graphics.Color.Transparent){
             listOf(t("全部","All"),t("進行中","Active"),t("待處理","Attention"),t("已完成","Finished")).forEachIndexed{i,label->Tab(filter==i,{filter=i},text={Text(label)})}
         }
         Row(verticalAlignment=Alignment.CenterVertically){
@@ -87,7 +96,7 @@ internal fun CompactDownloadQueue(onModels:()->Unit,onVoices:()->Unit){
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
         message?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
-        LazyColumn(Modifier.weight(1f)){
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().glassPanel(),contentPadding=PaddingValues(horizontal=AppDesign.Dimens.SpacingSm,vertical=AppDesign.Dimens.SpacingXs)){
             items(shown,key={it.key}){g->
                 val stage=g.stage
                 val row=g.representatives.first()
@@ -95,8 +104,8 @@ internal fun CompactDownloadQueue(onModels:()->Unit,onVoices:()->Unit){
                 Row(Modifier.fillMaxWidth().heightIn(min=62.dp),verticalAlignment=Alignment.CenterVertically){
                     Checkbox(g.key in selected,{v->selected=if(v)selected+g.key else selected-g.key})
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(title(g),style=MaterialTheme.typography.bodyMedium)
-                        Text(status,style=MaterialTheme.typography.labelSmall,color=if(stage==DownloadStage.FAILED)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(title(g),style=MaterialTheme.typography.titleSmall)
+                        if(stage==DownloadStage.FAILED)Text(status,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium) else ModelStatusLabel(status,selected=stage==DownloadStage.INSTALLED)
                         if(g.active){
                             val progress=if(g.multipart)g.fraction else row.transferFraction() ?: row.preparationFraction()
                             if(progress!=null)LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
@@ -112,13 +121,13 @@ internal fun CompactDownloadQueue(onModels:()->Unit,onVoices:()->Unit){
                     }
                     if(g.active)IconButton(enabled=!busy,onClick={operate{g.rows.filter{it.id<0 && it.active}.forEach{downloads.pause(it.id)}}}){Icon(Icons.Default.Pause,t("暫停","Pause"))}
                     else if(stage==DownloadStage.PAUSED || stage==DownloadStage.FAILED || stage==DownloadStage.READY)IconButton(enabled=!busy,onClick={operate{retry(g)}}){Icon(if(stage==DownloadStage.PAUSED)Icons.Default.PlayArrow else Icons.Default.Refresh,t("繼續或重試","Resume or retry"))}
-                    IconButton(onClick={expanded=if(g.key in expanded)expanded-g.key else expanded+g.key}){Icon(Icons.Default.MoreVert,t("詳情","Details"))}
+                    IconButton(onClick={expanded=if(g.key in expanded)expanded-g.key else expanded+g.key}){Icon(if(g.key in expanded)Icons.Default.ExpandLess else Icons.Default.ExpandMore,t("詳情","Details"))}
                 }
                 if(g.key in expanded)Column(Modifier.fillMaxWidth().padding(start=48.dp,bottom=8.dp)){
                     g.rows.forEach{file->Text("${file.title} · ${file.phase}",style=MaterialTheme.typography.bodySmall)}
                     TextButton(onClick={settings=true}){Text(t("檔案、安裝與完整詳情","Files, installation and full details"))}
                 }
-                HorizontalDivider()
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
             }
             if(shown.isEmpty())item{Text(t("沒有下載任務","No download tasks"),Modifier.padding(18.dp))}
         }
@@ -130,6 +139,10 @@ internal fun CompactDownloadQueue(onModels:()->Unit,onVoices:()->Unit){
             Spacer(Modifier.weight(1f))
             TextButton(enabled=!busy && picked.isNotEmpty(),onClick={confirm=true}){Text(t("移除","Remove"))}
         }
+    }
+    if(queueSettings)DownloadQueueSettings(preferences.read(),DownloadRunner.ariaAvailable(context),onDismiss={queueSettings=false}){updated->
+        operate{preferences.save(updated);if(records.any{it.id<0 && it.active})DownloadRunner.start(context)}
+        queueSettings=false
     }
     if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(t("移除所選下載","Remove selected downloads"))},text={Text(t("取消傳輸並刪除 ${picked.size} 個任務的下載檔案。已安裝模型不會移除。","Cancel transfers and delete downloaded files for ${picked.size} tasks. Installed models remain."))},confirmButton={TextButton(onClick={confirm=false;operate{picked.flatMap{it.rows}.distinctBy{it.id}.forEach{downloads.remove(it.id)}};selected=emptySet()}){Text(t("移除","Remove"))}},dismissButton={TextButton(onClick={confirm=false}){Text(t("取消","Cancel"))}})
 }
