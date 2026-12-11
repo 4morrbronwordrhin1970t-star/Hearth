@@ -239,7 +239,7 @@ manga = json.loads((ocr_assets/'manga-provenance.json').read_text())
 assert hashlib.sha256((ocr_assets/'manga.json').read_bytes()).hexdigest() == manga['dictionary_sha256']
 assert len(json.loads((ocr_assets/'manga.json').read_text())) == manga['classes'] == 6144
 
-expected_libs = {'libtransiber_translation.so','libcommon_jni.so','libc++_shared.so','libvosk.so','libonnxruntime.so','libhearth_qwen.so','libhearth_nemotron.so','libhearth_transcribepsy.so','libandroidx.graphics.path.so','libdatastore_shared_counter.so','libimage_processing_util_jni.so'}
+expected_libs = {'libhearth_udpipe.so','libtransiber_translation.so','libcommon_jni.so','libc++_shared.so','libvosk.so','libonnxruntime.so','libhearth_qwen.so','libhearth_nemotron.so','libhearth_transcribepsy.so','libandroidx.graphics.path.so','libdatastore_shared_counter.so','libimage_processing_util_jni.so'}
 # Prebuilt TTS families are ARM64-only: their wrappers and runtime DSOs travel together.
 arm64_only_libs = {
     'libhearth_chatterbox_jni.so', 'libhearth_chatterbox.so',
@@ -320,6 +320,7 @@ for flavor, architecture in [(f, a) for f in ('play','foss') for a in (*ABIS, 'u
                 symbols = subprocess.check_output([readelf, '--dyn-syms', '-W', file], text=True)
                 exports = [line.split()[-1] for line in symbols.splitlines() if re.search(r'\b(?:GLOBAL|WEAK)\s+DEFAULT\s+\d+\s+', line)]
                 methods = {'promptProtocolVersion', 'create', 'translate', 'cancel', 'destroy'}
+                if file.name == 'libtransiber_translation.so': methods.add('understandingProtocolVersion')
                 if file.name in gpu_artifacts: methods.add('executionInfo')
                 if file.name == opencl_binary['name']: methods.add('configureCache')
                 assert set(exports) == {prefix + method for method in methods}, (file.name, exports)
@@ -329,6 +330,11 @@ for flavor, architecture in [(f, a) for f in ('play','foss') for a in (*ABIS, 'u
                     assert prefix + 'executionInfo' in exports, 'GPU execution status JNI missing'
                 else:
                     assert 'libvulkan.so' not in needed, 'CPU runtime must not load the Vulkan driver'
+            if file.name == 'libhearth_udpipe.so':
+                symbols = subprocess.check_output([readelf, '--dyn-syms', '-W', file], text=True)
+                exports = {line.split()[-1] for line in symbols.splitlines() if re.search(r'\b(?:GLOBAL|WEAK)\s+DEFAULT\s+\d+\s+', line)}
+                assert exports == {'Java_com_sal7one_common_1jni_syntax_UdpipeNative_' + method for method in ('protocolVersion', 'analyze')}, (file.name, exports)
+                assert not needed & {'libcommon_jni.so', 'libtransiber_translation.so', 'libonnxruntime.so'}, needed
             if file.name.startswith('libhearth_transcribe_cpp') or file.name == 'libtransiber_ct2.so':
                 symbols = subprocess.check_output([readelf, '--dyn-syms', '-W', file], text=True)
                 exports = {line.split()[-1] for line in symbols.splitlines() if re.search(r'\b(?:GLOBAL|WEAK)\s+DEFAULT\s+\d+\s+', line)}

@@ -1,10 +1,13 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownloads
+
 import com.sal7one.common_jni.speech.SpeechBackend
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.caption.CaptionEngineChoice
-import com.sal7one.transiber.downloads.DownloadAssets
-import com.sal7one.transiber.downloads.DownloadBudget
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadBudget
 import org.junit.Assert.*
 import org.junit.Test
 

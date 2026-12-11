@@ -1,5 +1,10 @@
 package com.sal7one.transiber.ocr
 
+import com.sal7one.transiber.features.ocr.PixelCrop
+import com.sal7one.transiber.features.ocr.ReadingSelection
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
+import com.sal7one.transiber.platform.android.resources.ocr.OcrModels
+
 import org.junit.Assert.*
 import org.junit.Test
 

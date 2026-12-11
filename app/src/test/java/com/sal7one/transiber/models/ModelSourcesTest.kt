@@ -1,9 +1,15 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.ModelSources
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactKind
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownloads
+import com.sal7one.transiber.platform.android.registry.recognition.VoskDownloads
+import com.sal7one.transiber.platform.android.registry.recognition.WhisperDownloads
+
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.caption.CaptionEngineChoice
-import com.sal7one.transiber.caption.speechBackend
-import com.sal7one.transiber.downloads.DownloadSpec
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadSpec
 import org.junit.Assert.*
 import org.junit.Test
 import java.net.URI

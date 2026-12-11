@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingState
+
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density

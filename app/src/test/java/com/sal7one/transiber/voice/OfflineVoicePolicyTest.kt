@@ -1,5 +1,8 @@
 package com.sal7one.transiber.voice
 
+import com.sal7one.transiber.platform.android.runtime.OfflineVoicePolicy
+import com.sal7one.transiber.platform.android.storage.voice.VoiceGender
+
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.Locale

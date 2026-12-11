@@ -1,5 +1,8 @@
 package com.sal7one.transiber.byok
 
+import com.sal7one.transiber.platform.android.protocols.speech.CloudVoiceProtocol
+import com.sal7one.transiber.platform.android.resources.cloud.withCloudVoiceFile
+
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test

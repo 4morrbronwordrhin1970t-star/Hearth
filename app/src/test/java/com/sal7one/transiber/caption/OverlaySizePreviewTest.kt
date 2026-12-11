@@ -1,5 +1,11 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.features.captions.geometry.OverlayOrientation
+import com.sal7one.transiber.features.captions.geometry.OverlaySizePreview
+import com.sal7one.transiber.features.captions.geometry.resetOverlayPresentation
+
 import org.junit.Assert.*
 import org.junit.Test
 

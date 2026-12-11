@@ -1,5 +1,7 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.SettingsRoutes
+
 import org.junit.Assert.*
 import org.junit.Test
 

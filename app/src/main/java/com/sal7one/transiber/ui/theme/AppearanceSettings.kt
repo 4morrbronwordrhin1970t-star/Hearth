@@ -1,7 +1,13 @@
 package com.sal7one.transiber.ui.theme
 
+import com.sal7one.transiber.platform.android.localization.description
+import com.sal7one.transiber.ui.i18n.description
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.ui.i18n.label
+import com.sal7one.transiber.platform.android.localization.uiText
+import com.sal7one.transiber.ui.i18n.rememberUiText
+
 import com.sal7one.transiber.R as UiR
-import com.sal7one.transiber.i18n.*
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -29,7 +35,6 @@ private const val APPEARANCE_PREFS = "hearth-appearance"
 private const val THEME_KEY = "theme-mode"
 private const val ACCENT_KEY = "accent-preset"
 private const val LAYOUT_KEY = "navigation-layout"
-private const val WORKSPACE_KEY = "translation-workspace"
 
 enum class NavigationLayout(val label: String) {
     SIMPLE("Simple home"), TABS("Classic tabs");
@@ -41,7 +46,7 @@ enum class NavigationLayout(val label: String) {
 @Composable
 private fun rememberAppearanceValue(key: String): String? {
     val context = LocalContext.current.applicationContext
-    val prefs = remember(context) { com.sal7one.transiber.preferences.UserPreferences.store(context, APPEARANCE_PREFS) }
+    val prefs = remember(context) { com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, APPEARANCE_PREFS) }
     var value by remember(prefs, key) { mutableStateOf(prefs.getString(key, null)) }
     DisposableEffect(prefs, key) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, changed ->
@@ -59,9 +64,6 @@ fun rememberAccentPreset(): AccentPreset = AccentPreset.fromStored(rememberAppea
 
 @Composable
 fun rememberColorfulUi(): Boolean = rememberAppearanceValue("surface-style") != "minimal"
-
-@Composable
-fun rememberTranslationWorkspace(): Boolean = rememberAppearanceValue(WORKSPACE_KEY) != "original"
 
 @Composable
 fun rememberNavigationLayout(): NavigationLayout = NavigationLayout.fromStored(rememberAppearanceValue(LAYOUT_KEY))
@@ -82,9 +84,9 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
     val accent = rememberAccentPreset()
     val layout = rememberNavigationLayout()
     val colorful = rememberColorfulUi()
-    val workspace = !com.sal7one.transiber.caption.TvControls.isTvDevice(context)
+    val workspace = !com.sal7one.transiber.platform.android.runtime.TvControls.isTvDevice(context)
     fun t(cn: String, en: String) = if (context.resources.configuration.locales[0].language == "zh") cn else en
-    val prefs = remember(context) { com.sal7one.transiber.preferences.UserPreferences.store(context, APPEARANCE_PREFS) }
+    val prefs = remember(context) { com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, APPEARANCE_PREFS) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(uiText(UiR.string.ui_cards_background_7cc95), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -98,7 +100,7 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
                 FilterChip(
                     selected = mode == option,
                     onClick = {
-                        com.sal7one.transiber.preferences.UserPreferences.store(context, APPEARANCE_PREFS)
+                        com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, APPEARANCE_PREFS)
                             .edit().putString(THEME_KEY, option.name).apply()
                     },
                     label = { Text(uiText.label(option)) },
@@ -127,20 +129,5 @@ fun AppearanceSettings(modifier: Modifier = Modifier) {
         }
         Text(uiText(UiR.string.ui_system_follows_your_phone_bubble_appearance_has_its_own_controls_9159c),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** The workspace switch belongs at the top of global settings, not under visual styling. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun WorkspaceSettings() {
-    val context=LocalContext.current.applicationContext
-    val workspace=rememberTranslationWorkspace()
-    val prefs=remember(context){com.sal7one.transiber.preferences.UserPreferences.store(context,APPEARANCE_PREFS)}
-    val zh=context.resources.configuration.locales[0].language=="zh"
-    Text(if(zh)"使用介面" else "Workspace",style=MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        FilterChip(workspace,{prefs.edit().putString(WORKSPACE_KEY,"translate").apply()},label={Text(if(zh)"翻譯介面" else "Translation")})
-        FilterChip(!workspace,{prefs.edit().putString(WORKSPACE_KEY,"original").apply()},label={Text(if(zh)"Hearth 原版" else "Original Hearth")})
     }
 }

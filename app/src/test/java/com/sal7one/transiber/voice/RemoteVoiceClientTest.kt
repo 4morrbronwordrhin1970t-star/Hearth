@@ -1,4 +1,6 @@
 package com.sal7one.transiber.voice
+
+import com.sal7one.transiber.platform.android.engines.speech.RemoteVoiceClient
 import kotlinx.coroutines.*
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse

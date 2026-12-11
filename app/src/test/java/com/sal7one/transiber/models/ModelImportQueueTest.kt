@@ -1,5 +1,7 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.resources.ModelImportQueue
+
 import android.app.Application
 import android.net.Uri
 import kotlinx.coroutines.*

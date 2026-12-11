@@ -9,8 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sal7one.transiber.R
-import com.sal7one.transiber.i18n.rememberUiText
-import com.sal7one.transiber.models.ModelHardwareFilter
+import com.sal7one.transiber.ui.i18n.rememberUiText
+import com.sal7one.transiber.ui.resources.ModelHardwareFilter
 
 @Composable
 internal fun ModelHardwarePicker(filter: ModelHardwareFilter, onChange: (String) -> Unit) {

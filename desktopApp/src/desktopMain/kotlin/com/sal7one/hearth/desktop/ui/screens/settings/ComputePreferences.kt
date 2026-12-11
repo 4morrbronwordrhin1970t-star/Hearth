@@ -24,10 +24,4 @@ internal fun computeSettings(engine: EngineDescriptor?, selection: EngineSelecti
 }
 
 /** Fill only an absent choice; explicit CPU/GPU choices and independent tuning always win. */
-internal fun preferDetectedCompute(engine: EngineDescriptor, selection: EngineSelection): EngineSelection {
-    if (selection.engineId != engine.id || !engine.available || engine.kind != EngineKind.LOCAL ||
-        engine.stage !in setOf(PipelineStage.STT, PipelineStage.TRANSLATION) || "acceleration" in selection.options) return selection
-    val available = computeSettings(engine, selection).options
-    val preferred = listOf(Compute.CUDA, Compute.METAL).firstOrNull { it in available } ?: return selection
-    return selection.copy(options = selection.options + ("acceleration" to preferred.key))
-}
+

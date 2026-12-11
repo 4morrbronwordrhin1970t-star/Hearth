@@ -1,8 +1,11 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownloads
+import com.sal7one.transiber.platform.android.resources.recognition.PublisherSpeechPackage
+
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.caption.LocalSpeechModels
+import com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModels
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

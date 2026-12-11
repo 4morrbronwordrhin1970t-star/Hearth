@@ -1,5 +1,7 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.ui.resources.localTranslatorVisible
+
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -56,7 +56,7 @@ internal class AppNavigation private constructor(
     fun save(): List<Int> = listOf(tab.ordinal) + stacks.flatMap { listOf(it.size) + it }
 
     companion object {
-        private val PAGE_RANGE = 0..17
+        private val PAGE_RANGE = 0..22
         fun normalizePage(page: Int): Int = page.coerceIn(PAGE_RANGE)
 
         fun initial(page: Int = 0): AppNavigation {

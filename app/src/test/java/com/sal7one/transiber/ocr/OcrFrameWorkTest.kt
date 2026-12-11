@@ -1,5 +1,7 @@
 package com.sal7one.transiber.ocr
 
+import com.sal7one.transiber.inputs.camera.OcrFrameWork
+
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*

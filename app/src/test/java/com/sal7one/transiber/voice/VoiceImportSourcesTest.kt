@@ -1,5 +1,10 @@
 package com.sal7one.transiber.voice
 
+import com.sal7one.transiber.platform.android.registry.speech.VoiceAsset
+import com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog
+import com.sal7one.transiber.platform.android.resources.speech.VoiceModels
+import com.sal7one.transiber.platform.android.resources.speech.voiceImportSources
+
 import com.sal7one.hearth.tts.magpie.MagpieCatalog
 import org.junit.Assert.*
 import org.junit.Test

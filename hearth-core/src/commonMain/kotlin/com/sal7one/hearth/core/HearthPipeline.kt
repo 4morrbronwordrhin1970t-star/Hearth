@@ -2,19 +2,17 @@ package com.sal7one.hearth.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.random.Random
+import com.sal7one.hearth.core.tasks.*
 
 /** Shared execution policy. Platform engines continue to own their handles, transports and playback. */
 class HearthPipeline(
@@ -23,9 +21,7 @@ class HearthPipeline(
     private val maxQueuedJobs: Int = 4,
     private val resolveConfig: (PipelineConfig) -> PipelineConfig = { it },
 ) : PipelineService {
-    private val work = Mutex()
-    private val admitted = MutableStateFlow(0)
-    init { require(maxQueuedJobs in 1..16) }
+    private val queue = TaskQueue(maxQueuedJobs)
     override fun capabilities(): List<EngineDescriptor> = engines.capabilities()
 
     override fun start(request: PipelineRequest): PipelineSession {
@@ -50,19 +46,20 @@ class HearthPipeline(
             require(config.translationCandidates.all { it.engineId in available && it.modelId.isNotBlank() }) { "Invalid local translation candidates" }
             require(config.translationCandidates.map { it.modelId }.distinct().size == config.translationCandidates.size)
         }
-        while (true) {
-            val count = admitted.value
-            check(count < maxQueuedJobs) { "Pipeline queue is full ($maxQueuedJobs jobs). Finish or cancel a job first." }
-            if (admitted.compareAndSet(count, count + 1)) break
+        val models=config.translationCandidates.map(OfflineTranslationRoutes::model)
+        val graph=OfflineTranslationRoutes.Graph(models)
+        val frozenRoutes=if(models.isEmpty())emptyMap() else {
+            val sources=if(config.sourceLanguage=="auto")graph.languages else setOf(config.sourceLanguage)
+            sources.mapNotNull{source->graph.find(source,config.targetLanguage)?.let{source to it.toList()}}.toMap().also{
+                require(it.isNotEmpty()){"No installed translation route for ${config.sourceLanguage} → ${config.targetLanguage}"}
+            }
         }
         val session = OwnedSession("job-${Random.nextLong().toULong().toString(16)}")
-        session.job = scope.launch(start = CoroutineStart.LAZY) {
+        session.job = queue.create(scope,session::cancelledIfNotTerminal) {
             try {
-                work.withLock {
-                    session.update { it.copy(status = PipelineStatus.RUNNING) }
-                    execute(request.input, config, session)
-                    session.update { it.copy(status = PipelineStatus.COMPLETED, stage = null) }
-                }
+                session.update { it.copy(status = PipelineStatus.RUNNING) }
+                execute(request.input, config, session,frozenRoutes)
+                session.update { it.copy(status = PipelineStatus.COMPLETED, stage = null) }
             } catch (cancelled: CancellationException) {
                 session.update { it.copy(status = PipelineStatus.CANCELLED, stage = null) }
                 throw cancelled
@@ -70,91 +67,91 @@ class HearthPipeline(
                 session.update { it.copy(status = PipelineStatus.FAILED, error = failure.message ?: failure::class.simpleName ?: "Pipeline failed") }
             }
         }
-        session.job.invokeOnCompletion {
-            session.cancelledIfNotTerminal()
-            while (true) {
-                val count = admitted.value
-                if (admitted.compareAndSet(count, count - 1)) break
-            }
-        }
         session.job.start()
         return session
     }
 
-    private suspend fun execute(input: PipelineInput, config: PipelineConfig, session: OwnedSession) = coroutineScope {
+    private suspend fun execute(input: PipelineInput, config: PipelineConfig, session: OwnedSession,frozenRoutes:Map<String,List<OfflineTranslationRoutes.Step>>) = coroutineScope {
         val candidates = config.translationCandidates.associateBy { it.modelId }
-        val router = candidates.values.takeIf { it.isNotEmpty() }?.let { OfflineTranslationRoutes.Graph(it.map(OfflineTranslationRoutes::model)) }
-        val finalized = mutableMapOf<String, String>()
-        val captionsLock = Mutex()
-        // Translation/voice cannot block capture: one active final plus eight queued finals.
-        // Overflow fails visibly and cancels/joins both stage owners; accepted speech is never dropped.
-        val finals = Channel<SpeechSegment>(8)
-        suspend fun processFinal(segment: SpeechSegment) {
-            var spokenText = segment.text
-            var spokenLanguage = segment.language ?: config.sourceLanguage
-            config.translation?.let { route ->
-                session.update { it.copy(stage = PipelineStage.TRANSLATION) }
-                val source = segment.language ?: config.sourceLanguage
-                val translated = if (router == null) engines.translate(segment.text, route, source, config.targetLanguage)
-                    else router.execute(segment.text, source, config.targetLanguage) { step, text ->
-                        engines.translate(text, candidates.getValue(step.modelId), step.source, step.target)
+
+        val origin=when(input){
+            is PipelineInput.Text->input.content?.origin ?: ContentOrigin.TYPED
+            is PipelineInput.AudioFile->ContentOrigin.AUDIO_FILE
+            is PipelineInput.AudioStream->ContentOrigin.MICROPHONE
+        }
+        TaskService.stream(capacity=8,limit=MAX_SEGMENTS,realtime=input is PipelineInput.AudioStream,
+            downstream=config.translation!=null || config.voice!=null,
+            produce={accept->
+                if(input is PipelineInput.Text){
+                    val content=input.content ?: LanguageContent("text-1",input.text.trim(),config.sourceLanguage,origin)
+                    require(content.language==config.sourceLanguage){"Text input language differs from the task route"}
+                    accept(content)
+                }
+                else{
+                    session.update{it.copy(stage=PipelineStage.STT)}
+                    engines.recognize(input,requireNotNull(config.speech),config.sourceLanguage){segment->
+                        accept(LanguageContent(segment.id,segment.text,segment.language ?: config.sourceLanguage,origin,
+                            segment.final,segment.startMs,segment.endMs))
                     }
-                check(translated.isNotBlank()) { "Translation engine returned empty text" }
-                check(translated.length <= MAX_TEXT) { "Translation exceeds text limit" }
-                session.update { current ->
-                    val updated = current.segments.map { if (it.id == segment.id) it.copy(translation = translated) else it }
-                    check(updated.sumOf { it.original.length + (it.translation?.length ?: 0) } <= MAX_SESSION_TEXT) { "Session text limit reached" }
-                    current.copy(segments = updated)
+                    check(session.state.value.segments.all{it.final}){"Speech engine ended with unfinished text"}
                 }
-                if (config.speakTranslatedText) { spokenText = translated; spokenLanguage = config.targetLanguage }
-            }
-            config.voice?.let { route ->
-                session.update { it.copy(stage = PipelineStage.TTS) }
-                val audio = engines.synthesize(spokenText, route, spokenLanguage, config.voiceId)
-                check(audio.path.isNotBlank()) { "Voice engine returned no audio artifact" }
-                session.update { it.copy(audio = it.audio + audio.copy(text = spokenText)) }
-            }
-            if (input !is PipelineInput.Text) session.update { it.copy(stage = PipelineStage.STT) }
-        }
-        val downstream = launch { for (segment in finals) processFinal(segment) }
-        suspend fun accept(segment: SpeechSegment) = captionsLock.withLock {
-            require(segment.id.isNotBlank() && segment.id.length <= 256) { "Invalid speech segment identity" }
-            require(segment.text.length <= MAX_TEXT) { "Speech segment exceeds text limit" }
-            val existing = finalized[segment.id]
-            if (existing != null) {
-                require(!segment.final || existing == segment.text) { "Speech engine changed an already finalized segment" }
-                return@withLock
-            }
-            session.update { current ->
-                val captions = current.segments.toMutableList()
-                val index = captions.indexOfFirst { it.id == segment.id }
-                val caption = CaptionSegment(segment.id, segment.text, final = segment.final, startMs = segment.startMs, endMs = segment.endMs)
-                if (index >= 0) captions[index] = caption else {
-                    check(captions.size < MAX_SEGMENTS) { "Caption limit reached. Start a new session." }
-                    captions.add(caption)
+            },observe={content->
+                require(content.text.length<=MAX_TEXT){"Speech segment exceeds text limit"}
+                session.update{current->
+                    val captions=current.segments.toMutableList()
+                    val index=captions.indexOfFirst{it.id==content.id}
+                    val caption=CaptionSegment(content.id,content.text,final=content.final,startMs=content.startMs ?: 0,endMs=content.endMs ?: 0)
+                    if(index>=0)captions[index]=caption else{
+                        check(captions.size<MAX_SEGMENTS){"Caption limit reached. Start a new session."}
+                        captions.add(caption)
+                    }
+                    check(captions.sumOf{it.original.length+(it.translation?.length ?: 0)}<=MAX_SESSION_TEXT){"Session text limit reached"}
+                    current.copy(segments=captions.toList())
                 }
-                check(captions.sumOf { it.original.length + (it.translation?.length ?: 0) } <= MAX_SESSION_TEXT) { "Session text limit reached" }
-                current.copy(segments = captions.toList())
-            }
-            if (segment.final) {
-                finalized[segment.id] = segment.text
-                if (segment.text.isNotBlank() && (config.translation != null || config.voice != null)) {
-                    if (input is PipelineInput.AudioStream) check(finals.trySend(segment).isSuccess) {
-                        "Translation/voice queue is full. Use faster models or disable a downstream stage."
-                    } else finals.send(segment) // File/text sources may pause safely; capture must remain bounded.
-                }
-            }
-        }
-        try {
-            if (input is PipelineInput.Text) accept(SpeechSegment("text-1", input.text.trim(), true, language = config.sourceLanguage))
-            else {
-                session.update { it.copy(stage = PipelineStage.STT) }
-                engines.recognize(input, requireNotNull(config.speech), config.sourceLanguage, ::accept)
-                check(session.state.value.segments.all { it.final }) { "Speech engine ended with unfinished text" }
-            }
-            finals.close()
-            downstream.join()
-        } finally { finals.cancel() }
+            },consume={content->
+                val result=TaskService.execute<GeneratedAudio>(
+                    acquire={content},
+                    target=config.targetLanguage.takeIf{config.translation!=null},
+                    translation=config.translation?.let { route ->
+                        val translate:suspend (LanguageContent,String)->LanguageContent={ part,target ->
+                            if(candidates.isEmpty())TaskService.translate(part,target,route.engineId){text,from,to->
+                                engines.translate(text,route,from,to)
+                            }else TaskService.translatePath(part,target,
+                                if(part.language==target)emptyList() else checkNotNull(frozenRoutes[part.language]){"No frozen route for ${part.language} → $target"}){step,leg->
+                                TaskService.translate(leg,step.target,step.modelId){text,from,to->
+                                    engines.translate(text,candidates.getValue(step.modelId),from,to)
+                                }
+                            }
+                        }
+                        translate
+                    },
+                    speech=config.voice?.let { route ->
+                        val speak:suspend (LanguageContent)->GeneratedAudio={part->
+                            engines.synthesize(part.text,route,part.language,config.voiceId)
+                                .also{check(it.path.isNotBlank()){"Voice engine returned no audio artifact"}}
+                                .copy(text=part.text)
+                        }
+                        speak
+                    },
+                    speakTranslation=config.speakTranslatedText,
+                    stage={stage->
+                        session.update{it.copy(stage=when(stage){
+                            TaskService.Stage.RECOGNITION->PipelineStage.STT
+                            TaskService.Stage.TRANSLATION->PipelineStage.TRANSLATION
+                            TaskService.Stage.SPEECH_OUTPUT->PipelineStage.TTS
+                        })}
+                    },
+                    translated={translated->
+                        check(translated.text.length<=MAX_TEXT){"Translation exceeds text limit"}
+                        session.update{current->
+                            val updated=current.segments.map{if(it.id==content.id)it.copy(translation=translated.text)else it}
+                            check(updated.sumOf{it.original.length+(it.translation?.length ?: 0)}<=MAX_SESSION_TEXT){"Session text limit reached"}
+                            current.copy(segments=updated)
+                        }
+                    })
+                result.audio?.let{audio->session.update{it.copy(audio=it.audio+audio)}}
+                if(input !is PipelineInput.Text)session.update{it.copy(stage=PipelineStage.STT)}
+            })
     }
 
     private class OwnedSession(override val id: String) : PipelineSession {

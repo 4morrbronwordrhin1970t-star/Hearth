@@ -4,7 +4,7 @@ import com.sal7one.hearth.core.CaptionSegment
 import com.sal7one.hearth.core.EngineDescriptor
 import com.sal7one.hearth.core.PipelineConfig
 import com.sal7one.hearth.core.PipelineStage
-import com.sal7one.hearth.desktop.DesktopUiState
+import com.sal7one.hearth.desktop.features.workspace.DesktopUiState
 import com.sal7one.hearth.desktop.selection
 import com.sal7one.hearth.desktop.ui.screens.home.languageName
 import com.sal7one.hearth.desktop.data.DesktopModelCard

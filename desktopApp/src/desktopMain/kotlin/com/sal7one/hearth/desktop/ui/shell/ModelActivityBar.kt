@@ -8,7 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.sal7one.hearth.desktop.ModelLibraryView
+import com.sal7one.hearth.desktop.resources.ModelLibraryView
 import com.sal7one.hearth.desktop.data.DesktopModelCard
 import com.sal7one.hearth.desktop.ui.components.*
 import com.sal7one.hearth.desktop.ui.screens.models.formatBytes

@@ -1,11 +1,24 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionLanguageModel
+import com.sal7one.transiber.features.captions.CaptionLanguages
+import com.sal7one.transiber.features.captions.CaptionTranslationRoute
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.features.captions.captionTranslationRoute
+import com.sal7one.transiber.platform.android.registry.recognition.whisperVocabulary
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionLanguagePicker
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.features.captions.geometry.overlayHeightPx
+
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.sal7one.common_jni.speech.SpeechProfile
 import com.sal7one.common_jni.translation.TranslationCatalog
-import com.sal7one.transiber.byok.CloudConfigStore.SttMode
-import com.sal7one.transiber.translation.MarianPackage
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore.SttMode
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -69,13 +82,13 @@ class CaptionLanguagesTest {
 
     @Test fun pinnedVoskLanguageRoutesTranslationWithoutGuessingUnrecognizedImports() {
         val config = CaptionOverlayConfig(engine = CaptionEngineChoice.VOSK, streamLanguage = "en")
-        com.sal7one.transiber.models.VoskDownloads.packages.forEach { source ->
+        com.sal7one.transiber.platform.android.registry.recognition.VoskDownloads.packages.forEach { source ->
             val model = CaptionLanguageModel("private-install", "Renamed model", fixedSourceLanguage = source.language)
             val choices = CaptionLanguages.source(config, SttMode.BATCH, model)
             assertEquals(setOf(source.language), choices.codes)
             assertFalse(choices.allowsSelection)
             assertEquals(source.language, CaptionLanguages.effectiveSource(config, SttMode.BATCH, model))
-            assertEquals(source, com.sal7one.transiber.models.VoskDownloads.findByTreeSha256(source.treeSha256))
+            assertEquals(source, com.sal7one.transiber.platform.android.registry.recognition.VoskDownloads.findByTreeSha256(source.treeSha256))
         }
         val unknown = CaptionLanguageModel("user-import", "Arabic in its name proves nothing")
         assertEquals(setOf("model"), CaptionLanguages.source(config, SttMode.BATCH, unknown).codes)

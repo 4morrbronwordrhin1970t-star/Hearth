@@ -1,8 +1,15 @@
 package com.sal7one.transiber.settings
 
-import com.sal7one.transiber.models.SpeechArtifact
-import com.sal7one.transiber.models.SpeechArtifactKind
-import com.sal7one.transiber.models.SpeechArtifactCatalog
+import com.sal7one.transiber.ui.settings.SpeechDecodeMode
+import com.sal7one.transiber.ui.settings.preferredSpeechVariant
+import com.sal7one.transiber.ui.settings.speechArtifactMatches
+import com.sal7one.transiber.ui.settings.speechCheckpointGroups
+import com.sal7one.transiber.ui.settings.speechCheckpointTitle
+import com.sal7one.transiber.ui.settings.speechDecodeMode
+
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifact
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactKind
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
 import org.junit.Assert.*
 import org.junit.Test
 

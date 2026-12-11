@@ -1,11 +1,23 @@
 package com.sal7one.transiber.caption
 
-import com.sal7one.transiber.byok.CloudConfigStore
-import com.sal7one.transiber.byok.CloudSpeechLanguages
-import com.sal7one.transiber.byok.OpenAiTranslateClient
-import com.sal7one.transiber.setup.EasySetupPreset
-import com.sal7one.transiber.translation.*
-import com.sal7one.transiber.ocr.*
+import com.sal7one.transiber.features.captions.CaptionLanguages
+import com.sal7one.transiber.features.ocr.OcrSelection
+import com.sal7one.transiber.features.ocr.ocrTranslationTargets
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationLanguages
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationProtocol
+import com.sal7one.transiber.platform.android.engines.translation.PlatformTranslation
+import com.sal7one.transiber.platform.android.protocols.translation.TextTranslationProvider
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore
+import com.sal7one.transiber.platform.android.registry.recognition.CloudSpeechLanguages
+import com.sal7one.transiber.platform.android.engines.cloud.OpenAiTranslateClient
+import com.sal7one.transiber.features.setup.EasySetupPreset
+
+
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import org.junit.Assert.*
 import org.junit.Test

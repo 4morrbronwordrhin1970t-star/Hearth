@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.sal7one.hearth.desktop.media</string>
+<key>CFBundleName</key><string>Hearth Media</string>
+<key>NSCameraUsageDescription</key><string>Capture a photograph for text recognition when requested.</string>
+</dict></plist>

@@ -1,5 +1,11 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadStage
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.downloads.displayStage
+import com.sal7one.transiber.platform.android.resources.downloads.queuePriority
+import com.sal7one.transiber.platform.android.resources.downloads.transferFraction
+
 import android.app.DownloadManager
 import org.junit.Assert.*
 import org.junit.Test

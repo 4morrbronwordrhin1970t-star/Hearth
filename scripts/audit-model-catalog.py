@@ -208,8 +208,8 @@ def check_source(url: str) -> dict:
 
 def supplemental_sources(root: Path) -> set[str]:
     # These source cards cover server-side voice adapters and the platform translator.
-    paths = [root / "app/src/main/java/com/sal7one/transiber/settings/settings_voice_cloud_ui.kt",
-             root / "app/src/main/java/com/sal7one/transiber/translation/MlKitSetup.kt"]
+    paths = [root / "app/src/main/java/com/sal7one/transiber/ui/settings/settings_voice_cloud_ui.kt",
+             root / "app/src/main/java/com/sal7one/transiber/ui/resources/MlKitSetup.kt"]
     return {url for path in paths for url in re.findall(r'"(https://[^"\s]+)"', path.read_text()) if "$" not in url}
 
 

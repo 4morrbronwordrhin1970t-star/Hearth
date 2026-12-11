@@ -1,10 +1,17 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadStage
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.ui.settings.preferredTranslationVariant
+import com.sal7one.transiber.ui.settings.translationBrowserItems
+import com.sal7one.transiber.ui.settings.translationDownloadState
+import com.sal7one.transiber.ui.settings.translationFilesPresent
+import com.sal7one.transiber.ui.settings.translationInstallationBytes
+
 import com.sal7one.common_jni.translation.TranslationCatalog
 import org.junit.Assert.*
 import org.junit.Test
 import android.app.DownloadManager
-import com.sal7one.transiber.downloads.*
 
 class TranslationBrowserPresentationTest {
     private fun row(id: Long, model: String, phase: String) = FileDownload(id, model, when (phase) {
@@ -32,7 +39,7 @@ class TranslationBrowserPresentationTest {
     @Test fun missingOrTruncatedMarianFilesAreNotAvailableFromSavedRegistryMetadata() {
         val root = java.nio.file.Files.createTempDirectory("translation-browser").toFile()
         try {
-            val pair = com.sal7one.transiber.translation.MarianPackage.pairs.first().let { it.copy(parts = it.parts.map { part -> part.copy(bytes = 2) }) }
+            val pair = com.sal7one.transiber.platform.android.resources.translation.MarianPackage.pairs.first().let { it.copy(parts = it.parts.map { part -> part.copy(bytes = 2) }) }
             assertFalse(translationFilesPresent(pair, root))
             pair.parts.forEach { java.io.File(root, it.fileName).writeBytes(byteArrayOf(1, 2)) }
             assertTrue(translationFilesPresent(pair, root))
@@ -41,9 +48,9 @@ class TranslationBrowserPresentationTest {
         } finally { root.deleteRecursively() }
     }
     @Test fun routeDiskBudgetCountsEachAtomicPairOnceRatherThanOncePerFile() {
-        val pair = com.sal7one.transiber.translation.MarianPackage.pairs.first()
+        val pair = com.sal7one.transiber.platform.android.resources.translation.MarianPackage.pairs.first()
         assertEquals(pair.downloadBytes, translationInstallationBytes(pair.parts))
-        val route = com.sal7one.transiber.translation.MarianCascade.routes.first()
+        val route = com.sal7one.transiber.platform.android.registry.translation.MarianCascade.routes.first()
         assertEquals(route.downloadBytes, translationInstallationBytes(route.first.parts + route.second.parts))
         assertEquals(route.downloadBytes, translationInstallationBytes(route.first.parts + route.second.parts + route.first.parts))
     }

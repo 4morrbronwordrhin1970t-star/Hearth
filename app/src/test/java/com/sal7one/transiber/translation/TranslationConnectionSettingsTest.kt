@@ -1,8 +1,12 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationLanguages
+import com.sal7one.transiber.platform.android.protocols.translation.TextTranslationProvider
+import com.sal7one.transiber.platform.android.storage.translation.ConversationTranslationSettings
+
 import android.app.Application
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue

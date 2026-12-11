@@ -1,0 +1,11 @@
+{
+  "origin": "https://pypi.org/project/ufal.udpipe/1.4.0.1/",
+  "archive_sha256": "42b3c19888f3228ffb6d91c0991c949e378c5dafecc12008c089a1f4182357d7",
+  "version": "1.4.0.1",
+  "files": {
+    "udpipe.h": "52a2d329e8e4407fc40d6a4cc7bc6be4435c5e56fea067acebce049987e19101",
+    "udpipe.cpp": "2d91f529e43bd235858daeaa2c1fb1c6e237180e8433adeab2e5f880173cbba5",
+    "LICENSE": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+    "README": "68da9d862946a69c78b9228e310b7322053be491bb10a52e032928823267f6b8"
+  }
+}

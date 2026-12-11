@@ -1,5 +1,11 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.ui.continuous.captions.CaptionOverlayController
+import com.sal7one.transiber.platform.android.storage.captions.CaptionAnchor
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+
 import android.app.Application
 import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +43,8 @@ class CaptionFailurePlacementTest {
                 shadowOf(Looper.getMainLooper()).idle()
                 assertEquals(expected, overlay.config.value)
                 assertEquals(expected, CaptionConfigStore.config(service).first())
-                assertEquals("Provider rejected the test credential", CaptionCaptureService.session.value.error)
-                assertTrue(CaptionCaptureService.session.value.overlayVisible)
+                assertEquals("Provider rejected the test credential", CaptionSessionPort.session.value.error)
+                assertTrue(CaptionSessionPort.session.value.overlayVisible)
             }
         } finally {
             controller.destroy()

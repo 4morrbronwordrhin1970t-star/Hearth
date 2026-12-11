@@ -1,5 +1,8 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkSampleBudget
+import com.sal7one.transiber.features.benchmark.BenchmarkSampleTimeoutException
+
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

@@ -337,7 +337,7 @@ fun HearthTheme(
 ) {
     val baseContext = androidx.compose.ui.platform.LocalContext.current
     val baseConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
-    val localeRevision by com.sal7one.transiber.i18n.AppLocale.revision.collectAsState()
+    val localeRevision by com.sal7one.transiber.platform.android.localization.AppLocale.revision.collectAsState()
     val localizedContext = androidx.compose.runtime.remember(baseContext, baseConfiguration, localeRevision) {
         androidx.core.content.ContextCompat.getContextForLanguage(baseContext)
     }

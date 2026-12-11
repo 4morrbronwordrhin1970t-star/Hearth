@@ -1,5 +1,21 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionDisplay
+import com.sal7one.transiber.features.captions.CaptionPresets
+import com.sal7one.transiber.features.captions.whisperHandlesTarget
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionAnchor
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionFontScale
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSpeakerChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.features.captions.geometry.OverlayOrientation
+
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -250,52 +266,10 @@ class CaptionOverlayConfigTest {
     }
 }
 
-class TranslationLayerTest {
-
-    private val layer = TranslationLayer()
-
-    @Test
-    fun englishIsAvailableTodayViaTheWhisperTask() {
-        assertTrue(layer.isAvailable(TranslationTarget.ENGLISH))
-    }
-
-    @Test
-    fun arabicFailsClosedWithAnActionableReason() {
-        assertFalse(layer.isAvailable(TranslationTarget.ARABIC))
-        val result = layer.translate("hello", TranslationTarget.ARABIC)
-        assertTrue(result is TranslationResult.Unavailable)
-        val reason = (result as TranslationResult.Unavailable).reason
-        // The user must be told what to do, not just "failed".
-        assertTrue(reason.contains("translation model", ignoreCase = true))
-        assertTrue(reason.contains("English", ignoreCase = true))
-    }
-
-    @Test
-    fun emptyInputNeverReachesABackend() {
-        val result = layer.translate("   ", TranslationTarget.ENGLISH)
-        assertTrue(result is TranslationResult.Unavailable)
-    }
-
-    @Test
-    fun whisperTaskIsMarkedAsHandlingEnglishOnly() {
-        assertTrue(TranslationLayer.whisperHandlesTarget(TranslationTarget.ENGLISH))
-        assertFalse(TranslationLayer.whisperHandlesTarget(TranslationTarget.ARABIC))
-    }
-
-    @Test
-    fun aFakeBackendCanBePluggedInForArabic() {
-        val arabic = object : Translator {
-            override fun isAvailable(target: TranslationTarget) = target == TranslationTarget.ARABIC
-            override fun unavailabilityReason(target: TranslationTarget) = "never"
-            override fun translate(text: String, target: TranslationTarget) =
-                TranslationResult.Translated("مرحبا")
-        }
-        val custom = TranslationLayer(backends = listOf(WhisperTaskTranslator(), arabic))
-        assertTrue(custom.isAvailable(TranslationTarget.ARABIC))
-        assertEquals(
-            TranslationResult.Translated("مرحبا"),
-            custom.translate("hello", TranslationTarget.ARABIC),
-        )
+class IntegratedSpeechTranslationTest {
+    @Test fun whisperTaskHandlesEnglishOnly() {
+        assertTrue(whisperHandlesTarget(TranslationTarget.ENGLISH))
+        assertFalse(whisperHandlesTarget(TranslationTarget.ARABIC))
     }
 }
 

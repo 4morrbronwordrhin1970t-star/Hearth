@@ -1,4 +1,6 @@
 package com.sal7one.transiber.downloads
+
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadSpec
 import org.junit.Assert.*
 import org.junit.Test
 class DownloadSpecTest {

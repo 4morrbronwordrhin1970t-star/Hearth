@@ -1,5 +1,11 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadQueuePolicy
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadTransferResult
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.downloads.transferResults
+import com.sal7one.transiber.platform.android.resources.downloads.transferResultsCsv
+
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -1,5 +1,7 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkAudioDurations
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

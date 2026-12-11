@@ -1,5 +1,7 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.ui.resources.ModelSearch
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,6 +1,10 @@
 package com.sal7one.transiber.settings
 
-import com.sal7one.transiber.ocr.OcrCatalog
+import com.sal7one.transiber.ui.settings.hiddenRelevantOcrReaders
+import com.sal7one.transiber.ui.settings.matchesBrowser
+import com.sal7one.transiber.ui.settings.recommendedOcrReader
+
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -40,7 +44,7 @@ class OcrBrowserPresentationTest {
         }
         assertEquals("cjk", recommendedOcrReader("ja", "latin")?.id)
         for (code in listOf("ja", "zh")) assertEquals(OcrCatalog.lineProfile.id, recommendedOcrReader(code, OcrCatalog.lineProfile.id)?.id)
-        for (code in com.sal7one.transiber.ocr.OcrSelection.sourceLanguages) {
+        for (code in com.sal7one.transiber.features.ocr.OcrSelection.sourceLanguages) {
             val reader = checkNotNull(recommendedOcrReader(code, "latin"))
             assertTrue(code in reader.languages)
         }

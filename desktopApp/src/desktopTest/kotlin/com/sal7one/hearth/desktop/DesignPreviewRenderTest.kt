@@ -1,5 +1,9 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.workspace.DesktopUiState
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingState
+import com.sal7one.hearth.desktop.resources.ModelTransfer
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene

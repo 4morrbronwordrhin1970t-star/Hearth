@@ -1,4 +1,7 @@
 package com.sal7one.transiber.voice
+
+import com.sal7one.transiber.platform.android.protocols.speech.RemoteVoiceConnection
+import com.sal7one.transiber.platform.android.protocols.speech.RemoteVoiceProtocol
 import org.junit.Assert.*
 import org.junit.Test
 import okio.Buffer

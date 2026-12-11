@@ -1,6 +1,10 @@
 package com.sal7one.transiber.tv
 
-import com.sal7one.transiber.byok.ByokPolicy
+import com.sal7one.transiber.features.tv.PairingPhase
+import com.sal7one.transiber.features.tv.PhoneSetupProposal
+import com.sal7one.transiber.features.tv.PhoneSetupServer
+
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject

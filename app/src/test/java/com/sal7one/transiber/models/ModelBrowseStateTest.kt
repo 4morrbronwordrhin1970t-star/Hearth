@@ -1,5 +1,7 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.ui.resources.ModelBrowseState
+
 import androidx.compose.runtime.mutableStateOf
 import org.junit.Assert.*
 import org.junit.Test

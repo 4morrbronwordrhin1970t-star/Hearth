@@ -1,11 +1,14 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+import com.sal7one.transiber.ui.resources.modelSpeedReferences
+
 import com.sal7one.common_jni.translation.TranslationCatalog
 import com.sal7one.hearth.core.models.ModelPerformanceCatalog
 import com.sal7one.hearth.core.models.PerformancePlatform
 import com.sal7one.hearth.core.models.PerformanceTask
-import com.sal7one.transiber.translation.MarianPackage
-import com.sal7one.transiber.translation.TranslationOptions
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

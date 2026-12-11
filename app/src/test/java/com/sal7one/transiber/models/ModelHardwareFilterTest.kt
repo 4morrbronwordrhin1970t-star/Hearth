@@ -1,10 +1,15 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+import com.sal7one.transiber.ui.resources.ModelHardwareFilter
+import com.sal7one.transiber.ui.resources.speechGpuPaths
+import com.sal7one.transiber.ui.resources.translationGpuPaths
+
 import com.sal7one.common_jni.translation.Ct2Catalog
-import com.sal7one.transiber.caption.CaptionEngineChoice
-import com.sal7one.transiber.caption.SpeechAccelerationStore
-import com.sal7one.transiber.settings.ct2BrowserMatches
-import com.sal7one.transiber.settings.speechCheckpointGroups
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.SpeechAccelerationStore
+import com.sal7one.transiber.ui.settings.ct2BrowserMatches
+import com.sal7one.transiber.ui.settings.speechCheckpointGroups
 import org.junit.Assert.*
 import org.junit.Test
 

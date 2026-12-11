@@ -1,5 +1,11 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.platform.android.runtime.BenchmarkSessionPort.ACTION_START
+import com.sal7one.transiber.platform.android.runtime.BenchmarkSessionPort.EXTRA_RUN
+
+import com.sal7one.transiber.features.benchmark.BenchmarkRunController
+import com.sal7one.transiber.features.benchmark.BenchmarkRunState
+
 import android.app.*
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -7,7 +13,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import com.sal7one.transiber.MainActivity
 import com.sal7one.transiber.R
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.sample
@@ -15,8 +20,8 @@ import kotlinx.coroutines.flow.sample
 /** User-started on-device experiments, with visible progress and cancellation outside the screen. */
 class BenchmarkRunService : Service() {
     companion object {
-        internal const val ACTION_START = "com.sal7one.transiber.benchmark.START"
-        internal const val EXTRA_RUN = "benchmark-run-id"
+        
+        
         private const val ACTION_STOP = "com.sal7one.transiber.benchmark.STOP"
         private const val CHANNEL = "hearth-benchmarks"
         private const val NOTIFICATION = 8201
@@ -95,7 +100,7 @@ class BenchmarkRunService : Service() {
     }
 
     private fun notification(state: BenchmarkRunState): Notification {
-        val open = PendingIntent.getActivity(this, 8, Intent(this, MainActivity::class.java)
+        val open = PendingIntent.getActivity(this, 8, com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this)
             .putExtra("page", 8).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_tile_captions)

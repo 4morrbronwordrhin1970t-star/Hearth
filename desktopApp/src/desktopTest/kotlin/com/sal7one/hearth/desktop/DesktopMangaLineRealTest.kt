@@ -1,5 +1,8 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingState
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingController
+
 import com.sal7one.hearth.core.CredentialResolver
 import com.sal7one.hearth.core.HearthPipeline
 import com.sal7one.hearth.core.PipelineConfig

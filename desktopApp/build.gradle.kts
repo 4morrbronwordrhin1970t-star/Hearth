@@ -64,6 +64,8 @@ compose.desktop {
                         <string>13.3</string>
                         <key>NSMicrophoneUsageDescription</key>
                         <string>Hearth uses your microphone only when you start speech recognition.</string>
+                        <key>NSCameraUsageDescription</key>
+                        <string>Hearth uses your camera only when you choose to capture an image for text recognition.</string>
                     """.trimIndent()
                 }
             }

@@ -8,8 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sal7one.hearth.core.EngineSelection
-import com.sal7one.hearth.desktop.DesktopModelController
-import com.sal7one.hearth.desktop.DesktopWorkspaceController
+import com.sal7one.hearth.desktop.resources.DesktopModelController
+import com.sal7one.hearth.desktop.features.workspace.DesktopWorkspaceController
 import com.sal7one.hearth.desktop.data.DesktopSetupPackages
 import com.sal7one.hearth.desktop.ui.components.*
 import com.sal7one.hearth.desktop.ui.theme.HearthTheme

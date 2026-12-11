@@ -1,5 +1,11 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionPresets
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.ui.continuous.captions.effectiveSurfaceAlpha
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

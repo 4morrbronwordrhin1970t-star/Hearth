@@ -1,5 +1,12 @@
 package com.sal7one.transiber.conversation
 
+import com.sal7one.transiber.features.conversation.ConversationSession
+import com.sal7one.transiber.features.conversation.ConversationTurn
+import com.sal7one.transiber.features.conversation.TurnStatus
+import com.sal7one.transiber.features.conversation.exportText
+import com.sal7one.transiber.features.conversation.interrupted
+import com.sal7one.transiber.features.conversation.updateTurn
+
 import org.junit.Assert.*
 import org.junit.Test
 

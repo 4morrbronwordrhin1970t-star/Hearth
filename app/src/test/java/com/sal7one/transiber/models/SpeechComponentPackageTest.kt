@@ -1,9 +1,15 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechCatalogInstallations
+import com.sal7one.transiber.platform.android.resources.recognition.SpeechComponent
+import com.sal7one.transiber.platform.android.resources.recognition.SpeechComponentGroup
+import com.sal7one.transiber.platform.android.resources.recognition.SpeechComponentPackage
+import com.sal7one.transiber.platform.android.resources.recognition.SpeechComponents
+
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.caption.LocalSpeechModel
-import com.sal7one.transiber.downloads.DownloadAssets
+import com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModel
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test

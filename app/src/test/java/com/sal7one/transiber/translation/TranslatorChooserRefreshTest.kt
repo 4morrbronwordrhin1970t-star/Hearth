@@ -1,5 +1,13 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
+import com.sal7one.transiber.ui.resources.TranslatorChooser
+import com.sal7one.transiber.ui.resources.installedTranslatorChoices
+
+import com.sal7one.transiber.platform.android.registry.translation.MarianCascade
+import com.sal7one.transiber.platform.android.resources.translation.Ct2Package
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Column
@@ -25,11 +33,11 @@ import com.sal7one.common_jni.model.ModelDigestTrust
 import com.sal7one.common_jni.translation.Ct2Catalog
 import com.sal7one.common_jni.translation.TranslationCatalog
 import com.sal7one.transiber.R
-import com.sal7one.transiber.models.ModelEngineType
-import com.sal7one.transiber.models.ModelRegistry
-import com.sal7one.transiber.preferences.ModelSourceBindings
-import com.sal7one.transiber.preferences.UserPreferences
-import com.sal7one.transiber.settings.SettingsLocation
+import com.sal7one.transiber.platform.android.registry.ModelEngineType
+import com.sal7one.transiber.platform.android.registry.ModelRegistry
+import com.sal7one.transiber.platform.android.storage.ModelSourceBindings
+import com.sal7one.transiber.platform.android.storage.UserPreferences
+import com.sal7one.transiber.ui.settings.SettingsLocation
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import java.io.File
 import java.io.RandomAccessFile

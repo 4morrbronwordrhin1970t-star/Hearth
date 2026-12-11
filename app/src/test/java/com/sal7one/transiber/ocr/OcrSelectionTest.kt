@@ -1,7 +1,16 @@
 package com.sal7one.transiber.ocr
 
-import com.sal7one.transiber.translation.CloudTranslationLanguages
-import com.sal7one.transiber.translation.TranslationOptions
+import com.sal7one.transiber.features.ocr.MangaPageMode
+import com.sal7one.transiber.features.ocr.OcrSelection
+import com.sal7one.transiber.features.ocr.OcrTranslationProblem
+import com.sal7one.transiber.features.ocr.mangaPageMode
+import com.sal7one.transiber.features.ocr.ocrTranslationProblem
+import com.sal7one.transiber.features.ocr.ocrTranslationTargets
+import com.sal7one.transiber.features.ocr.withMangaPageMode
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
+
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationLanguages
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -51,7 +60,7 @@ class OcrSelectionTest {
     @Test fun offlineBuildAndUnknownModelsDoNotAdvertiseUnavailablePacks() {
         val selection=OcrSelection()
         assertTrue(ocrTranslationTargets(selection,TranslationOptions.ML_KIT,null,false).isEmpty())
-        assertEquals(com.sal7one.transiber.translation.PlatformTranslation.available, "ar" in ocrTranslationTargets(selection,TranslationOptions.ML_KIT,null,true))
+        assertEquals(com.sal7one.transiber.platform.android.engines.translation.PlatformTranslation.available, "ar" in ocrTranslationTargets(selection,TranslationOptions.ML_KIT,null,true))
         assertTrue(ocrTranslationTargets(selection,"unknown",null,true).isEmpty())
     }
     @Test fun explicitReaderTranslatorSurvivesCaptionModelAndReaderChanges() {

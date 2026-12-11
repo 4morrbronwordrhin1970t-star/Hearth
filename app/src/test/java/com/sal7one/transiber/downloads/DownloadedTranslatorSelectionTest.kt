@@ -1,10 +1,20 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.features.captions.CaptionTranslationRoute
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.features.captions.captionTranslationRoute
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownloads
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+
 import android.app.Application
 import com.sal7one.common_jni.translation.TranslationCatalog
-import com.sal7one.transiber.caption.*
-import com.sal7one.transiber.preferences.UserPreferences
-import com.sal7one.transiber.translation.LocalTranslationModels
+
+import com.sal7one.transiber.platform.android.storage.UserPreferences
+import com.sal7one.transiber.platform.android.resources.translation.LocalTranslationModels
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -49,7 +59,7 @@ class DownloadedTranslatorSelectionTest {
             assertEquals(before.copy(localTranslationModelId = spec.id, textTranslationProviderId = "local",
                 localTranslationEnabled = true, mode = CaptionMode.TRANSLATE), saved)
             assertEquals(CaptionTranslationRoute.TEXT_TRANSLATOR,
-                captionTranslationRoute(saved, com.sal7one.transiber.byok.CloudConfigStore.SttMode.BATCH))
+                captionTranslationRoute(saved, com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore.SttMode.BATCH))
         } finally { file.delete() }
     }
 

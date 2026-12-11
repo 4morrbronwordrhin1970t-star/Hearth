@@ -1,10 +1,14 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.outputs.speech.toVoiceGender
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.SpeakerGender
+
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
-import com.sal7one.transiber.voice.VoiceGender
-import com.sal7one.transiber.voice.VoiceGenderMapping
+import com.sal7one.transiber.platform.android.storage.voice.VoiceGender
+import com.sal7one.transiber.platform.android.storage.voice.VoiceGenderMapping
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -13,8 +13,8 @@ import androidx.compose.ui.window.rememberDialogState
 import com.sal7one.hearth.core.modules.*
 import com.sal7one.hearth.desktop.data.DesktopExtensionHost
 import com.sal7one.hearth.desktop.data.DesktopExtensionRegistry
-import com.sal7one.hearth.desktop.chooseFile
-import com.sal7one.hearth.desktop.chooseSaveFile
+import com.sal7one.hearth.desktop.platform.files.chooseFile
+import com.sal7one.hearth.desktop.platform.files.chooseSaveFile
 import kotlinx.coroutines.*
 import java.nio.file.Files
 import java.nio.file.Path
@@ -24,6 +24,9 @@ import java.nio.file.StandardCopyOption
 @Composable
 internal fun OfflineExtensionsDialog(
     nativeProviders:suspend ()->List<OfflineProviderBinding<Path>> = {emptyList()},
+    initialLanguage:String?=null,
+    initialFile:Path?=null,initialKind:String?=null,initialProvider:String?=null,
+    onUseText:((String,String?)->Unit)?=null,
     onClose:()->Unit,
 ) {
     DialogWindow(onCloseRequest=onClose,title="Offline tasks & extensions",
@@ -35,6 +38,20 @@ internal fun OfflineExtensionsDialog(
         val state by session.state.collectAsState()
         DisposableEffect(session){onDispose{session.close()}}
         LaunchedEffect(Unit){session.loadNative(nativeProviders)}
+        var attachmentApplied by remember(initialFile){mutableStateOf(false)}
+        LaunchedEffect(state.busy,state.providers,initialFile,initialKind,initialProvider){
+            if(initialFile!=null && !state.busy && !attachmentApplied && state.providers.isNotEmpty()){
+                val match=state.providers.asSequence().filter{it.builtIn && (initialProvider==null || it.key==initialProvider)}.flatMap{binding->
+                    binding.descriptor.operations.asSequence().map{binding to it}
+                }.firstOrNull{(_,op)->op.input=="file" && (initialKind==null || initialKind==op.kind) &&
+                    (op.sources.isEmpty() || initialLanguage in op.sources)}
+                if(match!=null){
+                    session.selectProvider(match.first.key);session.select(match.second)
+                    initialLanguage?.takeIf{it in match.second.sources}?.let(session::setSource)
+                    session.setInput(initialFile);attachmentApplied=true
+                }
+            }
+        }
         val busy=state.busy
         fun open(path:Path,register:Boolean)=session.open{
             val provider=registry.open(path,register)
@@ -46,9 +63,16 @@ internal fun OfflineExtensionsDialog(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text("Offline tasks & extensions",style=MaterialTheme.typography.titleLarge)
                 Text("Installed native models and trusted extensions share one task interface. File recognition can feed translation and speech automatically. External executables run with your account permissions.")
+                if(onUseText!=null)OutlinedButton(enabled=!busy,onClick={
+                    chooseFile(null,"Choose UTF-8 text file",listOf("txt"))?.let{path->scope.launch{
+                        try{onUseText(com.sal7one.hearth.desktop.data.DesktopWorkspaceInputs.text(path,12000),initialLanguage)}
+                        catch(e:CancellationException){throw e}catch(e:Exception){session.error(e.message ?: e.toString())}
+                    }}
+                }){Text("Import text file")}
                 OutlinedButton(enabled=!busy,onClick={session.loadNative(nativeProviders)}){Text("Refresh installed engines")}
                 state.providers.forEach{binding->
-                    OutlinedButton(enabled=!busy,onClick={session.selectProvider(binding.key)}){
+                    OutlinedButton(enabled=!busy,onClick={session.selectProvider(binding.key);initialLanguage?.let{code->if(code in session.state.value.operation?.sources.orEmpty())session.setSource(code)}
+                        if(initialFile!=null && session.state.value.operation?.input=="file")session.setInput(initialFile)}){
                         Text(binding.descriptor.label + if(state.isTrusted(binding)) " · ready" else " · not trusted")
                     }
                 }
@@ -65,7 +89,7 @@ internal fun OfflineExtensionsDialog(
                 state.binding?.let{binding->
                     Text(binding.descriptor.label,style=MaterialTheme.typography.titleMedium)
                     if(!binding.builtIn)Row{Checkbox(state.trusted,session::trust,enabled=!busy);Text("Trust this provider for this session.")}
-                    binding.descriptor.operations.forEach{op->FilterChip(selected=state.operation==op,enabled=!busy,onClick={session.select(op)},label={Text(op.label)})}
+                    binding.descriptor.operations.forEach{op->FilterChip(selected=state.operation==op,enabled=!busy,onClick={session.select(op);if(initialFile!=null&&op.input=="file")session.setInput(initialFile)},label={Text(op.label)})}
                 }
                 state.operation?.let{op->
                     if(op.sources.isNotEmpty()){
@@ -106,7 +130,10 @@ internal fun OfflineExtensionsDialog(
                             session.save{result->withContext(Dispatchers.IO){Files.copy(requireNotNull(result.artifact).toPath(),dest,StandardCopyOption.REPLACE_EXISTING)}}
                         }
                     }){Text("Save output file")}}
-                    if(out.text.isNotBlank())OutlinedButton(enabled=!busy,onClick={session.setText(out.text)}){Text("Use output as next text input")}
+                    if(out.text.isNotBlank()){
+                        if(onUseText!=null)OutlinedButton(enabled=!busy,onClick={onUseText(out.text,state.finalLanguage)}){Text("Use text in translation workspace")}
+                        OutlinedButton(enabled=!busy,onClick={session.setText(out.text)}){Text("Use output as next text input")}
+                    }
                 }
                 state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                 OutlinedButton(onClick=onClose){Text("Close")}

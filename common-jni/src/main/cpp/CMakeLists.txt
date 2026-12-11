@@ -476,3 +476,10 @@ message(STATUS "  TTS:      ${HAS_TTS}")
 message(STATUS "  Marian:   ${HAS_ONNX}")
 message(STATUS "  Capability Mask: ${STT_CAPABILITY_MASK}")
 message(STATUS "========================================")
+
+
+# UDPipe is isolated from ASR/translation and links no network client.
+add_library(hearth_udpipe SHARED syntax/syntax_jni.cpp syntax/vendor/udpipe.cpp)
+target_include_directories(hearth_udpipe PRIVATE syntax/vendor)
+target_compile_options(hearth_udpipe PRIVATE -fvisibility=hidden)
+target_link_options(hearth_udpipe PRIVATE -Wl,--exclude-libs,ALL "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/syntax/exports.map" -Wl,-z,max-page-size=16384)

@@ -1,5 +1,7 @@
 package com.sal7one.transiber.ocr
 
+import com.sal7one.transiber.features.ocr.OcrTranslationWork
+
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch

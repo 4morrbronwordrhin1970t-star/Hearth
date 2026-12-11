@@ -1,5 +1,8 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadBudget
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadResume
+
 import org.junit.Assert.*
 import org.junit.Test
 

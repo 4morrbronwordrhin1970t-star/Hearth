@@ -1,0 +1,312 @@
+[
+  {
+    "id": "workspace",
+    "title": "雙向翻譯工作區",
+    "action": "任一面板輸入或修改文字，另一面板顯示翻譯；交換語言保留原文。",
+    "android": [
+      "TypedTranslateScreen.kt",
+      "TranslationWorkspacePanel.kt",
+      "TypedTranslationController.kt",
+      "ConversationTranslatorSnapshot.kt",
+      "TranslationTaskOwner.kt",
+      "InstalledOfflineTranslator.kt",
+      "WorkspaceInput.kt",
+      "WorkspaceDirection.kt",
+      "TypedTranslationPreferences.kt"
+    ],
+    "desktop": [
+      "TranslationWorkspaceBinding.kt",
+      "TranslateScreen.kt",
+      "TranslationWorkspacePanel.kt",
+      "DesktopWorkspaceController.kt",
+      "HearthPipeline.kt",
+      "DesktopLanguageResources.kt",
+      "DesktopEngines.kt",
+      "WorkspaceTask.kt",
+      "WorkspaceInput.kt"
+    ]
+  },
+  {
+    "id": "recognition",
+    "title": "語音輸入",
+    "action": "按任一面板麥克風，以該語言辨識，原文回填同一側，再走工作區翻譯。",
+    "android": [
+      "TypedTranslateScreen.kt",
+      "CompactResourceChoices.kt",
+      "WorkspaceSpeechRoutes.kt",
+      "ConversationController.kt",
+      "SpeechArtifactCatalog.kt",
+      "LocalWorkGate.kt",
+      "CaptionSpeechAdapter.kt"
+    ],
+    "desktop": [
+      "TranslationWorkspaceBinding.kt",
+      "DesktopLanguageCapabilities.kt",
+      "DesktopWorkspaceController.kt",
+      "DesktopAudio.kt",
+      "HearthPipeline.kt",
+      "DesktopEngines.kt"
+    ]
+  },
+  {
+    "id": "voice",
+    "title": "朗讀與語音資源",
+    "action": "按任一面板朗讀，依面板語言與已選語音合成並播放。",
+    "android": [
+      "TypedTranslateScreen.kt",
+      "CompactVoiceResources.kt",
+      "VoiceSettings.kt",
+      "VoicePlayer.kt",
+      "LocalVoiceFamilies.kt",
+      "TranslationTaskOwner.kt"
+    ],
+    "desktop": [
+      "TranslationWorkspaceBinding.kt",
+      "DesktopLanguageCapabilities.kt",
+      "DesktopWorkspaceController.kt",
+      "HearthPipeline.kt",
+      "DesktopEngines.kt"
+    ]
+  },
+  {
+    "id": "face",
+    "title": "面對面與完整對話",
+    "action": "手機上方面板翻轉180°，不改翻譯方向；可另外開啟保留完整對話的模式。",
+    "android": [
+      "TypedTranslateScreen.kt",
+      "TranslationWorkspacePanel.kt",
+      "ConversationScreen.kt",
+      "ConversationController.kt",
+      "ConversationStore.kt",
+      "TranslationTaskOwner.kt"
+    ],
+    "desktop": [
+      "TranslationWorkspaceBinding.kt",
+      "TranslationWorkspacePanel.kt",
+      "TranslateScreen.kt",
+      "HearthDesktopRoot.kt",
+      "HearthPipeline.kt"
+    ],
+    "desktopNote": "桌面雙向面板支援翻轉、交替輸入及本次對話記錄；不是多人聲紋辨識。"
+  },
+  {
+    "id": "image",
+    "title": "相機／圖片 OCR",
+    "action": "從面板開相機或匯入圖片，辨識文字後回填原面板。",
+    "android": [
+      "CameraTranslateScreen.kt",
+      "CameraOcrController.kt",
+      "CompactOcrResources.kt",
+      "ConversationTranslatorSnapshot.kt",
+      "TranslationTaskOwner.kt"
+    ],
+    "desktop": [
+      "OfflineExtensionsDialog.kt",
+      "DesktopOfflineProviders.kt",
+      "OfflineTaskSession.kt",
+      "OfflineTaskService.kt",
+      "TranslationWorkspaceBinding.kt",
+      "ReadingScreen.kt",
+      "DesktopMediaDecoder.kt",
+      "media_windows.cpp",
+      "media_macos.mm",
+      "camera_windows.h",
+      "camera_macos.h",
+      "WorkspaceLanguageResources.kt",
+      "HearthPipeline.kt"
+    ],
+    "desktopNote": "面板相機拍照及圖片匯入走同一辨識任務；Windows / macOS 原生相機實作已接入，尚未實機執行。"
+  },
+  {
+    "id": "files",
+    "title": "檔案任務",
+    "action": "文字直接讀入；其他支援格式走原生／外部提供者任務，可將文字結果回填。",
+    "android": [
+      "TypedTranslateScreen.kt",
+      "OfflineExtensionsPanel.kt",
+      "AndroidOfflineProviders.kt",
+      "OfflineTaskSession.kt",
+      "OfflineTaskService.kt",
+      "OfflineTaskContract.kt",
+      "TranslationTaskOwner.kt"
+    ],
+    "desktop": [
+      "TranslationWorkspaceBinding.kt",
+      "DesktopWorkspaceInputs.kt",
+      "OfflineExtensionsDialog.kt",
+      "DesktopOfflineProviders.kt",
+      "OfflineTaskSession.kt",
+      "OfflineTaskService.kt",
+      "DesktopMediaDecoder.kt",
+      "HearthPipeline.kt"
+    ]
+  },
+  {
+    "id": "captions",
+    "title": "即時字幕",
+    "action": "持續收音、辨識、翻譯及顯示字幕，保留可用的原文。",
+    "android": [
+      "CaptionHome.kt",
+      "CaptionCaptureService.kt",
+      "CaptionEngineController.kt",
+      "CaptionTranslationBridge.kt",
+      "CaptionOverlayWindow.kt",
+      "TranslationTaskOwner.kt",
+      "CaptionSpeechAdapter.kt"
+    ],
+    "desktop": [
+      "CaptionsScreen.kt",
+      "DesktopWorkspaceController.kt",
+      "HearthPipeline.kt",
+      "DesktopEngines.kt"
+    ]
+  },
+  {
+    "id": "screen",
+    "title": "螢幕翻譯",
+    "action": "以擷取畫面及 OCR 取得文字、翻譯並依區域顯示。",
+    "android": [
+      "ReadingOverlayService.kt",
+      "ReadingContent.kt",
+      "ReadingTranslationView.kt",
+      "CameraOcrController.kt",
+      "ConversationTranslatorSnapshot.kt",
+      "TranslationTaskOwner.kt"
+    ],
+    "desktop": [
+      "ReadingScreen.kt",
+      "DesktopReadingController.kt",
+      "DesktopScreenReading.kt",
+      "DesktopReadingService.kt",
+      "DesktopScreenCapture.kt",
+      "HearthPipeline.kt"
+    ]
+  },
+  {
+    "id": "language",
+    "title": "語言與模型路由",
+    "action": "語言目錄包含可取得模型，已安裝與否另外判定；以直接模型或中轉組合滿足方向。",
+    "android": [
+      "TranslationModelRegistry.kt",
+      "TranslationLanguageSetup.kt",
+      "LanguagePreparation.kt",
+      "TranslationLanguagePlan.kt",
+      "OfflineTranslationRoutes.kt",
+      "ResourceManager.kt",
+      "ModelDescriptor.kt",
+      "LanguageRegistry.kt",
+      "CapabilityRouter.kt",
+      "ResourceCoordinator.kt",
+      "TypedTranslationPreferences.kt",
+      "CompactResourceChoices.kt"
+    ],
+    "desktop": [
+      "DesktopLanguageResources.kt",
+      "DesktopLanguageCapabilities.kt",
+      "DesktopModelController.kt",
+      "TranslationLanguagePlan.kt",
+      "OfflineTranslationRoutes.kt",
+      "ModelDescriptor.kt",
+      "LanguageRegistry.kt",
+      "CapabilityRouter.kt",
+      "DesktopCapabilityInventory.kt",
+      "WorkspaceLanguageResources.kt",
+      "ResourceCoordinator.kt",
+      "WorkspaceDirection.kt"
+    ]
+  },
+  {
+    "id": "resources",
+    "title": "資源與批次下載",
+    "action": "共同清點模型、下載狀態及安裝狀態，按所選語言合併資產並預算空間。",
+    "android": [
+      "ModelsScreen.kt",
+      "CompactResourceLibrary.kt",
+      "ResourceManager.kt",
+      "ResourceInventory.kt",
+      "ResourceBatch.kt",
+      "DownloadAssets.kt",
+      "FileDownloads.kt",
+      "DownloadService.kt",
+      "DownloadsScreen.kt",
+      "LocalModuleArchive.kt"
+    ],
+    "desktop": [
+      "ModelsScreen.kt",
+      "DesktopModelController.kt",
+      "DesktopModelLibrary.kt",
+      "ResourceBatch.kt",
+      "DownloadsScreen.kt",
+      "LocalModuleArchive.kt",
+      "LanguageResourceBrowser.kt",
+      "DesktopCapabilityInventory.kt",
+      "ResourceInventory.kt",
+      "WorkspaceLanguageResources.kt"
+    ]
+  },
+  {
+    "id": "settings",
+    "title": "設定與進階管理",
+    "action": "主入口只有翻譯與設定，語言資源、下載、外觀及原有進階設定由此進入。",
+    "android": [
+      "MainActivity.kt",
+      "AppNavigation.kt",
+      "settings_screen.kt",
+      "SettingsDirectory.kt"
+    ],
+    "desktop": [
+      "HearthDesktopRoot.kt",
+      "TopBar.kt",
+      "AppearanceScreen.kt",
+      "SettingsShell.kt"
+    ]
+  },
+  {
+    "id": "theme",
+    "title": "原作者視覺元件",
+    "action": "面板和操作元件沿用各平台的既有 Compose 主題與組件。",
+    "android": [
+      "AppDesign.kt",
+      "FeatureBackdrop.kt",
+      "TranslationWorkspacePanel.kt"
+    ],
+    "desktop": [
+      "HearthTheme.kt",
+      "TranslationWorkspacePanel.kt",
+      "AppearanceScreen.kt"
+    ]
+  },
+  {
+    "id": "history",
+    "title": "記錄及診斷",
+    "action": "原有字幕歷史與效能工具保留在管理區，不增設主頁入口。",
+    "android": [
+      "CaptionHistoryScreen.kt",
+      "CaptionHistoryRepository.kt",
+      "BenchmarkRunController.kt",
+      "BenchmarkRunService.kt"
+    ],
+    "desktop": [
+      "CaptionsScreen.kt",
+      "DesktopWorkspaceController.kt"
+    ],
+    "desktopNote": "此處為桌面目前的字幕工作階段；不是手機歷史與效能測試的完整桌面移植。"
+  },
+  {
+    "id": "integration",
+    "title": "外部整合",
+    "action": "保留原有桌面 loopback／OBS 與檔案提供者能力。",
+    "android": [
+      "OfflineExtensionsPanel.kt",
+      "AndroidOfflineProviders.kt",
+      "OfflineTaskService.kt"
+    ],
+    "desktop": [
+      "IntegrationsScreen.kt",
+      "DesktopWorkspaceController.kt",
+      "DesktopIntegrationServer.kt",
+      "DesktopOfflineProviders.kt",
+      "OfflineTaskService.kt"
+    ]
+  }
+]

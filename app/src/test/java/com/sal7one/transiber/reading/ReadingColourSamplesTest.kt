@@ -1,10 +1,13 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.ui.continuous.screen.ReadingColourSamples
+import com.sal7one.transiber.ui.continuous.screen.ReadingSampledColours
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import com.sal7one.transiber.ocr.PixelCrop
+import com.sal7one.transiber.features.ocr.PixelCrop
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith

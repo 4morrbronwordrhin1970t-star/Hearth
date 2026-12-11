@@ -1,5 +1,11 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingController
+import com.sal7one.hearth.desktop.features.screen.DesktopScreenRegion
+import com.sal7one.hearth.desktop.features.screen.DesktopScreenReadingController
+import com.sal7one.hearth.desktop.features.screen.readingFrameSignature
+import com.sal7one.hearth.desktop.features.screen.readingFrameChanged
+
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.core.vision.*
 import com.sal7one.hearth.desktop.platform.downsampleScreenImage

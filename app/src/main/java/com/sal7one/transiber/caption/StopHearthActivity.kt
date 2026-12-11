@@ -5,7 +5,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.content.Context
 import android.os.Bundle
-import com.sal7one.transiber.reading.ReadingOverlayService
+import com.sal7one.transiber.platform.android.runtime.ReadingSessionPort
 
 /** Emergency TV launcher action: no overlay interaction, capture consent or engine startup. */
 class StopHearthActivity : Activity() {
@@ -25,6 +25,6 @@ internal fun Activity.stopAndCloseHearth() {
 internal fun stopHearthSessions(context: Context) {
     // stopService is also safe when idle: never create an engine just to send it STOP.
     // Both services release capture, overlay windows and speech in onDestroy.
-    context.stopService(Intent(context, CaptionCaptureService::class.java))
-    context.stopService(Intent(context, ReadingOverlayService::class.java))
+    context.stopService(com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.intent(context))
+    context.stopService(com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.intent(context))
 }

@@ -1,7 +1,14 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.features.screen.ReadingOverlaySettings
+import com.sal7one.transiber.inputs.screen.ReadingMotionExclusion
+import com.sal7one.transiber.inputs.screen.ReadingMotionExclusions
+import com.sal7one.transiber.platform.android.storage.screen.ReadingOverlayPreferences
+import com.sal7one.transiber.ui.continuous.screen.ReadingBoxPreset
+import com.sal7one.transiber.ui.continuous.screen.withReadingAppearance
+
 import android.app.Application
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -52,7 +59,7 @@ class ReadingOverlayPreferencesTest {
 
     @Test fun ignoredAreasPersistAcrossReaderRecreationAndOrdinaryOptionUpdatesAndCanBeCleared() = runBlocking {
         val store = ReadingOverlayPreferences(context)
-        val area = checkNotNull(ReadingMotionExclusion.fromCrop(com.sal7one.transiber.ocr.PixelCrop(10, 800, 1050, 960), 1080, 2400))
+        val area = checkNotNull(ReadingMotionExclusion.fromCrop(com.sal7one.transiber.features.ocr.PixelCrop(10, 800, 1050, 960), 1080, 2400))
         store.update { it.copy(mode = "page", motionExclusions = listOf(area)) }
         store.update { it.copy(textSizeSp = 25f, passThrough = false) }
         val restored = ReadingOverlayPreferences(context).read()

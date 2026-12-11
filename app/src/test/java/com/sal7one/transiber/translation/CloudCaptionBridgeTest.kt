@@ -1,7 +1,14 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationConnection
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationLanguages
+import com.sal7one.transiber.platform.android.protocols.translation.TextTranslationProvider
+
+import com.sal7one.transiber.platform.android.engines.translation.CloudTextTranslator
+import com.sal7one.transiber.platform.android.engines.translation.TranslationHttpTransport
+
 import com.sal7one.common_jni.translation.CaptionTranslationBridge
-import com.sal7one.transiber.byok.ByokPolicy
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
 import kotlinx.coroutines.*
 import okhttp3.*
 import okhttp3.ResponseBody.Companion.toResponseBody

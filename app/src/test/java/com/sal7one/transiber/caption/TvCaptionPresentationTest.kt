@@ -1,5 +1,22 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionDisplay
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.features.captions.CaptionReadingSnapshot
+import com.sal7one.transiber.features.captions.CaptionTextRole
+import com.sal7one.transiber.platform.android.storage.captions.CaptionAnchor
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.ui.continuous.captions.tvCaptionText
+import com.sal7one.transiber.features.captions.geometry.OverlayOrientation
+import com.sal7one.transiber.features.captions.geometry.OverlayViewport
+import com.sal7one.transiber.features.captions.geometry.nudgeOverlay
+import com.sal7one.transiber.features.captions.geometry.overlayHeightPx
+import com.sal7one.transiber.features.captions.geometry.placeOverlay
+import com.sal7one.transiber.features.captions.geometry.resetOverlayPresentation
+
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import org.junit.Assert.*
 import org.junit.Test

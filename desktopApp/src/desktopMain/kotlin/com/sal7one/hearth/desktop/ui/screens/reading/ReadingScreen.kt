@@ -30,8 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.sal7one.hearth.core.vision.OcrRect
 import com.sal7one.hearth.core.vision.MangaArtifacts
-import com.sal7one.hearth.desktop.DesktopReadingState
-import com.sal7one.hearth.desktop.DesktopScreenReadingState
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingState
+import com.sal7one.hearth.desktop.features.screen.DesktopScreenReadingState
 import com.sal7one.hearth.desktop.ui.components.*
 import com.sal7one.hearth.desktop.ui.language.LanguageOption
 import com.sal7one.hearth.desktop.ui.language.LanguagePicker

@@ -1,5 +1,8 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.ui.benchmark.benchmarkAttemptPresetSeconds
+import com.sal7one.transiber.ui.benchmark.benchmarkAttemptTimeoutPresets
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

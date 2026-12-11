@@ -1,5 +1,9 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingAdmission
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingController
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingService
+
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.core.vision.*
 import com.sal7one.hearth.integration.*

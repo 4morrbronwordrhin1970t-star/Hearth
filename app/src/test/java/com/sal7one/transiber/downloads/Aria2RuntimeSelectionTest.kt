@@ -1,5 +1,8 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.Aria2Runtime
+import com.sal7one.transiber.platform.android.resources.downloads.selectAria2Runtime
+
 import com.sal7one.hearth.core.downloads.Aria2ProbeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking

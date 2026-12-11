@@ -1,5 +1,7 @@
 package com.sal7one.transiber.byok
 
+import com.sal7one.transiber.platform.android.engines.cloud.SonioxTranscript
+
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test

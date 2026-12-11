@@ -2,11 +2,14 @@
 #import <Foundation/Foundation.h>
 #include "wav_output.h"
 #include <memory>
+#include <cstring>
+#include "camera_macos.h"
 
 int main(int argc, char** argv) {
     @autoreleasepool {
         if (argc!=3) { std::fprintf(stderr,"Usage: hearth-media-decode input output.wav\n"); return 2; }
         try {
+            if(std::strcmp(argv[1],"--capture-photo")==0){capture_camera_photo(argv[2]);return 0;}
             NSURL* url=[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]]];
             AVURLAsset* asset=[AVURLAsset URLAssetWithURL:url options:@{AVURLAssetPreferPreciseDurationAndTimingKey:@NO}];
             AVAssetTrack* track=[[asset tracksWithMediaType:AVMediaTypeAudio] firstObject];

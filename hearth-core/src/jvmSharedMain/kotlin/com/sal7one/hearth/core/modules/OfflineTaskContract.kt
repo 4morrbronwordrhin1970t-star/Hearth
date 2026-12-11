@@ -61,3 +61,13 @@ fun outputLanguage(op: Protocol.Operation,source: String,target: String): String
         OfflineTaskKind.TRANSLATION -> target.takeIf(::explicit)
         else -> null
     }
+
+
+/** Real stage state is emitted at adapter boundaries, never guessed from elapsed time. */
+enum class OfflineStageStatus { PENDING, RUNNING, COMPLETE, FAILED, CANCELLED }
+data class OfflineStageProgress(val label:String,val kind:OfflineTaskKind,val language:String,
+    val status:OfflineStageStatus=OfflineStageStatus.PENDING,val text:String="",val error:String?=null)
+data class OfflineTaskExecution(val id:String,val stages:List<OfflineStageProgress>,val started:Long,
+    val finished:Boolean=false,val error:String?=null){
+    val successful get()=finished && error==null && stages.all{it.status==OfflineStageStatus.COMPLETE}
+}

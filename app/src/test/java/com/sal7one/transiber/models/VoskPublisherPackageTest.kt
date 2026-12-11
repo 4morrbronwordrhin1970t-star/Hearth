@@ -1,5 +1,9 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.recognition.VoskDownload
+import com.sal7one.transiber.platform.android.registry.recognition.VoskDownloads
+import com.sal7one.transiber.platform.android.resources.recognition.VoskPublisherPackage
+
 import com.sal7one.common_jni.model.ModelIntegrity
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream

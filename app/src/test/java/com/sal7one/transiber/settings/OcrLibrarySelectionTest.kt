@@ -1,5 +1,7 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.SettingsOcrLocalUi
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Column
@@ -15,11 +17,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
-import com.sal7one.transiber.ocr.OcrLanguageControls
-import com.sal7one.transiber.ocr.OcrPreferences
-import com.sal7one.transiber.ocr.OcrSelection
-import com.sal7one.transiber.ocr.rememberOcrPreferences
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.ui.workspace.camera.OcrLanguageControls
+import com.sal7one.transiber.platform.android.storage.ocr.OcrPreferences
+import com.sal7one.transiber.features.ocr.OcrSelection
+import com.sal7one.transiber.ui.workspace.camera.rememberOcrPreferences
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals

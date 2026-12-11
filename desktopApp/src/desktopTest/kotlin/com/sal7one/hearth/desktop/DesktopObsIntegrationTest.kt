@@ -1,5 +1,8 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.workspace.IntegrationView
+import com.sal7one.hearth.desktop.features.workspace.DesktopUiState
+
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density

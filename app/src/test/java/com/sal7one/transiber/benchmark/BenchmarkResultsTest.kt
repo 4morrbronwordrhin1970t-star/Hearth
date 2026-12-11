@@ -1,5 +1,8 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkResults
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkResult
+
 import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Rule

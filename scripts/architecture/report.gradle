@@ -1,0 +1,30 @@
+// Apply with: ./gradlew -I scripts/architecture/report.gradle architectureReport
+// Strict mode: ./gradlew -I scripts/architecture/report.gradle architectureCheck
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def app = root.findProject(':app')
+    if (app == null) return
+    def libraries = [':common-jni', ':hearth-core', ':hearth-tts', ':hearth-onnx-runtime'].collect { root.findProject(it) }.findAll { it != null }
+    def variant = root.findProperty('hearthArchitectureVariant')?.toString() ?: 'foss'
+    if (!(variant in ['foss','play'])) throw new GradleException('hearthArchitectureVariant must be foss or play')
+    def cap = variant.capitalize() + 'Qa'
+    ['architectureReport','architectureCheck'].each { name ->
+        root.tasks.register(name, Exec) {
+            group = 'verification'
+            description = 'Generate and verify the architecture from the current compiled source tree'
+            dependsOn app.tasks.named("compile${cap}Kotlin")
+            libraries.each { lib -> dependsOn lib.tasks.named('bundleLibCompileToJarRelease') }
+            doFirst {
+                def out = root.layout.buildDirectory.dir('architecture').get().asFile
+                def argv = ['python3', root.file('scripts/architecture/inspect.py').absolutePath,
+                            '--variant', variant, '--out', out.absolutePath,
+                            '--classes', new File(app.layout.buildDirectory.get().asFile,"tmp/kotlin-classes/${variant}Qa").absolutePath]
+                libraries.each { lib ->
+                    argv += ['--classes', new File(lib.layout.buildDirectory.get().asFile,'intermediates/compile_library_classes_jar/release/bundleLibCompileToJarRelease/classes.jar').absolutePath]
+                }
+                if (name == 'architectureCheck') argv += '--strict'
+                commandLine argv
+            }
+        }
+    }
+}

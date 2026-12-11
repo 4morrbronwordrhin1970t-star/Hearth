@@ -1,6 +1,10 @@
 package com.sal7one.transiber.caption
 
-import com.sal7one.transiber.ui.state.ScreenState
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.features.captions.captionScreenState
+
+import com.sal7one.transiber.application.state.ScreenState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

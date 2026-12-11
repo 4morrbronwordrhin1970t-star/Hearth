@@ -1,5 +1,7 @@
 package com.sal7one.transiber.extensions
 
+import com.sal7one.transiber.platform.android.extensions.AndroidExtensionHost
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,9 +14,9 @@ import com.sal7one.common_jni.translation.Ct2Archive
 import com.sal7one.common_jni.translation.Ct2Catalog
 import com.sal7one.common_jni.translation.Ct2TranslationSession
 import com.sal7one.common_jni.speech.TranslationDirection
-import com.sal7one.transiber.ocr.OcrModels
-import com.sal7one.transiber.ocr.OcrCatalog
-import com.sal7one.transiber.translation.Ct2Package
+import com.sal7one.transiber.platform.android.resources.ocr.OcrModels
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
+import com.sal7one.transiber.platform.android.resources.translation.Ct2Package
 import com.sal7one.common_jni.engine.whisper.WhisperEngine
 import com.sal7one.common_jni.model.SttConfig
 import com.sal7one.common_jni.model.LanguageConfig

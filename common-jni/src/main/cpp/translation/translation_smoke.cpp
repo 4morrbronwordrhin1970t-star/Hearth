@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
    return 0;
   }
   if ((argc < 6 || argc > 8) || std::string(argv[2]) != "--stream")
-   throw std::invalid_argument("Usage: translation_smoke MODEL.gguf --stream THREADS GPU_LAYERS NUL-DELIMITED-STDIN [STOP-ON-ERROR] [RAW-PROMPT|EURO-PROMPT|RIVA-PROMPT]");
+   throw std::invalid_argument("Usage: translation_smoke MODEL.gguf --stream THREADS GPU_LAYERS NUL-DELIMITED-STDIN [STOP-ON-ERROR] [RAW-PROMPT|EURO-PROMPT|RIVA-PROMPT|QWEN-UNDERSTANDING]");
   const int threads = std::max(1, std::stoi(argv[3]));
   const int gpuLayers = std::max(0, std::stoi(argv[4]));
   if (std::string(argv[5]) != "NUL-DELIMITED-STDIN") throw std::invalid_argument("Invalid stream marker");
@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
    else if (std::string(argv[i]) == "RAW-PROMPT") promptMode = 1;
    else if (std::string(argv[i]) == "EURO-PROMPT") promptMode = 2;
    else if (std::string(argv[i]) == "RIVA-PROMPT") promptMode = 3;
+   else if (std::string(argv[i]) == "QWEN-UNDERSTANDING") promptMode = 4;
    else throw std::invalid_argument("Invalid stream option");
   }
   const auto loadStart = std::chrono::steady_clock::now();

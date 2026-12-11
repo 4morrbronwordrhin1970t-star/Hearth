@@ -1,5 +1,8 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.isSafeModelSourceUrl
+import com.sal7one.transiber.platform.android.registry.modelSourceBrowserUrl
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals

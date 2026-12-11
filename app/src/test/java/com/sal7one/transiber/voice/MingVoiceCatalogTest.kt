@@ -1,5 +1,9 @@
 package com.sal7one.transiber.voice
 
+import com.sal7one.transiber.platform.android.registry.speech.LocalVoiceFamilies
+import com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog
+import com.sal7one.transiber.platform.android.runtime.MingLocalFeature
+
 import com.sal7one.hearth.tts.ming.MingCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

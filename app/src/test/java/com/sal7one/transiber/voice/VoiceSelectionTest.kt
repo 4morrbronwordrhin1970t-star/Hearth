@@ -1,4 +1,7 @@
 package com.sal7one.transiber.voice
+
+import com.sal7one.transiber.platform.android.registry.speech.VoicePlaybackMode
+import com.sal7one.transiber.platform.android.registry.speech.VoiceSelection
 import org.junit.Assert.*
 import org.junit.Test
 class VoiceSelectionTest {

@@ -6,7 +6,7 @@ import com.sal7one.hearth.core.EngineSelection
 import com.sal7one.hearth.core.PipelineStage
 import com.sal7one.hearth.core.models.ModelPerformanceCatalog
 import com.sal7one.hearth.core.models.PerformancePlatform
-import com.sal7one.hearth.desktop.ModelTransfer
+import com.sal7one.hearth.desktop.resources.ModelTransfer
 import com.sal7one.hearth.desktop.data.DesktopModelCard
 import com.sal7one.hearth.desktop.data.DesktopModelStatus
 import com.sal7one.hearth.desktop.selection

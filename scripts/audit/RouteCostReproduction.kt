@@ -1,5 +1,7 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.hearth.core.routing.TranslationLanguagePlan
+
 import com.sal7one.hearth.core.OfflineTranslationRoutes as Routes
 
 /** Regression target: download cost must count each distinct model once per plan. */

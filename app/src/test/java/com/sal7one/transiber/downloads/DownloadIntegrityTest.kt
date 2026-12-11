@@ -1,5 +1,8 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAsset
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadIntegrity
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows

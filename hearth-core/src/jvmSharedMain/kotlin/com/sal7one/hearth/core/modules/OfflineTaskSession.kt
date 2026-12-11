@@ -9,8 +9,11 @@ import kotlinx.coroutines.flow.asStateFlow
 class OfflineTaskSession<F>(private val scope: CoroutineScope, private val service: OfflineTaskService<F> = OfflineTaskService()) : AutoCloseable {
     private val mutable=MutableStateFlow(OfflineTaskState<F>())
     val state=mutable.asStateFlow()
+    private val queue=com.sal7one.hearth.core.tasks.TaskQueue(1)
     private var job: Job?=null
     private var closed=false
+    private data class Frozen<F>(val plan:List<OfflineTaskStep<F>>,val input:F?,val text:String,val trusted:Set<String>)
+    private var frozen:Frozen<F>?=null
     private fun edit(change: (OfflineTaskState<F>)->OfflineTaskState<F>) {
         if(!closed && job==null) mutable.value=change(mutable.value).validFollowups()
     }
@@ -54,7 +57,7 @@ class OfflineTaskSession<F>(private val scope: CoroutineScope, private val servi
     private fun launch(block:suspend ()->Unit) {
         if(closed || job!=null)return
         mutable.value=mutable.value.copy(busy=true,error=null)
-        val next=scope.launch(start=CoroutineStart.LAZY) {
+        val next=queue.create(scope) {
             try {block()}
             catch(e:CancellationException){throw e}
             catch(e:Exception){if(!closed)mutable.value=mutable.value.copy(error=e.message ?: e.toString())}
@@ -89,12 +92,64 @@ class OfflineTaskSession<F>(private val scope: CoroutineScope, private val servi
         val before=mutable.value
         if(!before.canRun)return
         val plan=before.plan()
-        launch {
+        val request=Frozen(plan,if(before.operation?.input=="file")before.input else null,before.text,before.trustedKeys)
+        frozen=request
+        val execution=OfflineTaskExecution(java.util.UUID.randomUUID().toString(),plan.map{step->
+            OfflineStageProgress(step.operation.label,step.operation.taskKind(),
+                outputLanguage(step.operation,step.source,step.target) ?: step.target)
+        },System.currentTimeMillis())
+        execute(request,execution,0,request.text)
+    }
+
+    /** Resume from the failed stage with the exact completed text, not another OCR/ASR pass. */
+    fun retryFailed(){
+        if(closed || job!=null)return
+        val request=frozen ?: return
+        val old=mutable.value.execution ?: return
+        if(!old.finished || old.successful)return
+        val index=old.stages.indexOfFirst{it.status!=OfflineStageStatus.COMPLETE}.takeIf{it>=0} ?: return
+        val value=if(index==0)request.text else old.stages[index-1].text
+        if(index>0 && value.isBlank())return
+        val reset=old.copy(finished=false,error=null,stages=old.stages.mapIndexed{i,stage->
+            if(i<index)stage else stage.copy(status=OfflineStageStatus.PENDING,text="",error=null)
+        })
+        execute(request,reset,index,value)
+    }
+
+    private fun execute(request:Frozen<F>,execution:OfflineTaskExecution,offset:Int,text:String){
+        if(closed || job!=null)return
+        mutable.value=mutable.value.copy(execution=execution)
+        launch{
             releaseOutput()
-            val result=service.run(plan,if(before.operation?.input=="file")before.input else null,before.text,before.trustedKeys)
-            if(closed || !currentCoroutineContext().isActive) {result.close();currentCoroutineContext().ensureActive()}
-            else mutable.value=mutable.value.copy(output=result)
+            fun update(index:Int,status:OfflineStageStatus,value:String,error:String?){
+                if(closed)return
+                val current=mutable.value.execution ?: return
+                if(current.id!=execution.id)return
+                mutable.value=mutable.value.copy(execution=current.copy(stages=current.stages.mapIndexed{i,stage->
+                    if(i==offset+index)stage.copy(status=status,text=value,error=error)else stage
+                }))
+            }
+            try{
+                val result=service.run(request.plan.drop(offset),if(offset==0)request.input else null,text,request.trusted,::update)
+                if(closed || !currentCoroutineContext().isActive){result.close();currentCoroutineContext().ensureActive()}
+                else {
+                    val earlier=execution.stages.take(offset).filter{it.text.isNotBlank()}.map{OfflineStageText(it.label,it.text)}
+                    val merged=if(earlier.isEmpty())result else OfflineTaskResult(earlier+result.stages,result)
+                    mutable.value=mutable.value.copy(output=merged,execution=mutable.value.execution?.copy(finished=true))
+                }
+            }catch(e:CancellationException){
+                finishExecution(execution.id,null,true);throw e
+            }catch(e:Exception){finishExecution(execution.id,e.message ?: e.toString(),false);throw e}
+            catch(e:LinkageError){finishExecution(execution.id,e.message ?: e.toString(),false);throw e}
         }
+    }
+    private fun finishExecution(id:String,error:String?,cancelled:Boolean){
+        if(closed)return
+        val current=mutable.value.execution?.takeIf{it.id==id} ?: return
+        val index=current.stages.indexOfFirst{it.status!=OfflineStageStatus.COMPLETE}
+        mutable.value=mutable.value.copy(execution=current.copy(finished=true,error=error,stages=current.stages.mapIndexed{i,s->
+            if(i==index)s.copy(status=if(cancelled)OfflineStageStatus.CANCELLED else OfflineStageStatus.FAILED,error=error)else s
+        }))
     }
     fun save(write:suspend (OfflineTaskResult)->Unit) {
         val output=mutable.value.output ?: return

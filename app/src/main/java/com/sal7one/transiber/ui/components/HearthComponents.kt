@@ -1,6 +1,10 @@
 package com.sal7one.transiber.ui.components
 
-import com.sal7one.transiber.i18n.*
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.ui.i18n.label
+import com.sal7one.transiber.platform.android.localization.uiText
+import com.sal7one.transiber.ui.i18n.rememberUiText
+
 
 import com.sal7one.transiber.ui.theme.glassPanel
 import androidx.compose.foundation.BorderStroke

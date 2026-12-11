@@ -1,5 +1,7 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.resources.translation.Ct2Package
+
 import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
@@ -9,17 +11,17 @@ import com.sal7one.common_jni.translation.Ct2Catalog
 import com.sal7one.common_jni.translation.Ct2DownloadArchive
 import com.sal7one.common_jni.translation.Ct2File
 import com.sal7one.common_jni.translation.Ct2ModelSpec
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.caption.CaptionConfigStore
-import com.sal7one.transiber.caption.CaptionEngineChoice
-import com.sal7one.transiber.caption.CaptionMode
-import com.sal7one.transiber.caption.CaptionOverlayConfig
-import com.sal7one.transiber.caption.TranslationTarget
-import com.sal7one.transiber.downloads.DownloadAssets
-import com.sal7one.transiber.downloads.DownloadSpec
-import com.sal7one.transiber.downloads.FileDownload
-import com.sal7one.transiber.downloads.FileDownloads
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadSpec
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownloads
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File

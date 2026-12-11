@@ -1,5 +1,24 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.runtime.DownloadSessionPort
+
+import com.sal7one.transiber.platform.android.resources.downloads.Aria2Backend
+import com.sal7one.transiber.platform.android.resources.downloads.Aria2RuntimeSelection
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAsset
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadBudget
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadHealth
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadIntegrity
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadQueuePolicy
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadQueuePreferences
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadRangeMap
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadResume
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadSpec
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadStorage
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadWorkSlots
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownloads
+import com.sal7one.transiber.platform.android.resources.downloads.selectAria2Runtime
+
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
@@ -12,7 +31,6 @@ import android.system.Os
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
-import com.sal7one.transiber.MainActivity
 import com.sal7one.hearth.core.downloads.Aria2Request
 import com.sal7one.hearth.core.downloads.Aria2Transfer
 import kotlinx.coroutines.*
@@ -41,7 +59,7 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?) = null
     override fun onCreate() {
         super.onCreate()
-        running = true
+        DownloadSessionPort.running = true
         downloads = FileDownloads(applicationContext)
         settings = DownloadQueuePreferences(applicationContext)
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Model and file downloads", NotificationManager.IMPORTANCE_LOW))
@@ -72,7 +90,7 @@ class DownloadService : Service() {
                     if (queueChanged) {
                         queueChanged = false
                         downloads.pendingIds().forEach { id ->
-                        if (jobs.containsKey(id)) return@forEach
+                        if (DownloadSessionPort.jobs.containsKey(id)) return@forEach
                         val task = launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
                             try { runDownload(id) }
                             catch (e: CancellationException) {
@@ -88,9 +106,9 @@ class DownloadService : Service() {
                                 if (downloads.record(id) == null) { stagingFile(id).delete(); File(stagingFile(id).path + ".aria2").delete() }
                             }
                         }
-                        jobs[id] = task
+                        DownloadSessionPort.jobs[id] = task
                         task.invokeOnCompletion {
-                            jobs.remove(id, task)
+                            DownloadSessionPort.jobs.remove(id, task)
                             // A quick Pause → Resume can requeue an item while its old
                             // network call is still shutting down. Start its new generation.
                             if (downloads.record(id)?.optString("phase") == "Waiting") queueChanged = true
@@ -99,7 +117,7 @@ class DownloadService : Service() {
                         task.start()
                         }
                     }
-                    if (jobs.isEmpty()) {
+                    if (DownloadSessionPort.jobs.isEmpty()) {
                         if (downloads.pendingIds().isEmpty()) break
                         // A record can arrive before its service-start command (or
                         // that command can fail). Never park with unstarted work.
@@ -121,16 +139,16 @@ class DownloadService : Service() {
         val record = downloads.record(id) ?: return
         if (record.optString("phase") != "Waiting") return
         val modelId = record.optString("model")
-        com.sal7one.transiber.caption.SpeechAbiPolicy.requireCatalogModel(modelId)
-        check(com.sal7one.transiber.byok.ByokPolicy.MODEL_DOWNLOADS) { "Downloads are unavailable in the offline build" }
+        com.sal7one.transiber.platform.android.resources.recognition.SpeechAbiPolicy.requireCatalogModel(modelId)
+        check(com.sal7one.transiber.platform.android.runtime.ByokPolicy.MODEL_DOWNLOADS) { "Downloads are unavailable in the offline build" }
         if (modelId.isNotBlank() || record.optBoolean("modelsFolder"))
-            com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(this, "model downloads")
-        if (com.sal7one.transiber.translation.Ct2Package.part(modelId) != null)
-            com.sal7one.transiber.translation.Ct2Package.requireRuntime(this)
-        if (modelId == DownloadAssets.MAGPIE_TOKENIZER) com.sal7one.transiber.voice.MagpiePolicy.requireAllowed(this, "Magpie tokenizer download")
-        com.sal7one.transiber.voice.VoiceCatalog.find(modelId)?.let { com.sal7one.transiber.voice.LocalVoiceFamilies.requireAllowed(this, it.family, "speech model download") }
+            com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.requireAllowed(this, "model downloads")
+        if (com.sal7one.transiber.platform.android.resources.translation.Ct2Package.part(modelId) != null)
+            com.sal7one.transiber.platform.android.resources.translation.Ct2Package.requireRuntime(this)
+        if (modelId == DownloadAssets.MAGPIE_TOKENIZER) com.sal7one.transiber.platform.android.runtime.MagpiePolicy.requireAllowed(this, "Magpie tokenizer download")
+        com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog.find(modelId)?.let { com.sal7one.transiber.platform.android.registry.speech.LocalVoiceFamilies.requireAllowed(this, it.family, "speech model download") }
         val asset = DownloadAssets.find(modelId)
-        require(com.sal7one.transiber.byok.ByokPolicy.FEATURE_BYOK || (asset != null && asset.url == record.getString("url"))) { "Only verified model catalog downloads are supported." }
+        require(com.sal7one.transiber.platform.android.runtime.ByokPolicy.FEATURE_BYOK || (asset != null && asset.url == record.getString("url"))) { "Only verified model catalog downloads are supported." }
         val title = record.getString("title")
         if (record.optBoolean("downloadComplete")) {
             downloads.progress(id) { it.put("phase", "Verifying").put("preparingQueued", true) }
@@ -287,7 +305,7 @@ class DownloadService : Service() {
                 it.put("phase", if (installed.isBlank()) "Complete" else "Installed").put("installed", installed)
                 it.remove("previousPhase"); it.remove("error")
             }
-            com.sal7one.transiber.models.ModelInstallRefresh.schedule(applicationContext) { message ->
+            com.sal7one.transiber.platform.android.resources.ModelInstallRefresh.schedule(applicationContext) { message ->
                 downloads.update(id) { it.put("diagnosticError", message) }
             }
         } else downloads.progress(id) { it.put("phase", "Complete"); it.remove("previousPhase"); it.remove("error") }
@@ -485,11 +503,11 @@ class DownloadService : Service() {
         }) ?: error("Cannot create file in Downloads/Hearth")
     }
     private fun notification(text: String, ongoing: Boolean = true): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("page", 2), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this).putExtra("page", 2), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val pause = PendingIntent.getService(this, 1, Intent(this, DownloadService::class.java).setAction(ACTION_PAUSE_ALL), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Hearth downloads").setContentText(text).setContentIntent(open).setOngoing(ongoing).setOnlyAlertOnce(true)
-            .setSubText("${jobs.size} queued or preparing · ${settings.read().simultaneousFiles} simultaneous files")
+            .setSubText("${DownloadSessionPort.jobs.size} queued or preparing · ${settings.read().simultaneousFiles} simultaneous files")
         if (ongoing) builder.addAction(0, "Pause all", pause) else builder.setAutoCancel(true)
         return builder.build()
     }
@@ -504,10 +522,10 @@ class DownloadService : Service() {
         try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION + 1, notification(message, ongoing = false)) }
         finally { scope.cancel(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }
-    override fun onDestroy() { running = false; scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { DownloadSessionPort.running = false; scope.cancel(); super.onDestroy() }
     companion object {
-        @Volatile internal var running = false
-        internal val jobs = ConcurrentHashMap<Long, Job>()
+        
+        
         private val queueEvents = Channel<Unit>(Channel.CONFLATED)
         private const val CHANNEL = "file-downloads"
         private const val NOTIFICATION = 302

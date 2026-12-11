@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
-import com.sal7one.hearth.desktop.DesktopReadingState
-import com.sal7one.hearth.desktop.DesktopScreenReadingState
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingState
+import com.sal7one.hearth.desktop.features.screen.DesktopScreenReadingState
 import com.sal7one.hearth.desktop.platform.DesktopScreenCapture
 import com.sal7one.hearth.desktop.platform.OverlayWindowPresentation
 import com.sal7one.hearth.desktop.ui.components.*

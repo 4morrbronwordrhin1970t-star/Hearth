@@ -1,5 +1,11 @@
 package com.sal7one.transiber.ocr
 
+import com.sal7one.transiber.features.ocr.OcrSelection
+import com.sal7one.transiber.features.ocr.OcrText
+import com.sal7one.transiber.inputs.camera.OcrStability
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
+import com.sal7one.transiber.platform.android.resources.ocr.OcrModels
+
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -75,20 +81,20 @@ class OcrPolicyTest {
             assertFalse(fast.live)
             assertEquals(23_227_987L, fast.assets.sumOf { it.bytes })
             assertEquals("txt", models.file(vocabulary).extension)
-            assertEquals(saved.profile, models.effectiveProfile(saved))
+            assertEquals(saved.profile, models.effectiveProfile(saved.profile,saved.canUseFasterMangaReader))
             for (asset in fast.assets.filterNot { it == vocabulary }) {
                 RandomAccessFile(models.file(asset), "rw").use { it.setLength(asset.bytes) }
             }
             assertEquals(listOf(vocabulary), models.missing(fast))
-            assertEquals(saved.profile, models.effectiveProfile(saved))
+            assertEquals(saved.profile, models.effectiveProfile(saved.profile,saved.canUseFasterMangaReader))
             assertThrows(IllegalStateException::class.java) {
                 models.import(ByteArrayInputStream(ByteArray(vocabulary.bytes.toInt())), vocabulary)
             }
             assertFalse(models.file(vocabulary).exists())
             RandomAccessFile(models.file(vocabulary), "rw").use { it.setLength(vocabulary.bytes) }
-            assertEquals(fast, models.effectiveProfile(saved))
-            assertEquals(explicit.profile, models.effectiveProfile(explicit))
-            assertEquals(koharu.profile, models.effectiveProfile(koharu))
+            assertEquals(fast, models.effectiveProfile(saved.profile,saved.canUseFasterMangaReader))
+            assertEquals(explicit.profile, models.effectiveProfile(explicit.profile,explicit.canUseFasterMangaReader))
+            assertEquals(koharu.profile, models.effectiveProfile(koharu.profile,koharu.canUseFasterMangaReader))
         } finally { root.deleteRecursively() }
     }
     @Test fun invalidImportCannotPublishOrOverwriteExistingModel() {

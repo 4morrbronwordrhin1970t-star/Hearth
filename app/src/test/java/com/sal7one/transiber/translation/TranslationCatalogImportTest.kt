@@ -1,5 +1,7 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.resources.translation.LocalTranslationModels
+
 import com.sal7one.common_jni.translation.TranslationCatalog
 import org.junit.Assert.*
 import org.junit.Test

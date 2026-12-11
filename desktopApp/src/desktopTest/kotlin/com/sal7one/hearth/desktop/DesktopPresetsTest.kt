@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.resources.ModelTransfer
+
 import com.sal7one.hearth.core.EngineDescriptor
 import com.sal7one.hearth.core.EngineKind
 import com.sal7one.hearth.core.EngineSelection

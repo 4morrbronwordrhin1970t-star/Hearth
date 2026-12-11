@@ -1,5 +1,9 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.resources.translation.MlKitLanguagePacks
+import com.sal7one.transiber.platform.android.resources.translation.mlKitPackReadiness
+import com.sal7one.transiber.platform.android.resources.translation.mlKitRequiredPacks
+
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

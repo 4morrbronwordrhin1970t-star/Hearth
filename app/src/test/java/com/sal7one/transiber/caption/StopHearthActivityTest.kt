@@ -1,7 +1,6 @@
 package com.sal7one.transiber.caption
 
 import android.app.Application
-import com.sal7one.transiber.reading.ReadingOverlayService
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith

@@ -1,5 +1,9 @@
 package com.sal7one.transiber.preferences
 
+import com.sal7one.transiber.platform.android.storage.BoundModelFile
+import com.sal7one.transiber.platform.android.storage.BoundModelPath
+import com.sal7one.transiber.platform.android.storage.ModelPathSnapshots
+
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test

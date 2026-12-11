@@ -1,5 +1,7 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.ui.workspace.QuickTranslateContent
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -57,11 +59,14 @@ class TranslateSelectionActivity : AppCompatActivity() {
                         setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, translation))
                         finish()
                     },
-                    onOpenFull = {
-                        startActivity(Intent(this, MainActivity::class.java).apply {
+                    onOpenFull = {source,target,output->
+                        startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this).apply {
                             action = Intent.ACTION_PROCESS_TEXT
                             type = "text/plain"
                             putExtra(Intent.EXTRA_PROCESS_TEXT, selected)
+                            putExtra("shareSource",source)
+                            putExtra("shareTarget",target)
+                            putExtra("shareOutput",output)
                         })
                         finish()
                     },

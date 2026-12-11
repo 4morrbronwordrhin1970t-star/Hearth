@@ -1,5 +1,9 @@
 package com.sal7one.transiber.ocr
 
+import com.sal7one.transiber.features.ocr.OcrPageTranslation
+import com.sal7one.transiber.features.ocr.OcrTranslationCache
+import com.sal7one.transiber.features.ocr.TranslatedOcrBox
+
 import com.sal7one.common_jni.ocr.OcrLine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*

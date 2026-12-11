@@ -1,5 +1,8 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.platform.android.storage.screen.ReadingOverlayPreferences
+import com.sal7one.transiber.ui.continuous.screen.ReadingBoxPreset
+
 import android.app.Application
 import android.view.View
 import android.widget.EditText
@@ -15,8 +18,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.sal7one.transiber.R
-import com.sal7one.transiber.preferences.UserPreferences
-import com.sal7one.transiber.shortcuts.OverlaySetupVisibility
+import com.sal7one.transiber.platform.android.storage.UserPreferences
+import com.sal7one.transiber.features.shortcuts.OverlaySetupVisibility
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

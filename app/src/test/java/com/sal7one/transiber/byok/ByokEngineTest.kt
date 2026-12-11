@@ -1,5 +1,8 @@
 package com.sal7one.transiber.byok
 
+import com.sal7one.transiber.platform.android.engines.cloud.UtteranceBuffer
+import com.sal7one.transiber.platform.android.engines.cloud.WavEncoder
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

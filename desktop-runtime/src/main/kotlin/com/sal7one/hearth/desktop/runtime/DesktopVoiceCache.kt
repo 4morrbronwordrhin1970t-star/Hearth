@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop.runtime
 
+import com.sal7one.hearth.core.engines.EngineLifecycle
+import com.sal7one.hearth.core.tasks.*
 import com.sal7one.hearth.core.EngineSelection
 import com.sal7one.hearth.core.GeneratedAudio
 import com.sal7one.hearth.tts.ArticleReader
@@ -41,12 +43,18 @@ internal class DesktopVoiceCache(
     private val lifecycle = Any()
     private var closed = false // Guarded by lifecycle.
     private var active: Job? = null // Guarded by lifecycle; no lock is held while cancelling/joining it.
-    private var cached: Resident? = null // Guarded by voiceGate.
 
     private data class AssetStamp(val name: String, val path: Path?, val bytes: Long = 0,
         val modified: FileTime? = null, val created: FileTime? = null, val fileKey: String? = null)
     private data class PackageKey(val root: Path, val files: List<AssetStamp>, val threads: Int)
-    private class Resident(val key: PackageKey, val reader: ArticleReader)
+    private val cached=EngineLifecycle<PackageKey,ArticleReader>(
+        open={ key ->
+            val engine=engineFactory(key.root,key.threads)
+            try{ArticleReader(engine)}catch(failure:Throwable){
+                try{engine.close()}catch(cleanup:Throwable){failure.addSuppressed(cleanup)}
+                throw failure
+            }
+        },cancelEngine=ArticleReader::stop,closeEngine={it.closeAndJoin()})
 
     suspend fun read(text: String, selection: EngineSelection, language: String, voiceId: String): GeneratedAudio = voiceGate.withLock {
         val owner = currentCoroutineContext().job
@@ -72,38 +80,25 @@ internal class DesktopVoiceCache(
                 prepare?.invoke(root)
                 fingerprint(root, threadCount)
             }
-            if (cached?.key != key) {
-                retire()
-                withContext(Dispatchers.IO) {
-                    currentCoroutineContext().ensureActive()
-                    val engine = engineFactory(key.root, key.threads)
-                    val reader = try { ArticleReader(engine) }
-                    catch (failure: Throwable) {
-                        try { engine.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
-                        throw failure
-                    }
-                    // Publish the owner before crossing a cancellable dispatcher-return boundary.
-                    cached = Resident(key, reader)
-                }
-            }
-            val reader = checkNotNull(cached).reader
-            withContext(Dispatchers.IO) {
-                val target = outputFile(directory)
-                output = target
-                WaveWriter(target, sampleRate).use { wave ->
-                    reader.read(text, language, VoicePreference(id = voiceId.ifBlank { defaultVoice }), options).collect { event ->
-                        if (event is ArticleSpeech.Audio) {
-                            check(event.pcm.sampleRate == sampleRate) { "The local voice returned an unexpected sample rate" }
-                            wave.append(event.pcm.samples)
+            TaskService.synthesize(LanguageContent("voice",text,language,ContentOrigin.PROVIDER)){value,code->
+                cached.use(key,discardOnFailure=true){reader->
+                    val target=outputFile(directory)
+                    output=target
+                    WaveWriter(target,sampleRate).use{wave->
+                        reader.read(value,code,VoicePreference(id=voiceId.ifBlank{defaultVoice}),options).collect{event->
+                            if(event is ArticleSpeech.Audio){
+                                check(event.pcm.sampleRate==sampleRate){"The local voice returned an unexpected sample rate"}
+                                wave.append(event.pcm.samples)
+                            }
                         }
+                        wave.publish()
                     }
-                    wave.publish()
+                    GeneratedAudio(target.toString(),text=value)
                 }
-                GeneratedAudio(target.toString(), text = text)
             }
         } catch (failure: Throwable) {
             withContext(NonCancellable + Dispatchers.IO) {
-                try { retire() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+                try { cached.discard() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
                 try { output?.let { Files.deleteIfExists(it) } } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
             }
             throw failure
@@ -128,19 +123,13 @@ internal class DesktopVoiceCache(
         return PackageKey(root, files, threads)
     }
 
-    private suspend fun retire() = withContext(NonCancellable) {
-        val previous = cached
-        cached = null
-        previous?.reader?.closeAndJoin()
-    }
-
     /** Revokes new reads, cancels/joins an active owner, then joins native teardown exactly once. */
     suspend fun closeAndJoin() {
         val reading = synchronized(lifecycle) { closed = true; active }
         reading?.cancel(CancellationException("Desktop voice cache closed"))
         withContext(NonCancellable) {
             reading?.join()
-            voiceGate.withLock { retire() }
+            voiceGate.withLock { cached.release() }
         }
     }
 

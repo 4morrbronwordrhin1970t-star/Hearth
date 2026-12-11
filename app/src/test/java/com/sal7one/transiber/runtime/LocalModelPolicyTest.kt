@@ -1,5 +1,7 @@
 package com.sal7one.transiber.runtime
 
+import com.sal7one.transiber.platform.android.runtime.LocalModelPolicy
+
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

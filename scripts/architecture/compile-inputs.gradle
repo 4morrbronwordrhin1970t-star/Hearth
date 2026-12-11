@@ -1,0 +1,19 @@
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.findProject(':app')
+    app.tasks.register('architectureCompileInputs') {
+        doLast {
+            def c = app.tasks.getByName('compileFossQaKotlin')
+            def out = new File(System.getenv('HEARTH_COMPILE_INPUTS'))
+            out.mkdirs()
+            new File(out,'libraries.txt').text = c.libraries.files.collect{it.absolutePath}.sort().join('\n')+'\n'
+            new File(out,'sources.txt').text = c.sources.files.findAll{it.name.endsWith('.kt')}.collect{it.absolutePath}.sort().join('\n')+'\n'
+            println 'task properties: '+c.properties.keySet().findAll{it.toLowerCase().contains('plugin')||it.toLowerCase().contains('compiler')||it.toLowerCase().contains('destination')}.sort()
+            println 'compiler args: '+c.compilerOptions.freeCompilerArgs.getOrElse([])
+            println 'destination: '+c.destinationDirectory.get().asFile
+            def j = app.tasks.getByName('compileFossQaJavaWithJavac')
+            new File(out,'java-outputs.txt').text = j.destinationDirectory.get().asFile.absolutePath+'\n'
+            if(c.hasProperty('pluginClasspath')) new File(out,'plugins.txt').text = c.pluginClasspath.files.collect{it.absolutePath}.sort().join('\n')+'\n'
+            if(c.hasProperty('compilerPluginClasspath')) new File(out,'plugins2.txt').text = c.compilerPluginClasspath.files.collect{it.absolutePath}.sort().join('\n')+'\n'
+        }
+    }
+}

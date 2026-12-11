@@ -1,5 +1,8 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.SpeechAccelerationStore
+
 import android.app.Application
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*

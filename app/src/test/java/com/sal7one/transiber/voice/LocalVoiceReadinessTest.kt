@@ -1,5 +1,9 @@
 package com.sal7one.transiber.voice
 
+import com.sal7one.transiber.platform.android.resources.speech.LocalVoiceReadiness
+import com.sal7one.transiber.platform.android.storage.voice.VoiceGender
+import com.sal7one.transiber.platform.android.storage.voice.VoiceGenderMapping
+
 import org.junit.Assert.*
 import org.junit.Test
 

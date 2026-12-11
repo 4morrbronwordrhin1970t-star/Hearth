@@ -1,5 +1,13 @@
 package com.sal7one.transiber.ocr
 
+import com.sal7one.transiber.features.ocr.IncompleteOcrTranslationException
+import com.sal7one.transiber.features.ocr.OcrPageLayout
+import com.sal7one.transiber.features.ocr.OcrPageTranslation
+import com.sal7one.transiber.features.ocr.OcrReadingGroups
+import com.sal7one.transiber.features.ocr.OcrTranslationCache
+import com.sal7one.transiber.features.ocr.PixelCrop
+import com.sal7one.transiber.features.ocr.TranslatedOcrBox
+
 import com.sal7one.common_jni.ocr.OcrLine
 import com.sal7one.common_jni.translation.EmptyTranslationOutputException
 import com.sal7one.hearth.core.TranslationContentLimitException

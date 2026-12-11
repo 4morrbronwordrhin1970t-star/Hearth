@@ -1,5 +1,7 @@
 package com.sal7one.transiber.setup
 
+import com.sal7one.transiber.features.setup.EasySetupStep
+
 import org.junit.Assert.*
 import org.junit.Test
 

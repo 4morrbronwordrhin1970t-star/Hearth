@@ -1,8 +1,16 @@
 package com.sal7one.transiber.setup
 
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.cloud.ApiKeyStore
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore
+import com.sal7one.transiber.ui.settings.setup.readTvSetupStatus
+
 import android.app.Application
-import com.sal7one.transiber.byok.*
-import com.sal7one.transiber.caption.*
+
+
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -19,7 +27,7 @@ class TvSetupStatusTest {
         val config = CaptionOverlayConfig(engine = CaptionEngineChoice.CLOUD)
         assertFalse(readTvSetupStatus(context, config).configured)
         if (!ByokPolicy.FEATURE_BYOK) {
-            assertTrue(com.sal7one.transiber.preferences.UserPreferences.store(context, "byok_keys").all.isEmpty())
+            assertTrue(com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, "byok_keys").all.isEmpty())
             return@runBlocking
         }
         CloudConfigStore.configureSpeech(context, CloudConfigStore.Provider.OPENAI,
@@ -30,7 +38,7 @@ class TvSetupStatusTest {
         assertTrue(readTvSetupStatus(context, config.copy(mode = CaptionMode.CAPTIONS, speakCaptions = false)).configured)
         assertTrue(ApiKeyStore.setOpenAiKey(context, ""))
         assertFalse(readTvSetupStatus(context, config).configured)
-        com.sal7one.transiber.preferences.UserPreferences.store(context, "byok_keys").edit().putString("openai_api_key_v1", "invalid-envelope").commit()
+        com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, "byok_keys").edit().putString("openai_api_key_v1", "invalid-envelope").commit()
         val broken = readTvSetupStatus(context, config)
         assertFalse(broken.configured)
         assertTrue(broken.error.orEmpty().contains("could not be decrypted"))

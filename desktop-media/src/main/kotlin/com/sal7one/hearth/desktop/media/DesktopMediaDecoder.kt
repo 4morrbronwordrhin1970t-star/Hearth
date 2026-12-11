@@ -61,6 +61,33 @@ object DesktopMediaDecoder {
             throw failure
         }
     }
+    /** Captures one user-requested photograph. Ownership of the temporary image transfers to the caller. */
+    suspend fun capturePhoto(outputDirectory:Path,helperDirectory:Path=outputDirectory):Path {
+        val delivered=java.util.concurrent.atomic.AtomicReference<Path?>()
+        try{return withContext(Dispatchers.IO){
+            check(available){"The native camera helper is not installed"}
+            Files.createDirectories(outputDirectory)
+            val executable=external() ?: extract(helperDirectory)
+            val output=Files.createTempFile(outputDirectory,"hearth-photo-",if(platform=="windows")".bmp" else ".jpg").also(delivered::set)
+            val diagnostic=Files.createTempFile(outputDirectory,"hearth-photo-",".log")
+            try{
+                val process=ProcessBuilder(executable.toAbsolutePath().toString(),"--capture-photo",output.toAbsolutePath().toString())
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(diagnostic.toFile()).start()
+                try{
+                    check(runInterruptible{process.waitFor(95,TimeUnit.SECONDS)}){"Camera capture timed out"}
+                    val message=Files.newInputStream(diagnostic).use{it.readNBytes(4096).toString(Charsets.UTF_8)}.trim()
+                    check(process.exitValue()==0){message.ifBlank{"Camera capture failed (${process.exitValue()})"}}
+                    check(Files.size(output) in 1..64L*1024*1024){"Invalid camera image"}
+                    output
+                }finally{withContext(NonCancellable+Dispatchers.IO){
+                    if(process.isAlive){process.destroy();if(!process.waitFor(2,TimeUnit.SECONDS)){process.destroyForcibly();process.waitFor(2,TimeUnit.SECONDS)}}
+                }}
+            }finally{Files.deleteIfExists(diagnostic)}
+        }}catch(failure:Throwable){
+            withContext(NonCancellable+Dispatchers.IO){delivered.getAndSet(null)?.let{Files.deleteIfExists(it)}}
+            throw failure
+        }
+    }
     @Synchronized private fun extract(directory: Path): Path {
         val bytes = DesktopMediaDecoder::class.java.getResourceAsStream(resource)?.use { it.readBytes() }
             ?: error("Native $platform media decoder is not installed. Build/package the desktop media helper; PCM WAV remains supported without it.")

@@ -1,5 +1,7 @@
 package com.sal7one.transiber.home
 
+import com.sal7one.transiber.features.home.HomeService
+
 import org.junit.Assert.*
 import org.junit.Test
 

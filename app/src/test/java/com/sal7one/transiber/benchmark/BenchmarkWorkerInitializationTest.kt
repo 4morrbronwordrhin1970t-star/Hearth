@@ -1,5 +1,8 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkCandidate
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkWorkerInitialization
+
 import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper

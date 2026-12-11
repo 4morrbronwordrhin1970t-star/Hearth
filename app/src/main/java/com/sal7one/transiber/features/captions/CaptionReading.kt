@@ -1,0 +1,25 @@
+package com.sal7one.transiber.features.captions
+
+/** Immutable presentation snapshot. Holding this never pauses the audio engine. */
+internal data class CaptionReadingSnapshot(
+    val history: List<CaptionLine>,
+    val partial: String,
+    val partialTranslation: String?,
+    val partialRole: CaptionTextRole = CaptionTextRole.SOURCE,
+)
+
+internal object CaptionReading {
+    const val DEFAULT_PREVIOUS_LINES = CAPTION_DEFAULT_PREVIOUS_LINES
+    const val MAX_HISTORY = CAPTION_MAX_HISTORY
+
+    fun snapshot(state: CaptionEngineController.State, showPartial: Boolean) = CaptionReadingSnapshot(
+        state.history.takeLast(MAX_HISTORY).toList(),
+        if (showPartial) state.partial else "",
+        if (showPartial) state.partialTranslation else null,
+        if (showPartial) state.partialRole else CaptionTextRole.SOURCE,
+    )
+
+    // The latest final remains visible while the next partial starts, even at zero history.
+    fun visibleFinals(snapshot: CaptionReadingSnapshot, previousLines: Int, reading: Boolean) =
+        if (reading) snapshot.history else snapshot.history.takeLast(previousLines.coerceIn(0, 8) + 1)
+}

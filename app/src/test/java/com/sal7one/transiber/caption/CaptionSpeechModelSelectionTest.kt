@@ -1,7 +1,9 @@
 package com.sal7one.transiber.caption
 
-import com.sal7one.transiber.models.ModelEngineType
-import com.sal7one.transiber.models.ModelRegistry
+import com.sal7one.transiber.features.captions.selectCaptionSpeechModel
+
+import com.sal7one.transiber.platform.android.registry.ModelEngineType
+import com.sal7one.transiber.platform.android.registry.ModelRegistry
 import org.junit.Assert.*
 import org.junit.Test
 

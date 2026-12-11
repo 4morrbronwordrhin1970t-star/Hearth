@@ -1,7 +1,13 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.storage.translation.TypedInputOrigin
+import com.sal7one.transiber.platform.android.storage.translation.TypedTranslationPreferences
+import com.sal7one.transiber.platform.android.storage.translation.TypedTranslationSettings
+
+import com.sal7one.hearth.core.workspace.TypedTranslationRequestPolicy
+
 import android.app.Application
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList

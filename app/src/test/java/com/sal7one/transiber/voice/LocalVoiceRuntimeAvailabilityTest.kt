@@ -1,5 +1,7 @@
 package com.sal7one.transiber.voice
 
+import com.sal7one.transiber.platform.android.registry.speech.LocalVoiceFamilies
+
 import com.sal7one.hearth.tts.supertonic.SupertonicSpeechEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

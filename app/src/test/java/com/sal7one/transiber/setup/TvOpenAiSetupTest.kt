@@ -1,8 +1,19 @@
 package com.sal7one.transiber.setup
 
+import com.sal7one.transiber.features.setup.EasySetupActions
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSpeakerChoice
+import com.sal7one.transiber.platform.android.storage.cloud.ApiKeyStore
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore
+import com.sal7one.transiber.platform.android.storage.cloud.CloudVoiceProvider
+import com.sal7one.transiber.platform.android.storage.cloud.CloudVoiceStore
+
 import android.app.Application
-import com.sal7one.transiber.byok.*
-import com.sal7one.transiber.caption.*
+
+
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -23,8 +34,8 @@ class TvOpenAiSetupTest {
             assertThrows(IllegalStateException::class.java) { actions.tvOpenAiKey() }
             try { actions.applyTvOpenAi("unit-test-key"); fail("Offline TV setup accepted a cloud credential") }
             catch (_: IllegalStateException) { }
-            assertTrue(com.sal7one.transiber.preferences.UserPreferences.store(context, "byok_keys").all.isEmpty())
-            assertTrue(com.sal7one.transiber.preferences.UserPreferences.store(context, "cloud_voice_v1").all.isEmpty())
+            assertTrue(com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, "byok_keys").all.isEmpty())
+            assertTrue(com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, "cloud_voice_v1").all.isEmpty())
             return@runBlocking
         }
         // A key belonging to an arbitrary compatible server must not become an OpenAI key.
@@ -57,7 +68,7 @@ class TvOpenAiSetupTest {
         assertEquals(60, CaptionConfigStore.config(context).first().speakerVolume)
 
         // An unreadable official key must surface its error, even if a voice key is available.
-        com.sal7one.transiber.preferences.UserPreferences.store(context, "byok_keys").edit().putString("openai_api_key_v1", "invalid-envelope").commit()
+        com.sal7one.transiber.platform.android.storage.UserPreferences.store(context, "byok_keys").edit().putString("openai_api_key_v1", "invalid-envelope").commit()
         val failure = assertThrows(IllegalStateException::class.java) { actions.tvOpenAiKey() }
         assertTrue(failure.message.orEmpty().contains("could not be decrypted"))
     }

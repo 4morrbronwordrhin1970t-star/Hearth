@@ -1,5 +1,8 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingController
+import com.sal7one.hearth.desktop.features.reading.decodeReadingImage
+
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.core.vision.*
 import kotlinx.coroutines.*

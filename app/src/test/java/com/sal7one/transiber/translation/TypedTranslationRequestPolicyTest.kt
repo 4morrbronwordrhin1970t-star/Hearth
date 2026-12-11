@@ -1,5 +1,7 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.hearth.core.workspace.TypedTranslationRequestPolicy
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

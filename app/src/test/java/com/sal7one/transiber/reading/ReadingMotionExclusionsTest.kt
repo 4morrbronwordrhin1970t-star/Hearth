@@ -1,6 +1,11 @@
 package com.sal7one.transiber.reading
 
-import com.sal7one.transiber.ocr.PixelCrop
+import com.sal7one.transiber.features.screen.ReadingOverlaySettings
+import com.sal7one.transiber.inputs.screen.MAX_MOTION_EXCLUSIONS
+import com.sal7one.transiber.inputs.screen.ReadingMotionExclusion
+import com.sal7one.transiber.inputs.screen.ReadingMotionExclusions
+
+import com.sal7one.transiber.features.ocr.PixelCrop
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -1,5 +1,9 @@
 package com.sal7one.transiber.voice
 
+import com.sal7one.transiber.outputs.speech.MediaVolumeController
+import com.sal7one.transiber.outputs.speech.MediaVolumeLevel
+import com.sal7one.transiber.outputs.speech.MediaVolumePort
+
 import org.junit.Assert.*
 import org.junit.Test
 

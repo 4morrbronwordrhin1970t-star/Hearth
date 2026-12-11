@@ -15,6 +15,7 @@ data class OfflineTaskState<F>(
     val output: OfflineTaskResult? = null,
     val busy: Boolean = false,
     val error: String? = null,
+    val execution:OfflineTaskExecution?=null,
 ) {
     val providers get() = catalog.available
     val trustedKeys get() = catalog.trustedKeys

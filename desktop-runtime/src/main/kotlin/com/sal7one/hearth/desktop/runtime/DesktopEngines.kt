@@ -6,6 +6,9 @@ import com.sal7one.common_jni.desktop.DesktopWhisperNative
 import com.sal7one.common_jni.translation.Ct2Native
 import com.sal7one.common_jni.translation.LocalTranslationNative
 import com.sal7one.hearth.core.*
+import com.sal7one.hearth.core.engines.EngineLifecycle
+import com.sal7one.hearth.core.tasks.*
+import kotlinx.coroutines.runBlocking
 import com.sal7one.hearth.desktop.media.DesktopMediaDecoder
 import com.sal7one.hearth.tts.chatterbox.ChatterboxCatalog
 import com.sal7one.hearth.tts.chatterbox.ChatterboxGraph
@@ -33,8 +36,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 
 class IncludedVoice(val languages:Set<String>,val synthesize:suspend (String,String)->GeneratedAudio)
 
@@ -98,14 +99,43 @@ class DesktopEngines(
         engineFactory = { path, threads -> ChatterboxSpeechEngine(path.toFile(), threads) },
         prepare = ::prepareChatterbox,
     )
-    private val translationGate = Mutex()
-    private val ct2Gate = Mutex()
-    private val lifecycle = Any()
-    private val closed = AtomicBoolean()
-    private var translationHandle = 0L
-    private var translationKey = ""
-    private var ct2Engine: DesktopCt2TranslationEngine? = null
-    private var ct2Key: Pair<Int, ComponentModelStamp>? = null
+    private val closed=AtomicBoolean()
+    private sealed interface TranslationKey {
+        data class Gguf(val path:Path,val mode:Int,val compute:DesktopCompute,val threads:Int,
+            val selection:EngineSelection,val bytes:Long,val modified:java.nio.file.attribute.FileTime):TranslationKey
+        data class Ct2(val root:Path,val mode:Int,val stamp:ComponentModelStamp,val selection:EngineSelection):TranslationKey
+    }
+    private sealed interface TranslationEngine {
+        fun cancel()
+        fun close()
+        data class Gguf(val handle:Long):TranslationEngine {
+            override fun cancel()=LocalTranslationNative.cancel(handle)
+            override fun close()=LocalTranslationNative.destroy(handle)
+        }
+        data class Ct2(val engine:DesktopCt2TranslationEngine):TranslationEngine {
+            override fun cancel()=engine.cancel()
+            override fun close()=engine.close()
+        }
+    }
+    private val translationOwner=EngineLifecycle<TranslationKey,TranslationEngine>(
+        open={ key ->
+            check(!closed.get()){"Desktop engines are closed"}
+            when(key){
+                is TranslationKey.Gguf->{
+                    verifiedModel(key.selection)
+                    check(Files.size(key.path)==key.bytes && Files.getLastModifiedTime(key.path)==key.modified){"Translation model changed before loading"}
+                    check(LocalTranslationNative.promptProtocolVersion()==LocalTranslationNative.PROTOCOL_VERSION){"Local translation native prompt protocol mismatch"}
+                    val handle=LocalTranslationNative.createWithBackend(key.path.toString().toByteArray(),key.mode,key.threads,key.compute.backend,key.compute.gpuDevice)
+                    check(handle!=0L){"Translation returned an invalid model handle"}
+                    TranslationEngine.Gguf(handle)
+                }
+                is TranslationKey.Ct2->{
+                    val context=currentCoroutineContext()
+                    check(Ct2ModelIntegrity.verify(key.root,key.mode,key.selection){context.ensureActive()}==key.stamp){"CTranslate2 components changed before model loading"}
+                    TranslationEngine.Ct2(DesktopCt2TranslationEngine.open(key.root,key.mode))
+                }
+            }
+        },cancelEngine=TranslationEngine::cancel,closeEngine={it.close()})
     init { DesktopNativeLibraries.configure(nativeRuntimeDirectory) }
 
     /**
@@ -200,6 +230,111 @@ class DesktopEngines(
         ) + listOfNotNull(includedVoice?.let { EngineDescriptor("espeak-bundled","eSpeak NG (included)",PipelineStage.TTS,EngineKind.LOCAL,languages=it.languages) })
     }
 
+    /** Platform-native speech handles are adapters of the same keyed engine owner used by MT/OCR/TTS. */
+    private sealed interface SpeechEngine {
+        fun cancel()
+        fun close()
+        fun transcribe(samples:FloatArray, live:Boolean):String
+        fun language():String?
+        data class Whisper(val handle:Long):SpeechEngine {
+            override fun cancel()=DesktopWhisperNative.cancel(handle)
+            override fun close()=DesktopWhisperNative.destroy(handle)
+            override fun transcribe(samples:FloatArray,live:Boolean)=
+                (if(live)DesktopWhisperNative.transcribeLive(handle,samples)else DesktopWhisperNative.transcribe(handle,samples))
+                    .toString(Charsets.UTF_8).trim()
+            override fun language()=DesktopWhisperNative.language(handle).toString(Charsets.UTF_8).ifBlank{null}
+        }
+        data class Qwen(val engine:DesktopQwenSpeechEngine):SpeechEngine {
+            override fun cancel()=engine.cancel()
+            override fun close()=engine.close()
+            override fun transcribe(samples:FloatArray,live:Boolean)=engine.transcribe(samples)
+            override fun language()=QwenSpeechModel.detected(engine.language())
+        }
+        data class Backend(val engine:DesktopBackendSpeechEngine):SpeechEngine {
+            override fun cancel()=engine.cancel()
+            override fun close()=engine.close()
+            override fun transcribe(samples:FloatArray,live:Boolean)=engine.transcribe(samples)
+            override fun language()=engine.language().ifBlank{null}
+        }
+    }
+
+    private suspend fun openSpeech(selection:EngineSelection,sourceLanguage:String,nemotronCuda:Boolean):SpeechEngine {
+            return if (selection.engineId == "whisper-local") {
+                val path = verifiedModel(selection)
+                check(DesktopWhisperNative.protocolVersion() == DesktopWhisperNative.PROTOCOL_VERSION) { "Desktop Whisper protocol mismatch" }
+                val compute = desktopCompute(selection)
+                val handle = DesktopWhisperNative.createWithBackend(path.toString().toByteArray(), sourceLanguage.toByteArray(), threads(selection), compute.backend, compute.gpuDevice)
+                check(handle != 0L) { "Whisper returned an invalid model handle" }
+                SpeechEngine.Whisper(handle)
+            } else if (selection.engineId == QwenSpeechModel.ENGINE_ID) {
+                val directory = verifiedQwenModel(selection)
+                val language = QwenSpeechModel.language(sourceLanguage)
+                val threadCount = threads(selection)
+                val opened = DesktopQwenSpeechEngine.open(directory, language, threadCount)
+                SpeechEngine.Qwen(opened)
+            } else if (selection.engineId == MoonshineSpeechModel.ENGINE_ID) {
+                // The selected card's language, not the app's source hint: Moonshine has
+                // no language conditioning, so Auto resolves to the package's language.
+                val language = MoonshineSpeechModel.language(selection.modelId, sourceLanguage)
+                val root = verifiedMoonshineModel(selection)
+                val opened = DesktopBackendSpeechEngine.open(
+                    MoonshineSpeechModel.LIBRARY, MoonshineSpeechModel.BACKEND_ID, root.resolve("tokens.txt"),
+                    language, threads(selection),
+                    entrySymbol = MoonshineSpeechModel.ENTRY_SYMBOL,
+                    encoder = root.resolve("encoder_model.ort"),
+                    decoder = root.resolve("decoder_model_merged.ort"),
+                )
+                SpeechEngine.Backend(opened)
+            } else if (selection.engineId == "omnilingual-local") {
+                val root = verifiedSherpaPackage(selection, OMNILINGUAL_FILES, "Omnilingual CTC")
+                val opened = DesktopBackendSpeechEngine.open(
+                    "hearth_desktop_qwen3_asr", "omnilingual_ctc", root.resolve("model.int8.onnx"),
+                    sourceLanguage, threads(selection),
+                    entrySymbol = "hearth_omnilingual_backend_v1",
+                    tokenizer = root.resolve("tokens.txt"),
+                    maximumMs = 15000,
+                )
+                SpeechEngine.Backend(opened)
+            } else if (selection.engineId == "phonon-local") {
+                val multilingual = phononMultilingual(selection)
+                val root = verifiedSherpaPackage(selection,
+                    if (multilingual) PHONON_25_FILES else PHONON_FILES,
+                    if (multilingual) "Phonon 2.5" else "Phonon 2")
+                val language = phononSource(selection, sourceLanguage)
+                val opened = DesktopBackendSpeechEngine.open(
+                    "hearth_desktop_qwen3_asr", "phonon", root.resolve("tokens.txt"),
+                    language, threads(selection),
+                    entrySymbol = "hearth_phonon_backend_v1",
+                    encoder = root.resolve("encoder.int8.onnx"),
+                    decoder = root.resolve("decoder.int8.onnx"),
+                    convFrontend = root.resolve("joiner.int8.onnx"),
+                    maximumMs = 15000,
+                )
+                SpeechEngine.Backend(opened)
+            } else if (selection.engineId == "transcribepsy-local" || selection.engineId == "nemotron-asr-local") {
+                val path = verifiedModel(selection)
+                val transcribepsy = selection.engineId == "transcribepsy-local"
+                val opened = withSupportedSpeechLanguage(sourceLanguage,
+                    if (transcribepsy) TRANSCRIBEPSY_LANGUAGES else NEMOTRON_LANGUAGES,
+                    if (transcribepsy) "TranscribePsy" else "Nemotron ASR") { language -> DesktopBackendSpeechEngine.open(
+                    if (transcribepsy) "hearth_transcribepsy" else if (nemotronCuda) NEMOTRON_CUDA_LIBRARY else "hearth_nemotron",
+                    if (transcribepsy) "transcribepsy" else "nemotron_3_5",
+                    path, language, threads(selection),
+                    // The CUDA library runs on exactly this device or fails; it has no CPU path to fall back to.
+                    acceleration = if (nemotronCuda) "cuda:${desktopCompute(selection).gpuDevice}" else "cpu",
+                ) }
+                SpeechEngine.Backend(opened)
+            } else if (selection.engineId == "vosk-local") {
+                val path = verifiedVoskModel(selection)
+                // One engine id for all six models: the model directory chooses the
+                // language and the adapter verifies its pinned tree digest.
+                val opened = DesktopBackendSpeechEngine.open(
+                    "hearth_vosk", "vosk", path, sourceLanguage, threads(selection),
+                )
+                SpeechEngine.Backend(opened)
+            } else error("Unknown local speech engine: ${selection.engineId}")
+    }
+
     override suspend fun recognize(input: PipelineInput, selection: EngineSelection, sourceLanguage: String, emit: suspend (SpeechSegment) -> Unit) {
         check(!closed.get()) { "Desktop engines are closed" }
         require(selection.engineId in setOf("whisper-local", QwenSpeechModel.ENGINE_ID, "transcribepsy-local", "nemotron-asr-local", "moonshine-local", "vosk-local", "omnilingual-local", "phonon-local", "openai-stt")) { "Unknown speech engine: ${selection.engineId}" }
@@ -218,131 +353,12 @@ class DesktopEngines(
             }
             is PipelineInput.Text -> error("Speech recognition needs an audio file or microphone")
         }
-        val handle = AtomicLong()
-        val qwenEngine = AtomicReference<DesktopQwenSpeechEngine?>(null)
-        val backendEngine = AtomicReference<DesktopBackendSpeechEngine?>(null)
+        val speechOwner=EngineLifecycle<Unit,SpeechEngine>(
+            {openSpeech(selection,sourceLanguage,nemotronCuda)},SpeechEngine::cancel,{it.close()})
         var sequence = 0
         var recognized = false
         try {
-            if (selection.engineId == "whisper-local") {
-                val path = verifiedModel(selection)
-                check(DesktopWhisperNative.protocolVersion() == DesktopWhisperNative.PROTOCOL_VERSION) { "Desktop Whisper protocol mismatch" }
-                val compute = desktopCompute(selection)
-                val owner = currentCoroutineContext()
-                joinedBlocking({ handle.get().takeIf { it != 0L }?.let(DesktopWhisperNative::cancel) }) {
-                    owner.ensureActive()
-                    handle.set(DesktopWhisperNative.createWithBackend(path.toString().toByteArray(), sourceLanguage.toByteArray(), threads(selection), compute.backend, compute.gpuDevice))
-                    check(handle.get() != 0L) { "Whisper returned an invalid model handle" }
-                }
-            } else if (selection.engineId == QwenSpeechModel.ENGINE_ID) {
-                val directory = verifiedQwenModel(selection)
-                val language = QwenSpeechModel.language(sourceLanguage)
-                val threadCount = threads(selection)
-                val owner = currentCoroutineContext()
-                joinedBlocking({ qwenEngine.get()?.cancel() }) {
-                    owner.ensureActive()
-                    val opened = DesktopQwenSpeechEngine.open(directory, language, threadCount)
-                    if (!qwenEngine.compareAndSet(null, opened)) {
-                        opened.close()
-                        error("Qwen3-ASR engine was already published")
-                    }
-                }
-            } else if (selection.engineId == MoonshineSpeechModel.ENGINE_ID) {
-                // The selected card's language, not the app's source hint: Moonshine has
-                // no language conditioning, so Auto resolves to the package's language.
-                val language = MoonshineSpeechModel.language(selection.modelId, sourceLanguage)
-                val root = verifiedMoonshineModel(selection)
-                val owner = currentCoroutineContext()
-                joinedBlocking({ backendEngine.get()?.cancel() }) {
-                    owner.ensureActive()
-                    val opened = DesktopBackendSpeechEngine.open(
-                        MoonshineSpeechModel.LIBRARY, MoonshineSpeechModel.BACKEND_ID, root.resolve("tokens.txt"),
-                        language, threads(selection),
-                        entrySymbol = MoonshineSpeechModel.ENTRY_SYMBOL,
-                        encoder = root.resolve("encoder_model.ort"),
-                        decoder = root.resolve("decoder_model_merged.ort"),
-                    )
-                    if (!backendEngine.compareAndSet(null, opened)) {
-                        opened.close()
-                        error("Speech backend engine was already published")
-                    }
-                }
-            } else if (selection.engineId == "omnilingual-local") {
-                val root = verifiedSherpaPackage(selection, OMNILINGUAL_FILES, "Omnilingual CTC")
-                val owner = currentCoroutineContext()
-                joinedBlocking({ backendEngine.get()?.cancel() }) {
-                    owner.ensureActive()
-                    val opened = DesktopBackendSpeechEngine.open(
-                        "hearth_desktop_qwen3_asr", "omnilingual_ctc", root.resolve("model.int8.onnx"),
-                        sourceLanguage, threads(selection),
-                        entrySymbol = "hearth_omnilingual_backend_v1",
-                        tokenizer = root.resolve("tokens.txt"),
-                        maximumMs = 15000,
-                    )
-                    if (!backendEngine.compareAndSet(null, opened)) {
-                        opened.close()
-                        error("Speech backend engine was already published")
-                    }
-                }
-            } else if (selection.engineId == "phonon-local") {
-                val multilingual = phononMultilingual(selection)
-                val root = verifiedSherpaPackage(selection,
-                    if (multilingual) PHONON_25_FILES else PHONON_FILES,
-                    if (multilingual) "Phonon 2.5" else "Phonon 2")
-                val language = phononSource(selection, sourceLanguage)
-                val owner = currentCoroutineContext()
-                joinedBlocking({ backendEngine.get()?.cancel() }) {
-                    owner.ensureActive()
-                    val opened = DesktopBackendSpeechEngine.open(
-                        "hearth_desktop_qwen3_asr", "phonon", root.resolve("tokens.txt"),
-                        language, threads(selection),
-                        entrySymbol = "hearth_phonon_backend_v1",
-                        encoder = root.resolve("encoder.int8.onnx"),
-                        decoder = root.resolve("decoder.int8.onnx"),
-                        convFrontend = root.resolve("joiner.int8.onnx"),
-                        maximumMs = 15000,
-                    )
-                    if (!backendEngine.compareAndSet(null, opened)) {
-                        opened.close()
-                        error("Speech backend engine was already published")
-                    }
-                }
-            } else if (selection.engineId == "transcribepsy-local" || selection.engineId == "nemotron-asr-local") {
-                val path = verifiedModel(selection)
-                val transcribepsy = selection.engineId == "transcribepsy-local"
-                val owner = currentCoroutineContext()
-                joinedBlocking({ backendEngine.get()?.cancel() }) {
-                    owner.ensureActive()
-                    val opened = withSupportedSpeechLanguage(sourceLanguage,
-                        if (transcribepsy) TRANSCRIBEPSY_LANGUAGES else NEMOTRON_LANGUAGES,
-                        if (transcribepsy) "TranscribePsy" else "Nemotron ASR") { language -> DesktopBackendSpeechEngine.open(
-                        if (transcribepsy) "hearth_transcribepsy" else if (nemotronCuda) NEMOTRON_CUDA_LIBRARY else "hearth_nemotron",
-                        if (transcribepsy) "transcribepsy" else "nemotron_3_5",
-                        path, language, threads(selection),
-                        // The CUDA library runs on exactly this device or fails; it has no CPU path to fall back to.
-                        acceleration = if (nemotronCuda) "cuda:${desktopCompute(selection).gpuDevice}" else "cpu",
-                    ) }
-                    if (!backendEngine.compareAndSet(null, opened)) {
-                        opened.close()
-                        error("Speech backend engine was already published")
-                    }
-                }
-            } else if (selection.engineId == "vosk-local") {
-                val path = verifiedVoskModel(selection)
-                val owner = currentCoroutineContext()
-                joinedBlocking({ backendEngine.get()?.cancel() }) {
-                    owner.ensureActive()
-                    // One engine id for all six models: the model directory chooses the
-                    // language and the adapter verifies its pinned tree digest.
-                    val opened = DesktopBackendSpeechEngine.open(
-                        "hearth_vosk", "vosk", path, sourceLanguage, threads(selection),
-                    )
-                    if (!backendEngine.compareAndSet(null, opened)) {
-                        opened.close()
-                        error("Speech backend engine was already published")
-                    }
-                }
-            }
+            if(selection.engineId!="openai-stt")speechOwner.prepare(Unit)
             val live = input is PipelineInput.AudioStream
             val windows = DesktopSpeechWindows(live, desktopSpeechWindowMs(selection, live))
             suspend fun transcribe(window: DesktopSpeechWindow) {
@@ -356,23 +372,12 @@ class DesktopEngines(
                 } else {
                     val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                     val samples = FloatArray(pcm.remaining()) { pcm.get() / 32768f }
-                    if (selection.engineId == QwenSpeechModel.ENGINE_ID) {
-                        val engine = checkNotNull(qwenEngine.get()) { "Qwen3-ASR is not open" }
-                        text = joinedBlocking({ engine.cancel() }) { owner.ensureActive(); engine.transcribe(samples) }
-                        language = QwenSpeechModel.detected(engine.language()) ?: language
-                    } else if (selection.engineId == "transcribepsy-local" || selection.engineId == "nemotron-asr-local" || selection.engineId == "moonshine-local" || selection.engineId == "omnilingual-local" || selection.engineId == "phonon-local" || selection.engineId == "vosk-local") {
-                        val engine = checkNotNull(backendEngine.get()) { "Speech backend is not open" }
-                        text = joinedBlocking({ engine.cancel() }) { owner.ensureActive(); engine.transcribe(samples) }
-                        language = engine.language().ifBlank { language }
-                    } else {
-                        text = joinedBlocking({ DesktopWhisperNative.cancel(handle.get()) }) {
-                            owner.ensureActive()
-                            val result = if (live) DesktopWhisperNative.transcribeLive(handle.get(), samples)
-                                else DesktopWhisperNative.transcribe(handle.get(), samples)
-                            result.toString(Charsets.UTF_8).trim()
-                        }
-                        language = DesktopWhisperNative.language(handle.get()).toString(Charsets.UTF_8).ifBlank { language }
+                    val decoded=speechOwner.use(Unit){engine->
+                        val value=joinedBlocking({engine.cancel()}){owner.ensureActive();engine.transcribe(samples,live)}
+                        value to engine.language()
                     }
+                    text=decoded.first
+                    language=decoded.second ?: language
                 }
                 if (text.isNotBlank()) {
                     emit(SpeechSegment("speech-${sequence++}", text, true, window.startSample / 16, window.endSample / 16, language))
@@ -388,14 +393,7 @@ class DesktopEngines(
             check(recognized) { "No speech was recognized in the supplied audio" }
         } finally {
             try {
-                withContext(NonCancellable + Dispatchers.IO) {
-                    try {
-                        qwenEngine.getAndSet(null)?.close()
-                        backendEngine.getAndSet(null)?.close()
-                    } finally {
-                        handle.getAndSet(0).takeIf { it != 0L }?.let(DesktopWhisperNative::destroy)
-                    }
-                }
+                speechOwner.release()
             } finally {
                 decoded?.let { Files.deleteIfExists(it) }
             }
@@ -406,109 +404,44 @@ class DesktopEngines(
         check(!closed.get()) { "Desktop engines are closed" }
         require(text.isNotBlank() && text.length <= TextChunks.MAX_TEXT_CHARACTERS) { "Translation accepts 1–32000 characters" }
         if (selection.engineId == "openai-translation") return cloud.translate(text, selection, sourceLanguage, targetLanguage)
-        if (selection.engineId == "marian-local") {
-            requireCpuAcceleration(selection)
-            return translateCt2(text, selection, sourceLanguage, targetLanguage)
-        }
-        require(selection.engineId == "llama-translation-local") { "Unknown translation engine: ${selection.engineId}" }
-        if (selection.modelId.startsWith("gguf-local-")) {
-            val sources = selection.options["sources"].orEmpty().split(',').filter(String::isNotBlank)
-            val targets = selection.options["targets"].orEmpty().split(',').filter(String::isNotBlank)
-            require(sourceLanguage != targetLanguage && sourceLanguage in sources && targetLanguage in targets) {
-                "The imported GGUF model does not declare $sourceLanguage → $targetLanguage"
+        if (selection.engineId == "marian-local") requireCpuAcceleration(selection)
+        else require(selection.engineId == "llama-translation-local") { "Unknown translation engine: ${selection.engineId}" }
+        val key=withContext(Dispatchers.IO){
+            if(selection.engineId=="marian-local"){
+                val root=Path.of(selection.modelPath).toRealPath()
+                require(Files.isDirectory(root)){"Select a complete CTranslate2 model directory"}
+                val mode=selection.options["profile"]?.toIntOrNull() ?: error("CTranslate2 tokenizer mode is required")
+                require(mode in 0..6){"Unsupported CTranslate2 tokenizer mode"}
+                val context=currentCoroutineContext()
+                TranslationKey.Ct2(root,mode,Ct2ModelIntegrity.stamp(root,mode,selection){context.ensureActive()},selection)
+            }else{
+                val path=Path.of(selection.modelPath).toAbsolutePath().normalize()
+                val mode=when(selection.options["promptMode"] ?: "default"){"default"->0;"raw"->1;"euro"->2;"riva"->3;else->error("Unknown local translation prompt mode")}
+                TranslationKey.Gguf(path,mode,desktopCompute(selection),threads(selection),selection,Files.size(path),Files.getLastModifiedTime(path))
             }
         }
-        return translationGate.withLock {
-            val path = Path.of(selection.modelPath).toAbsolutePath().normalize()
-            val mode = when (selection.options["promptMode"] ?: "default") { "default" -> 0; "raw" -> 1; "euro" -> 2; "riva" -> 3; else -> error("Unknown local translation prompt mode") }
-            val hash = selection.options["sha256"].orEmpty()
-            val compute = desktopCompute(selection)
-            val threads = threads(selection)
-            val key = "$path|$hash|$mode|$compute|$threads|${Files.size(path)}|${Files.getLastModifiedTime(path)}"
-            try {
-                if (synchronized(lifecycle) { translationKey != key || translationHandle == 0L }) {
-                    verifiedModel(selection)
-                    withContext(Dispatchers.IO) {
-                        synchronized(lifecycle) {
-                            check(!closed.get()) { "Desktop engines are closed" }
-                            if (translationHandle != 0L) LocalTranslationNative.destroy(translationHandle)
-                            translationHandle = 0; translationKey = ""
-                        }
+        if(selection.modelId.startsWith("gguf-local-") || key is TranslationKey.Ct2){
+            val model=OfflineTranslationRoutes.model(selection)
+            require((model.sources.isEmpty()||sourceLanguage in model.sources) && (model.targets.isEmpty()||targetLanguage in model.targets)
+                && (model.pairs==null||targetLanguage in model.outputs(sourceLanguage))){"Model does not declare $sourceLanguage → $targetLanguage"}
+        }
+        return translationOwner.use(key,discardOnFailure=true){engine->
+            TaskService.translate(LanguageContent("translation",text,sourceLanguage,ContentOrigin.PROVIDER),targetLanguage,selection.modelId,
+                maximumCharacters=500,separator="\n"){part,from,to->
+                when(engine){
+                    is TranslationEngine.Ct2->{
+                        val owner=currentCoroutineContext()
+                        joinedBlocking({engine.cancel()}){owner.ensureActive();engine.engine.translate(part,to)}
                     }
-                    val owner = currentCoroutineContext()
-                    joinedBlocking({ synchronized(lifecycle) { translationHandle.takeIf { it != 0L }?.let(LocalTranslationNative::cancel) } }) {
-                        owner.ensureActive()
-                        check(LocalTranslationNative.promptProtocolVersion() == LocalTranslationNative.PROTOCOL_VERSION) { "Local translation native prompt protocol mismatch" }
-                        val created = LocalTranslationNative.createWithBackend(path.toString().toByteArray(), mode, threads, compute.backend, compute.gpuDevice)
-                        check(created != 0L) { "Translation returned an invalid model handle" }
-                        synchronized(lifecycle) {
-                            if (closed.get()) { LocalTranslationNative.destroy(created); error("Desktop engines are closed") }
-                            translationHandle = created; translationKey = key
-                        }
+                    is TranslationEngine.Gguf->{
+                        val mode=(key as TranslationKey.Gguf).mode
+                        val instruction=DesktopTranslationPrompts.prompt(part,from,to,
+                            selection.options["family"] ?: when(mode){1->"milmmt-46";2->"eurollm";3->"riva-translate";else->"hy-mt1.5"})
+                        val owner=currentCoroutineContext()
+                        joinedBlocking({engine.cancel()}){owner.ensureActive();LocalTranslationNative.translate(engine.handle,instruction.toByteArray()).toString(Charsets.UTF_8).trim()}
                     }
                 }
-                val result = mutableListOf<String>()
-                for (part in TextChunks.split(text, 500)) {
-                    currentCoroutineContext().ensureActive()
-                    val instruction = DesktopTranslationPrompts.prompt(part, sourceLanguage, targetLanguage,
-                        selection.options["family"] ?: when (mode) { 1 -> "milmmt-46"; 2 -> "eurollm"; 3 -> "riva-translate"; else -> "hy-mt1.5" })
-                    val handle = synchronized(lifecycle) { translationHandle }
-                    val owner = currentCoroutineContext()
-                    val output = joinedBlocking({ LocalTranslationNative.cancel(handle) }) {
-                        owner.ensureActive(); LocalTranslationNative.translate(handle, instruction.toByteArray()).toString(Charsets.UTF_8).trim()
-                    }
-                    check(output.isNotBlank()) { "Translation model returned empty text" }
-                    result += output
-                }
-                result.joinToString("\n")
-            } catch (error: Throwable) {
-                withContext(NonCancellable + Dispatchers.IO) { clearTranslation() }
-                throw error
-            }
-        }
-    }
-
-    private suspend fun translateCt2(text: String, selection: EngineSelection, sourceLanguage: String, targetLanguage: String): String = ct2Gate.withLock {
-        val root = Path.of(selection.modelPath).toRealPath()
-        require(Files.isDirectory(root)) { "Select a complete CTranslate2 model directory" }
-        val mode = selection.options["profile"]?.toIntOrNull() ?: error("CTranslate2 tokenizer mode is required")
-        require(mode in 0..6) { "Unsupported CTranslate2 tokenizer mode" }
-        val sources = selection.options["sources"].orEmpty().split(',').filter { it.isNotBlank() }.toSet()
-        val targets = selection.options["targets"].orEmpty().split(',').filter { it.isNotBlank() }.toSet()
-        require(sources.isEmpty() || sourceLanguage in sources) { "This CTranslate2 model does not support $sourceLanguage → $targetLanguage" }
-        require(targets.isEmpty() || targetLanguage in targets) { "This CTranslate2 model does not support $sourceLanguage → $targetLanguage" }
-        val key = withContext(Dispatchers.IO) {
-            val context = currentCoroutineContext()
-            mode to Ct2ModelIntegrity.stamp(root, mode, selection) { context.ensureActive() }
-        }
-        if (synchronized(lifecycle) { ct2Key != key || ct2Engine == null }) {
-            withContext(Dispatchers.IO) {
-                val context = currentCoroutineContext()
-                check(Ct2ModelIntegrity.verify(root, mode, selection) { context.ensureActive() } == key.second) {
-                    "CTranslate2 components changed before model loading"
-                }
-            }
-            withContext(Dispatchers.IO) {
-                synchronized(lifecycle) {
-                    check(!closed.get()) { "Desktop engines are closed" }
-                    ct2Engine?.close()
-                    ct2Engine = DesktopCt2TranslationEngine.open(root, mode)
-                    ct2Key = key
-                }
-            }
-        }
-        val engine = synchronized(lifecycle) { ct2Engine } ?: error("CTranslate2 engine is not open")
-        try {
-            val result = mutableListOf<String>()
-            for (part in TextChunks.split(text, 500)) {
-                currentCoroutineContext().ensureActive()
-                val owner = currentCoroutineContext()
-                result += joinedBlocking({ engine.cancel() }) { owner.ensureActive(); engine.translate(part, targetLanguage) }
-            }
-            result.joinToString("\n")
-        } catch (error: Throwable) {
-            withContext(NonCancellable + Dispatchers.IO) { clearCt2() }
-            throw error
+            }.text
         }
     }
 
@@ -577,17 +510,9 @@ class DesktopEngines(
         return voices.read(text, selection, language, voiceId)
     }
 
-    private fun clearTranslation() = synchronized(lifecycle) {
-        val id = translationHandle; translationHandle = 0; translationKey = ""
-        if (id != 0L) LocalTranslationNative.destroy(id)
-    }
-    private fun clearCt2() = synchronized(lifecycle) {
-        val engine = ct2Engine; ct2Engine = null; ct2Key = null
-        engine?.close()
-    }
     override fun close() {
         if (closed.compareAndSet(false, true)) closeOwners(
-            { clearTranslation() }, { clearCt2() }, { synchronized(mingVerification) { mingVerified = null } },
+            { runBlocking {translationOwner.release()} }, { synchronized(mingVerification) { mingVerified = null } },
             { voices.close() }, { mossVoices.close() }, { omnivoiceVoices.close() },
             { magpieVoices.close() }, { chatterboxVoices.close() }, { mingVoices.close() },
         )

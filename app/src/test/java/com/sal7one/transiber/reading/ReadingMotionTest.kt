@@ -1,6 +1,10 @@
 package com.sal7one.transiber.reading
 
-import com.sal7one.transiber.ocr.PixelCrop
+import com.sal7one.transiber.inputs.screen.ReadingMotion
+import com.sal7one.transiber.inputs.screen.ReadingMotionSampler
+import com.sal7one.transiber.inputs.screen.ReadingTrigger
+
+import com.sal7one.transiber.features.ocr.PixelCrop
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.ByteBuffer

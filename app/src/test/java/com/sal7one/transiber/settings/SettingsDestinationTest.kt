@@ -1,5 +1,11 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.SettingsFeature
+import com.sal7one.transiber.ui.settings.SettingsLocation
+import com.sal7one.transiber.ui.settings.SettingsTabState
+import com.sal7one.transiber.ui.settings.settingsFeatures
+import com.sal7one.transiber.ui.settings.settingsLocations
+
 import org.junit.Assert.*
 import org.junit.Test
 

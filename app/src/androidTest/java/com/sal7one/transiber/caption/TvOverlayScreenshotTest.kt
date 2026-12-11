@@ -1,5 +1,14 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.SpeakerGender
+import com.sal7one.transiber.ui.continuous.captions.CaptionOverlayWindow
+import com.sal7one.transiber.platform.android.runtime.TvControls
+
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
@@ -27,7 +36,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.sal7one.transiber.MainActivity
-import com.sal7one.transiber.i18n.UiLocaleProvider
+import com.sal7one.transiber.ui.i18n.UiLocaleProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Test

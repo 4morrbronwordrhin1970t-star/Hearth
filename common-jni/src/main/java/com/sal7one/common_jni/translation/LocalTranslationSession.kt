@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 
 internal object LocalTranslationNative {
     init { System.loadLibrary("transiber_translation") }
+    external fun understandingProtocolVersion(): Int
     external fun promptProtocolVersion(): Int
     external fun create(path: ByteArray, promptMode: Int): Long
     external fun translate(handle: Long, prompt: ByteArray): ByteArray
@@ -93,15 +94,35 @@ class LocalTranslationSession private constructor(
     override val id get() = spec.id
     override val directions get() = spec.directions
     override suspend fun translate(text: String, direction: TranslationDirection): String = withContext(Dispatchers.IO) {
+        require(spec.family!="qwen3-understanding"){"Understanding models cannot run translation tasks"}
         val current = handle.get(); check(current != 0L) { "Local translation session is closed" }
         val prompt = spec.prompt(text, direction.source, direction.target)
         val bytes = prompt.toByteArray(Charsets.UTF_8)
         runtime.translate(current, bytes).toString(Charsets.UTF_8).trim()
             .also { check(it.isNotBlank()) { "Local translation returned empty text" } }
     }
+    /** Explicit instruction capability for the pinned general instruction model. */
+    suspend fun generateUnderstanding(prompt:String):String=withContext(Dispatchers.IO){
+        require((spec.family=="eurollm" && spec.id=="eurollm-17b-q4") || spec==UnderstandingModelCatalog.qwen){"Model is not an approved understanding adapter"}
+        require(prompt.isNotBlank() && prompt.toByteArray(Charsets.UTF_8).size<=6000)
+        val current=handle.get();check(current!=0L){"Local understanding session is closed"}
+        runtime.translate(current,prompt.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8).trim()
+            .also{check(it.isNotBlank()){"Local understanding returned empty text"}}
+    }
+    suspend fun translateWithContext(text:String,direction:TranslationDirection,context:com.sal7one.hearth.core.tasks.TranslationContext):String =
+        if(spec.family!="hy-mt2")translate(text,direction) else withContext(Dispatchers.IO){
+            val current=handle.get();check(current!=0L){"Local translation session is closed"}
+            val prompt=spec.contextualPrompt(text,direction.source,direction.target,context)
+            runtime.translate(current,prompt.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8).trim()
+                .also{check(it.isNotBlank()){"Local translation returned empty text"}}
+        }
     override fun cancel() { handle.get().takeIf { it != 0L }?.let(runtime::cancel) }
     override fun close() { handle.getAndSet(0).takeIf { it != 0L }?.let(runtime::destroy) }
     companion object {
+        private val understandingRuntime by lazy {
+            try { LocalTranslationNative.understandingProtocolVersion()==1 } catch(_:LinkageError){false}
+        }
+        fun qwenUnderstandingAvailable():Boolean=understandingRuntime
         /** Blocking ownership-safe load; caller must keep this off Main and close even after cancellation. */
         fun open(file: File, spec: TranslationModelSpec, acceleration: TranslationAcceleration = TranslationAcceleration.CPU,
             cacheDirectory: File? = null): LocalTranslationSession =
@@ -116,6 +137,7 @@ class LocalTranslationSession private constructor(
         internal fun openWithRuntime(file: File, spec: TranslationModelSpec, acceleration: TranslationAcceleration,
             cacheDirectory: File? = null,
             resolve: (TranslationAcceleration) -> TranslationRuntime): LocalTranslationSession {
+            if(spec.family=="qwen3-understanding")check(spec==UnderstandingModelCatalog.qwen && acceleration==TranslationAcceleration.CPU && qwenUnderstandingAvailable()){"Qwen understanding requires the updated CPU runtime"}
             val runtime = resolve(acceleration)
             val gpuName = if (acceleration == TranslationAcceleration.OPENCL) "OpenCL" else "Vulkan"
             val protocol = try {

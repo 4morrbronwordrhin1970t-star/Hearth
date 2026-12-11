@@ -1,5 +1,7 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkVoiceProbe
+
 import com.sal7one.hearth.tts.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*

@@ -1,7 +1,7 @@
 package com.sal7one.transiber
 
 import android.app.Application
-import com.sal7one.transiber.preferences.StartupModelAudit
+import com.sal7one.transiber.platform.android.storage.StartupModelAudit
 
 /** All entry points share asynchronous preference migration and model availability checks. */
 class HearthApplication : Application() {

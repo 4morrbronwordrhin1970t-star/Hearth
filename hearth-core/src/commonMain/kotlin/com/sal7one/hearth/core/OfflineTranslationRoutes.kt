@@ -1,7 +1,6 @@
 package com.sal7one.hearth.core
 
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import com.sal7one.hearth.core.tasks.*
 
 /** Platform-neutral translation graph. A model declares exact edges or a Cartesian language inventory.
  * Installed engines remain independent; the graph never loads weights, starts a process or accesses a network.
@@ -10,9 +9,9 @@ object OfflineTranslationRoutes {
     data class Direction(val source: String, val target: String)
     data class Model(val id: String, val sources: Set<String>, val targets: Set<String>,
                      val pairs: Set<Direction>? = null) {
+        private val outputsBySource by lazy { pairs?.groupBy { it.source }?.mapValues { (_,edges) -> edges.map { it.target }.toSet() } }
         fun outputs(source: String): Set<String> = if (source !in sources) emptySet()
-            else pairs?.asSequence()?.filter { it.source == source }?.map { it.target }?.toSet()
-                ?: targets
+            else outputsBySource?.get(source) ?: if (pairs == null) targets else emptySet()
     }
     data class Step(val modelId: String, val source: String, val target: String)
 
@@ -49,14 +48,9 @@ object OfflineTranslationRoutes {
         /** A path is immutable for the job. Native handles and resource ownership belong to adapters. */
         suspend fun execute(text: String, source: String, target: String,
                             translate: suspend (Step, String) -> String): String {
-            val path = requireNotNull(find(source,target)) { "No installed offline translation route: $source → $target" }
-            var result = text
-            for (step in path) {
-                currentCoroutineContext().ensureActive()
-                result = translate(step,result)
-                check(result.isNotBlank()) { "Translation model ${step.modelId} returned empty text" }
-            }
-            return result
+            return TaskService.translateRoute(LanguageContent("route",text,source,ContentOrigin.PROVIDER),target,this) { step, content ->
+                TaskService.translate(content,step.target,step.modelId){value,_,_->translate(step,value)}
+            }.text
         }
     }
     fun find(models: List<Model>, source: String, target: String): List<Step>? = Graph(models).find(source,target)

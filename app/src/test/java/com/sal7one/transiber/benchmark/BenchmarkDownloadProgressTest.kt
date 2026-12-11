@@ -1,8 +1,11 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkDownloadProgress
+import com.sal7one.transiber.features.benchmark.SuggestedModel
+
 import android.app.DownloadManager
-import com.sal7one.transiber.downloads.FileDownload
-import com.sal7one.transiber.translation.MarianPackage
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -47,7 +50,7 @@ class BenchmarkDownloadProgressTest {
         assertEquals(0.35f, progress.fraction!!, 0.001f)
     }
     @Test fun audarRequiresBothDecoderAndEncoderRatherThanAnAggregateTransfer() {
-        val group = requireNotNull(com.sal7one.transiber.models.SpeechComponents.find("audar-asr-v1-flash-q4_k_m"))
+        val group = requireNotNull(com.sal7one.transiber.platform.android.resources.recognition.SpeechComponents.find("audar-asr-v1-flash-q4_k_m"))
         val model = SuggestedModel(group.id, "Audar", group.parts.sumOf { it.bytes }, "speech")
         val first = row(-1, group.parts.first().id, "Installed", 100)
         val partial = requireNotNull(BenchmarkDownloadProgress.forModel(model, listOf(first)))
@@ -59,7 +62,7 @@ class BenchmarkDownloadProgressTest {
     }
     @Test fun ct2TracksEveryPinnedFileRatherThanReportingOneFileAsTheModel() {
         val spec = requireNotNull(com.sal7one.common_jni.translation.Ct2Catalog.find("ct2-quickmt-en-ar"))
-        val parts = com.sal7one.transiber.translation.Ct2Package.parts(spec)
+        val parts = com.sal7one.transiber.platform.android.resources.translation.Ct2Package.parts(spec)
         val model = SuggestedModel(spec.id, spec.label, spec.bytes, "ct2")
         val partial = requireNotNull(BenchmarkDownloadProgress.forModel(model,
             listOf(row(-1, parts.first().id, "Installed", parts.first().file.bytes))))
@@ -72,7 +75,7 @@ class BenchmarkDownloadProgressTest {
     }
 
     @Test fun voiceBundleIncludesStylesAndRuntimeAssets() {
-        val assets = com.sal7one.transiber.voice.VoiceCatalog.familyAssets("supertonic")
+        val assets = com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog.familyAssets("supertonic")
         val model = SuggestedModel("supertonic", "Supertonic 3", assets.sumOf { it.bytes }, "voice")
         val all = assets.mapIndexed { index, asset -> row(-index.toLong() - 1, asset.id, "Installed", asset.bytes) }
         val partial = requireNotNull(BenchmarkDownloadProgress.forModel(model, all.dropLast(1)))
@@ -82,13 +85,13 @@ class BenchmarkDownloadProgressTest {
     }
 
     @Test fun magpieCannotReportCompleteWithOnlyItsTwoWeights() {
-        val assets = com.sal7one.transiber.voice.VoiceCatalog.familyAssets("magpie")
+        val assets = com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog.familyAssets("magpie")
         val model = SuggestedModel("magpie", "Magpie", com.sal7one.hearth.tts.magpie.MagpieCatalog.downloadBytes, "voice")
         val weights = assets.mapIndexed { index, asset -> row(-index.toLong() - 1, asset.id, "Installed", asset.bytes) }
         val partial = requireNotNull(BenchmarkDownloadProgress.forModel(model, weights))
         assertEquals(3, partial.expectedFiles)
         assertFalse(partial.complete)
-        val all = weights + row(-3, com.sal7one.transiber.downloads.DownloadAssets.MAGPIE_TOKENIZER, "Installed", com.sal7one.hearth.tts.magpie.MagpieCatalog.tokenizerSegmentsBytes)
+        val all = weights + row(-3, com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets.MAGPIE_TOKENIZER, "Installed", com.sal7one.hearth.tts.magpie.MagpieCatalog.tokenizerSegmentsBytes)
         assertTrue(requireNotNull(BenchmarkDownloadProgress.forModel(model, all)).complete)
     }
 }

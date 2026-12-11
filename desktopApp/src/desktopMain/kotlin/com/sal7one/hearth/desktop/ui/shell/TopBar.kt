@@ -83,9 +83,9 @@ internal fun TopBar(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            (if(quickWorkspace) listOf(DesktopScreen.TRANSLATE, DesktopScreen.MODELS) else DesktopScreen.topLevel).forEach { screen ->
-                val active = screen == current || (activeSection != null && screen.section == activeSection)
-                NavPill(screen.navLabel ?: screen.title, active) { onNavigate(screen) }
+            (if(quickWorkspace) listOf(DesktopScreen.TRANSLATE, DesktopScreen.APPEARANCE) else DesktopScreen.topLevel).forEach { screen ->
+                val active = if(quickWorkspace) (screen==DesktopScreen.APPEARANCE)==(activeSection!=null) else screen == current || (activeSection != null && screen.section == activeSection)
+                NavPill(if(quickWorkspace && screen==DesktopScreen.APPEARANCE)"Settings" else screen.navLabel ?: screen.title, active) { onNavigate(screen) }
             }
         }
 
@@ -97,7 +97,7 @@ internal fun TopBar(
             label = if (dark) "Switch to light appearance" else "Switch to dark appearance",
             onClick = onToggleTheme,
         )
-        HearthIconButton(
+        if(!quickWorkspace)HearthIconButton(
             icon = HearthIcons.Gear,
             label = "Settings",
             onClick = { onNavigate(DesktopScreen.APPEARANCE) },

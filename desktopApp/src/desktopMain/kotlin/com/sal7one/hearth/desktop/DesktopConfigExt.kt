@@ -1,10 +1,10 @@
 package com.sal7one.hearth.desktop
 
 import com.sal7one.hearth.core.EngineDescriptor
+import com.sal7one.hearth.core.EngineKind
 import com.sal7one.hearth.core.EngineSelection
 import com.sal7one.hearth.core.PipelineConfig
 import com.sal7one.hearth.core.PipelineStage
-import com.sal7one.hearth.desktop.ui.screens.settings.preferDetectedCompute
 
 /**
  * Small, tested-by-use helpers for moving a stage selection through
@@ -66,4 +66,11 @@ internal fun PipelineConfig.enableReadAloud(engines: List<EngineDescriptor>,
     val preferred = available.firstOrNull { it.id == "supertonic-local" } ?: available.firstOrNull()
     check(preferred != null) { "No voice engine is available. Configure a voice engine before enabling read aloud." }
     return chooseEngine(preferred, remembered(preferred.id), installed(preferred.id))
+}
+
+internal fun preferDetectedCompute(engine: EngineDescriptor, selection: EngineSelection): EngineSelection {
+    if (selection.engineId != engine.id || !engine.available || engine.kind != EngineKind.LOCAL ||
+        engine.stage !in setOf(PipelineStage.STT, PipelineStage.TRANSLATION) || "acceleration" in selection.options) return selection
+    val preferred = listOf("cuda", "metal").firstOrNull { key -> engine.acceleration.any { it.equals(key, true) } } ?: return selection
+    return selection.copy(options = selection.options + ("acceleration" to preferred))
 }

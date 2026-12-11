@@ -1,8 +1,10 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.platform.android.storage.settings.SettingsDirectoryPreferences
+
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

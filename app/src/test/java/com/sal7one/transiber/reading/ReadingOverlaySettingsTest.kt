@@ -1,5 +1,9 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.features.screen.ReadingOverlaySettings
+import com.sal7one.transiber.ui.continuous.screen.ReadingBoxPreset
+import com.sal7one.transiber.ui.continuous.screen.withReadingAppearance
+
 import org.junit.Assert.*
 import org.junit.Test
 

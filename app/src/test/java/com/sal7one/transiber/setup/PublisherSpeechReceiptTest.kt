@@ -3,9 +3,9 @@ package com.sal7one.transiber.setup
 import com.sal7one.common_jni.model.ModelIntegrity
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.caption.LocalSpeechModels
-import com.sal7one.transiber.models.PublisherSpeechReceipts
-import com.sal7one.transiber.models.SpeechDownload
+import com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModels
+import com.sal7one.transiber.platform.android.resources.recognition.PublisherSpeechReceipts
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownload
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream

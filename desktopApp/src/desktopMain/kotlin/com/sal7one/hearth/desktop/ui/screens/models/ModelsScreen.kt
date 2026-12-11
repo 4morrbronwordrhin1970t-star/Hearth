@@ -38,9 +38,11 @@ internal fun ModelsScreen(
     modifier: Modifier = Modifier,
     recommended: @Composable () -> Unit = {},
     nativeProviders: suspend () -> List<com.sal7one.hearth.core.modules.OfflineProviderBinding<java.nio.file.Path>> = { emptyList() },
+    languageLibrary:(@Composable ()->Unit)?=null,
 ) {
     val colors = HearthTheme.colors
     var extensions by remember { mutableStateOf(false) }
+    var byLanguage by remember {mutableStateOf(languageLibrary!=null)}
     if (extensions) OfflineExtensionsDialog(nativeProviders) { extensions = false }
     PageScaffold(modifier, bottom = 40) {
         PageHeader(
@@ -69,8 +71,14 @@ internal fun ModelsScreen(
 
         ModelsSubnav(current = current, onNavigate = actions.onNavigate)
         recommended()
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        if(languageLibrary!=null)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            HearthButton("By language",{byLanguage=true},tone=if(byLanguage)ButtonTone.Primary else ButtonTone.Ghost)
+            HearthButton("By model",{byLanguage=false},tone=if(!byLanguage)ButtonTone.Primary else ButtonTone.Ghost)
+            HearthButton("Downloads",{actions.onNavigate(DesktopScreen.DOWNLOADS)},tone=ButtonTone.Secondary)
+        }
+        Spacer(Modifier.height(12.dp))
+        if(byLanguage&&languageLibrary!=null)languageLibrary()
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 ModelsToolbar(
                     filter = state.filter,

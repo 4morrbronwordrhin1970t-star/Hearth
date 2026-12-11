@@ -1,5 +1,6 @@
 package com.sal7one.hearth.core.modules
 
+import com.sal7one.hearth.core.OfflineTranslationRoutes
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -15,7 +16,11 @@ object StarterModels {
     const val DOWNLOAD = "https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/offline-starter-5/Hearth-Starter-Models.zip"
     const val MULTILINGUAL = "ct2-small100-int8"
     const val ASSET_BASE = "https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/offline-workspace-6/"
-    data class Part(val id:String,val name:String,val bytes:Long,val sha256:String) {
+    data class Part(val id:String,val name:String,val bytes:Long,val sha256:String,
+                    val source:String?=null,val target:String?=null,val family:String?=null) {
+        init { require((source==null)==(target==null)); require(source==null || source!=target) }
+        val route get() = source?.let { OfflineTranslationRoutes.Model(id,setOf(it),setOf(checkNotNull(target))) }
+
         val downloadId get() = "setup-$id"
         val url get() = ASSET_BASE + name
     }
@@ -30,8 +35,8 @@ object StarterModels {
     const val VOICE_APK_SHA256 = "0a7822fec54d7f7ae759ffedc9afeaa77f809587b171fb2101998787821ec790"
     val parts = listOf(
         Part(MULTILINGUAL,"small100-int8.zip",283117876L,"91febdecab641e8c6f5305659879bc776fdd4ff881bd53482db6da6bea0db021"),
-        Part("ct2-local-opus-latin-en-int8","opus-latin-en.zip",64155807L,"235b8223a4d7d028f8a44524f24c9118ae31993a011dc557138290ae15cc6098"),
-        Part("ct2-local-opus-en-latin-int8","opus-english-latin.zip",66141509L,"551c1e5446e7b5664b263f3e1947baa5f15d1e5d701afe4534d354abe8425364"),
+        Part("ct2-local-opus-latin-en-int8","opus-latin-en.zip",64155807L,"235b8223a4d7d028f8a44524f24c9118ae31993a011dc557138290ae15cc6098","la","en","OPUS-MT"),
+        Part("ct2-local-opus-en-latin-int8","opus-english-latin.zip",66141509L,"551c1e5446e7b5664b263f3e1947baa5f15d1e5d701afe4534d354abe8425364","en","la","OPUS-MT"),
     )
     suspend fun install(input:InputStream,cache:File,progress:(Int,String)->Unit,
                         installPart:suspend (Part,File)->Unit) {

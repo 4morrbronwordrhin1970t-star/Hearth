@@ -1,5 +1,8 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkCase
+import com.sal7one.transiber.features.benchmark.BenchmarkSuite
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

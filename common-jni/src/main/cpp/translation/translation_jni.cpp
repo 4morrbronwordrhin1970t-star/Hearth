@@ -61,6 +61,11 @@ void fail(JNIEnv* env, const char* error) {
 extern "C" JNIEXPORT jint JNICALL HEARTH_TRANSLATION_JNI(promptProtocolVersion)(JNIEnv*, jobject) {
     return 3;
 }
+#if !defined(HEARTH_TRANSLATION_OPENCL) && !defined(HEARTH_TRANSLATION_VULKAN)
+extern "C" JNIEXPORT jint JNICALL HEARTH_TRANSLATION_JNI(understandingProtocolVersion)(JNIEnv*, jobject) {
+    return 1;
+}
+#endif
 #ifdef HEARTH_TRANSLATION_OPENCL
 extern "C" JNIEXPORT void JNICALL HEARTH_TRANSLATION_JNI(configureCache)(JNIEnv* env, jobject, jbyteArray path) {
     try {

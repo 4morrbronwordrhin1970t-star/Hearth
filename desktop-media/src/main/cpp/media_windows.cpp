@@ -5,17 +5,22 @@
 #include <mfreadwrite.h>
 #include <wrl/client.h>
 #include <sstream>
+#include <cwchar>
+#include <mferror.h>
 #include "wav_output.h"
 using Microsoft::WRL::ComPtr;
 static void check(HRESULT result, const char* operation) {
     if (FAILED(result)) { std::ostringstream message; message<<operation<<" (HRESULT 0x"<<std::hex<<static_cast<unsigned long>(result)<<")"; throw std::runtime_error(message.str()); }
 }
+#include "camera_windows.h"
 int wmain(int argc, wchar_t** argv) {
     if (argc!=3) { std::fprintf(stderr,"Usage: hearth-media-decode input output.wav\n");return 2; }
     bool com=false,mf=false;
     try {
         check(CoInitializeEx(nullptr,COINIT_MULTITHREADED),"COM initialization failed");com=true;
-        check(MFStartup(MF_VERSION,MFSTARTUP_LITE),"Media Foundation initialization failed");mf=true;
+        const bool photo=std::wcscmp(argv[1],L"--capture-photo")==0;
+        check(MFStartup(MF_VERSION,photo?MFSTARTUP_FULL:MFSTARTUP_LITE),"Media Foundation initialization failed");mf=true;
+        if(photo){capture_camera_photo(argv[2]);MFShutdown();CoUninitialize();return 0;}
         ComPtr<IMFSourceReader> reader;
         check(MFCreateSourceReaderFromURL(argv[1],nullptr,&reader),"No supported media source");
         check(reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS,FALSE),"Cannot configure source tracks");

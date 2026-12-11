@@ -57,13 +57,14 @@ data class TranslationModelSpec(
         "milmmt-46" -> TranslationLanguages.milmmtNames.keys
         "index-translate" -> IndexTranslationLanguages.names.keys
         "eurollm" -> TranslationLanguages.euroLanguages
+        "qwen3-understanding" -> UnderstandingModelCatalog.languages
         "riva-translate" -> TranslationLanguages.rivaLanguages
         else -> TranslationLanguages.hyLanguages
     }
     val targetLanguages get() = localModule?.targets ?: sourceLanguages
-    val license get() = localModule?.license ?: when (family) { "translategemma", "milmmt-46" -> "Gemma terms"; "hy-mt2", "index-translate", "eurollm" -> "Apache-2.0"; "riva-translate" -> "NVIDIA Open Model License"; else -> "Tencent Hunyuan community license" }
+    val license get() = localModule?.license ?: when (family) { "translategemma", "milmmt-46" -> "Gemma terms"; "hy-mt2", "index-translate", "eurollm", "qwen3-understanding" -> "Apache-2.0"; "riva-translate" -> "NVIDIA Open Model License"; else -> "Tencent Hunyuan community license" }
     /** Versioned JNI prompt mode, separate from model architecture and execution backend. */
-    val promptMode get() = when (family) { "milmmt-46" -> 1; "eurollm" -> 2; "riva-translate" -> 3; else -> 0 }
+    val promptMode get() = when (family) { "milmmt-46" -> 1; "eurollm" -> 2; "riva-translate" -> 3; "qwen3-understanding" -> 4; else -> 0 }
     val evaluationNote get() = when (family) {
         "eurollm" -> "Original-weight FLORES-200 COMET-22: English → Arabic 85.17; Arabic → English 86.34. Q4 Arabic parity and S25 latency require testing."
         "riva-translate" -> "Original-weight FLORES-101 sacreBLEU: English → Arabic 25.10; Arabic → English 40.70. English-paired directions only; Q4 Arabic parity and S25 latency require testing."
@@ -87,6 +88,7 @@ data class TranslationModelSpec(
         "index-translate" -> "IndexTeam/Index-Translate-2B"
         "hy-mt2" -> "tencent/Hy-MT2-1.8B"
         "eurollm" -> "utter-project/EuroLLM-1.7B-Instruct"
+        "qwen3-understanding" -> "Qwen/Qwen3-4B"
         "riva-translate" -> "nvidia/Riva-Translate-4B-Instruct-v2"
         else -> "tencent/HY-MT1.5-1.8B"
     }
@@ -98,8 +100,24 @@ data class TranslationModelSpec(
     fun supports(source: String, target: String): Boolean {
         val from = TranslationLanguages.normalize(source)
         val to = TranslationLanguages.normalize(target)
-        return from != to && from in sourceLanguages && to in targetLanguages &&
+        return family != "qwen3-understanding" && from != to && from in sourceLanguages && to in targetLanguages &&
             (family != "riva-translate" || from == "en" || to == "en")
+    }
+    fun contextualPrompt(text:String,source:String,target:String,context:com.sal7one.hearth.core.tasks.TranslationContext):String {
+        val ordinary=prompt(text,source,target)
+        if(family!="hy-mt2")return ordinary
+        if(context.previousSource.isBlank() && context.previousTranslation.isBlank() &&
+            context.style==com.sal7one.hearth.core.tasks.TranslationStyle.DEFAULT && context.terminology.isEmpty())return ordinary
+        val to=TranslationLanguages.label(TranslationLanguages.normalize(target))
+        return buildString {
+            if(context.previousSource.isNotBlank())append("[Background Information]\nPrevious source: ").append(context.previousSource).append("\nPrevious translation: ").append(context.previousTranslation).append("\n\n")
+            if(context.terminology.isNotEmpty()){
+                append("Terminology:\n")
+                context.terminology.forEach{(from,to)->append(from.take(80)).append(" = ").append(to.take(80)).append('\n')}
+            }
+            if(context.style!=com.sal7one.hearth.core.tasks.TranslationStyle.DEFAULT)append("Use a ").append(context.style.name.lowercase()).append(" style.\n")
+            append("Translate only the source text into ").append(to).append(", using the background for consistency. Return only the translation.\n[Source Text]\n").append(text)
+        }
     }
     fun prompt(text: String, source: String, target: String): String {
         require(text.isNotBlank() && text.length <= 2000) { "Local translation accepts 1–2000 caption characters per line" }

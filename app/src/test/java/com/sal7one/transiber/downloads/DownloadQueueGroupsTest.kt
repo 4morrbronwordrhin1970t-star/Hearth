@@ -1,7 +1,11 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadStage
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.downloads.downloadQueueGroups
+
 import android.app.DownloadManager
-import com.sal7one.transiber.translation.MarianPackage
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -54,7 +58,7 @@ class DownloadQueueGroupsTest {
     }
     @Test fun aJisrRuntimeArchiveIsOneModelCardWithZipTransferBytesAndAnIndependentUseAction() {
         val spec=checkNotNull(com.sal7one.common_jni.translation.Ct2Catalog.find("ct2-jisr-50m-en-ar-int8"))
-        val part=com.sal7one.transiber.translation.Ct2Package.parts(spec).single()
+        val part=com.sal7one.transiber.platform.android.resources.translation.Ct2Package.parts(spec).single()
         val complete=FileDownload(-700,part.downloadName,DownloadManager.STATUS_SUCCESSFUL,0,
             part.file.bytes,part.file.bytes,"Complete",modelId=part.id)
         val group=downloadQueueGroups(listOf(complete)).single()
@@ -70,7 +74,7 @@ class DownloadQueueGroupsTest {
         assertEquals(spec.id,installed.installedRecord?.installedId)
     }
     @Test fun speechDecoderAndEncoderShareOneCardAndBothAreRequired() {
-        val source = com.sal7one.transiber.models.SpeechComponents.groups.single()
+        val source = com.sal7one.transiber.platform.android.resources.recognition.SpeechComponents.groups.single()
         val rows = source.parts.mapIndexed { index, part -> FileDownload(-100L-index, part.fileName,
             DownloadManager.STATUS_SUCCESSFUL,0,part.bytes,part.bytes,"Complete",modelId=part.id) }
         val partial = downloadQueueGroups(rows.take(1)).single()
@@ -84,7 +88,7 @@ class DownloadQueueGroupsTest {
         assertNull(complete.installedRecord)
     }
     @Test fun supertonicNeedsCoreAndOnlyRequestedStylesRatherThanAllTenVoices() {
-        val catalog = com.sal7one.transiber.voice.VoiceCatalog
+        val catalog = com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog
         val requested = catalog.file("F2.json")
         val rows = (catalog.core + requested).mapIndexed { index, asset -> FileDownload(-200L-index,asset.filename,
             DownloadManager.STATUS_SUCCESSFUL,0,asset.bytes,asset.bytes,"Installed",modelId=asset.id,installedId=asset.id) }
@@ -95,7 +99,7 @@ class DownloadQueueGroupsTest {
         assertFalse(catalog.file("F1.json").id in group.required)
     }
     @Test fun aVoicePackageNeedsAllRequiredFileInstallsAndNeverMixesFamilies() {
-        val catalog = com.sal7one.transiber.voice.VoiceCatalog
+        val catalog = com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog
         val omni = catalog.familyAssets("omnivoice")
         val rows = omni.mapIndexed { index, asset -> FileDownload(-300L-index,asset.filename,
             DownloadManager.STATUS_SUCCESSFUL,0,asset.bytes,asset.bytes,if(index==0)"Installed" else "Complete",

@@ -1,16 +1,20 @@
 package com.sal7one.transiber.shortcuts
 
+import com.sal7one.transiber.features.shortcuts.OverlayShortcut
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.platform.android.localization.title
+
 import com.sal7one.transiber.R as UiR
-import com.sal7one.transiber.i18n.*
-import com.sal7one.transiber.i18n.uiText as localizedUiText
+
+import com.sal7one.transiber.platform.android.localization.uiText as localizedUiText
 
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import com.sal7one.transiber.caption.CaptionCaptureService
-import com.sal7one.transiber.reading.ReadingOverlayService
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort
+import com.sal7one.transiber.platform.android.runtime.ReadingSessionPort
 import com.sal7one.transiber.reading.ReadingStartActivity
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +24,7 @@ abstract class OverlayTileService : TileService() {
 
     internal abstract val shortcut: OverlayShortcut
     private var listening: CoroutineScope? = null
-    private val running: StateFlow<Boolean> get() = if (shortcut == OverlayShortcut.CAPTIONS) CaptionCaptureService.running else ReadingOverlayService.running
+    private val running: StateFlow<Boolean> get() = if (shortcut == OverlayShortcut.CAPTIONS) CaptionSessionPort.running else ReadingSessionPort.running
     override fun onStartListening() {
         super.onStartListening()
         listening?.cancel()
@@ -49,13 +53,13 @@ abstract class OverlayTileService : TileService() {
         if (isLocked) unlockAndRun { launch() } else launch()
     }
     private fun launch() {
-        if (shortcut == OverlayShortcut.CAPTIONS && CaptionCaptureService.running.value) {
-            CaptionCaptureService.stop(this)
+        if (shortcut == OverlayShortcut.CAPTIONS && CaptionSessionPort.running.value) {
+            CaptionSessionPort.stop(this)
             return
         }
         // Screen translation has two different reader families. A tile must open
         // their chooser rather than immediately reusing a heavy manga model for a website.
-        val intent = if (shortcut == OverlayShortcut.READING && !ReadingOverlayService.running.value)
+        val intent = if (shortcut == OverlayShortcut.READING && !ReadingSessionPort.running.value)
             Intent(this, ReadingStartActivity::class.java)
         else Intent(this, OverlayLaunchActivity::class.java).putExtra(OverlayLaunchActivity.EXTRA, shortcut.name)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

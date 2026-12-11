@@ -1,5 +1,7 @@
 package com.sal7one.transiber.byok
 
+import com.sal7one.transiber.platform.android.storage.cloud.ApiKeyCipher
+
 import org.junit.Assert.*
 import org.junit.Test
 import javax.crypto.KeyGenerator

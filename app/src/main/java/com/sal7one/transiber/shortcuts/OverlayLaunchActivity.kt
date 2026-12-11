@@ -1,7 +1,17 @@
 package com.sal7one.transiber.shortcuts
 
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort
+import com.sal7one.transiber.features.shortcuts.OverlaySetupVisibility
+import com.sal7one.transiber.features.shortcuts.OverlayShortcut
+import com.sal7one.transiber.features.shortcuts.SetupFix
+import com.sal7one.transiber.features.shortcuts.SetupResult
+import com.sal7one.transiber.features.shortcuts.overlayPreflight
+import com.sal7one.transiber.features.shortcuts.ready
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
+
 import com.sal7one.transiber.R as UiR
-import com.sal7one.transiber.i18n.rememberUiText
+import com.sal7one.transiber.ui.i18n.rememberUiText
 
 import android.Manifest
 import android.app.Activity
@@ -30,11 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
-import com.sal7one.transiber.MainActivity
-import com.sal7one.transiber.caption.*
-import com.sal7one.transiber.reading.ReadingOverlayService
+
+import com.sal7one.transiber.platform.android.runtime.ReadingSessionPort
 import com.sal7one.transiber.reading.ReadingStartActivity
-import com.sal7one.transiber.runtime.LocalWorkGate
+import com.sal7one.transiber.platform.android.runtime.LocalWorkGate
 import com.sal7one.transiber.ui.theme.HearthTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -108,8 +117,8 @@ class OverlayLaunchActivity : AppCompatActivity() {
         phase = "diagnostics"
     }
     private fun recoverRunning(): Boolean = when {
-        shortcut == OverlayShortcut.CAPTIONS && CaptionCaptureService.running.value -> { CaptionCaptureService.show(this); true }
-        shortcut == OverlayShortcut.READING && ReadingOverlayService.running.value -> { ReadingOverlayService.recover(this); true }
+        shortcut == OverlayShortcut.CAPTIONS && CaptionSessionPort.running.value -> { CaptionSessionPort.show(this); true }
+        shortcut == OverlayShortcut.READING && ReadingSessionPort.running.value -> { ReadingSessionPort.recover(this); true }
         else -> false
     }
     private fun checkAndStart() {
@@ -162,9 +171,9 @@ class OverlayLaunchActivity : AppCompatActivity() {
                 if (!results.ready) { phase = "diagnostics"; return@launch }
                 check(signature == checked.signature) { "Setup changed while Android permissions were open. Check again to start with the new setup." }
                 lifecycle.withResumed {
-                    if (shortcut == OverlayShortcut.CAPTIONS) CaptionCaptureService.start(this@OverlayLaunchActivity, source, token)
+                    if (shortcut == OverlayShortcut.CAPTIONS) CaptionSessionPort.start(this@OverlayLaunchActivity, source, token)
                     else ContextCompat.startForegroundService(this@OverlayLaunchActivity,
-                        Intent(this@OverlayLaunchActivity, ReadingOverlayService::class.java).putExtra("projection", requireNotNull(token)))
+                        com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.intent(this@OverlayLaunchActivity).putExtra("projection", requireNotNull(token)))
                     finish()
                 }
             } catch (e: CancellationException) { throw e }
@@ -176,12 +185,12 @@ class OverlayLaunchActivity : AppCompatActivity() {
             SetupFix.OVERLAY_PERMISSION -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             SetupFix.AUDIO_PERMISSION -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             SetupFix.SESSION -> {
-                if (CaptionCaptureService.running.value || ReadingOverlayService.running.value) {
+                if (CaptionSessionPort.running.value || ReadingSessionPort.running.value) {
                     phase = "checking"
-                    if (CaptionCaptureService.running.value) CaptionCaptureService.stop(this)
-                    stopService(Intent(this, ReadingOverlayService::class.java))
+                    if (CaptionSessionPort.running.value) CaptionSessionPort.stop(this)
+                    stopService(com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.intent(this))
                     lifecycleScope.launch {
-                        repeat(50) { if (LocalWorkGate.owner.value == null && !CaptionCaptureService.running.value && !ReadingOverlayService.running.value) { checkAndStart(); return@launch }; delay(100) }
+                        repeat(50) { if (LocalWorkGate.owner.value == null && !CaptionSessionPort.running.value && !ReadingSessionPort.running.value) { checkAndStart(); return@launch }; delay(100) }
                         checkAndStart()
                     }
                 } else openPage(when (LocalWorkGate.owner.value) { "Conversation" -> 7; "Camera OCR" -> 10; else -> 8 })
@@ -189,7 +198,7 @@ class OverlayLaunchActivity : AppCompatActivity() {
             else -> openPage(when (action) { SetupFix.MODELS -> 1; SetupFix.TRANSLATION -> 9; SetupFix.CAMERA -> 10; else -> 0 })
         }
     }
-    private fun openPage(page: Int) { startActivity(Intent(this, MainActivity::class.java).putExtra("page", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }
+    private fun openPage(page: Int) { startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this).putExtra("page", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }
 
     @Composable private fun Diagnostics() {
     val uiText = rememberUiText()
@@ -209,7 +218,7 @@ class OverlayLaunchActivity : AppCompatActivity() {
                                 Text("${if (result.passed) uiText(UiR.string.ui_ready_20c7c) else uiText(UiR.string.needs_attention)} · ${result.label}", style = MaterialTheme.typography.titleMedium)
                                 Text(result.detail, color = if (result.passed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                                 if (result.label != "Screen sharing") TextButton(onClick = { fix(result.fix) }) {
-                                    Text(if (result.fix == SetupFix.SESSION && (CaptionCaptureService.running.value || ReadingOverlayService.running.value)) uiText(UiR.string.ui_stop_other_overlay_retry_1a172) else uiText(UiR.string.ui_open_settings_fd710))
+                                    Text(if (result.fix == SetupFix.SESSION && (CaptionSessionPort.running.value || ReadingSessionPort.running.value)) uiText(UiR.string.ui_stop_other_overlay_retry_1a172) else uiText(UiR.string.ui_open_settings_fd710))
                                 }
                             }
                         }

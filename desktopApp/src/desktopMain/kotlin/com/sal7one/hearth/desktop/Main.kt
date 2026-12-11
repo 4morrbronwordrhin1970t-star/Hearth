@@ -1,5 +1,12 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.workspace.DesktopWorkspaceController
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingController
+import com.sal7one.hearth.desktop.features.reading.selectedReadingModel
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingService
+import com.sal7one.hearth.desktop.resources.DesktopModelController
+import com.sal7one.hearth.desktop.resources.DesktopBundledModels
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -129,7 +136,7 @@ private fun launchDesktop() = application {
                 val capabilities = runtime.capabilities()
                 lateinit var modelController: DesktopModelController
                 val pipeline = HearthPipeline(runtime, scope, resolveConfig = { config ->
-                    if (config.translationCandidates.isNotEmpty()) config else modelController.routingConfig(config,capabilities)
+                    if (config.translationCandidates.isNotEmpty()) config else modelController.routingConfig(config,capabilities,strict=true)
                 })
                 val resolved = store.config.value.withDetectedCompute(capabilities)
                 if (resolved != store.config.value) store.save(resolved)
@@ -147,7 +154,7 @@ private fun launchDesktop() = application {
                     }, persistUi = { store.saveUi(it) }, capabilities = capabilities,
                     readingService = readingService,
                     integrationOrigins = { setOfNotNull(store.ui.value["browser-extension-origin"]?.takeIf(String::isNotBlank)) },
-                    resolveConfig = { modelController.routingConfig(it,capabilities) })
+                    resolveConfig = { modelController.routingConfig(it,capabilities,strict=true) })
                 modelController = DesktopModelController(models, scope, controller::showError, settings = store)
                 val reading = DesktopReadingController(pipeline, store.config, scope)
                 DesktopServices(store, credentials, runtime, modelController, controller, reading, readingService)

@@ -1,6 +1,6 @@
 package com.sal7one.hearth.desktop.platform
 
-import com.sal7one.hearth.desktop.DesktopScreenRegion
+import com.sal7one.hearth.desktop.features.screen.DesktopScreenRegion
 import com.sun.jna.NativeLibrary
 import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing

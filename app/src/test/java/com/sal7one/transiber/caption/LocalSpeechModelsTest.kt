@@ -1,5 +1,13 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionTranslationRoute
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.features.captions.captionTranslationRoute
+import com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModels
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+
 import com.sal7one.common_jni.speech.SpeechProfile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,7 +71,7 @@ class LocalSpeechModelsTest {
         for (engine in listOf(CaptionEngineChoice.QWEN, CaptionEngineChoice.NEMOTRON)) {
             for (target in listOf("en", "ar", "zh", "ja", "sv", "fr").map(TranslationTarget::of)) {
                 val config = CaptionOverlayConfig(engine = engine, mode = CaptionMode.TRANSLATE, target = target, streamLanguage = "en")
-                assertEquals(CaptionTranslationRoute.UNSUPPORTED, captionTranslationRoute(config, com.sal7one.transiber.byok.CloudConfigStore.SttMode.BATCH))
+                assertEquals(CaptionTranslationRoute.UNSUPPORTED, captionTranslationRoute(config, com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore.SttMode.BATCH))
             }
         }
     }

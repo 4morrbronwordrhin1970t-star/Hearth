@@ -1,5 +1,10 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.SuggestedModel
+import com.sal7one.transiber.ui.benchmark.BenchmarkCatalogueDialog
+import com.sal7one.transiber.ui.benchmark.BenchmarkCatalogueEntry
+import com.sal7one.transiber.ui.benchmark.rememberBenchmarkSelection
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
@@ -8,7 +13,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import kotlinx.coroutines.runBlocking
 import org.junit.After

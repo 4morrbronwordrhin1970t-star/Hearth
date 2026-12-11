@@ -1,5 +1,10 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkAudio
+import com.sal7one.transiber.features.benchmark.BenchmarkRunController
+import com.sal7one.transiber.platform.android.storage.benchmark.BenchmarkCustomAudioStore
+import com.sal7one.transiber.ui.benchmark.LocalBenchmarkScreen
+
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -28,9 +33,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.caption.label
-import com.sal7one.transiber.preferences.UserPreferences
-import com.sal7one.transiber.runtime.LocalWorkGate
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.storage.UserPreferences
+import com.sal7one.transiber.platform.android.runtime.LocalWorkGate
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject

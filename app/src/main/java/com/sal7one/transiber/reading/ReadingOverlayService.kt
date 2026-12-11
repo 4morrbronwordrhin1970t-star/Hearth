@@ -1,8 +1,50 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.platform.android.tasks.translation.AndroidTranslationTasks
+
+import com.sal7one.transiber.features.ocr.CameraOcrController
+import com.sal7one.transiber.features.ocr.CameraOcrState
+import com.sal7one.transiber.features.ocr.OcrExcludedAreas
+import com.sal7one.transiber.features.ocr.OcrSelection
+import com.sal7one.transiber.features.ocr.PixelCrop
+import com.sal7one.transiber.features.ocr.ReadingSelection
+import com.sal7one.transiber.features.ocr.TranslatedOcrBox
+import com.sal7one.transiber.features.ocr.ocrTranslationIssue
+import com.sal7one.transiber.features.screen.ReadingOverlaySettings
+import com.sal7one.transiber.inputs.screen.MAX_MOTION_EXCLUSIONS
+import com.sal7one.transiber.inputs.screen.ReadingCaptureFrames
+import com.sal7one.transiber.inputs.screen.ReadingMotion
+import com.sal7one.transiber.inputs.screen.ReadingMotionExclusion
+import com.sal7one.transiber.inputs.screen.ReadingMotionSampler
+import com.sal7one.transiber.inputs.screen.ReadingPageGuard
+import com.sal7one.transiber.inputs.screen.ReadingTrigger
+import com.sal7one.transiber.outputs.speech.VoicePlayer
+import com.sal7one.transiber.platform.android.localization.action
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.platform.android.localization.languageName
+import com.sal7one.transiber.platform.android.localization.message
+import com.sal7one.transiber.platform.android.registry.speech.VoicePlaybackMode
+import com.sal7one.transiber.platform.android.resources.ocr.OcrModels
+import com.sal7one.transiber.platform.android.resources.ocr.OcrProfile
+import com.sal7one.transiber.platform.android.storage.ocr.OcrPreferences
+import com.sal7one.transiber.platform.android.storage.screen.ReadingOverlayPreferences
+import com.sal7one.transiber.platform.android.storage.translation.ConversationTranslationSettings
+import com.sal7one.transiber.ui.continuous.screen.ReadingBackAwareLayout
+import com.sal7one.transiber.ui.continuous.screen.ReadingBoxStyle
+import com.sal7one.transiber.ui.continuous.screen.ReadingColourSamples
+import com.sal7one.transiber.ui.continuous.screen.ReadingOverlayCallbacks
+import com.sal7one.transiber.ui.continuous.screen.ReadingOverlayControls
+import com.sal7one.transiber.ui.continuous.screen.ReadingOverlayHandle
+import com.sal7one.transiber.ui.continuous.screen.ReadingOverlayUiState
+import com.sal7one.transiber.ui.continuous.screen.ReadingRenderedLabel
+import com.sal7one.transiber.ui.continuous.screen.ReadingTranslationView
+import com.sal7one.transiber.ui.continuous.screen.withReadingAppearance
+
+import com.sal7one.transiber.platform.android.tasks.translation.ConversationTranslatorSnapshot
+
 import com.sal7one.transiber.R as UiR
-import com.sal7one.transiber.i18n.*
-import com.sal7one.transiber.i18n.uiText as localizedUiText
+
+import com.sal7one.transiber.platform.android.localization.uiText as localizedUiText
 
 import android.app.*
 import android.content.*
@@ -21,15 +63,14 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.core.app.NotificationCompat
 import com.sal7one.transiber.R
-import com.sal7one.transiber.MainActivity
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.caption.CaptionConfigStore
-import com.sal7one.transiber.ocr.*
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+
 import com.sal7one.hearth.core.vision.OcrRect
 import com.sal7one.hearth.core.vision.OcrRegion
 import com.sal7one.hearth.core.vision.MangaPaint
-import com.sal7one.transiber.translation.*
-import com.sal7one.transiber.voice.*
+
+
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -46,7 +87,7 @@ class ReadingOverlayService : Service() {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val handler=Handler(Looper.getMainLooper())
     private val wm by lazy {getSystemService(WindowManager::class.java)}
-    private val prefs by lazy {com.sal7one.transiber.preferences.UserPreferences.store(this, "reading-overlay")}
+    private val prefs by lazy {com.sal7one.transiber.platform.android.storage.UserPreferences.store(this, "reading-overlay")}
     private val overlayPreferences by lazy {ReadingOverlayPreferences(this)}
     private var options=ReadingOverlaySettings()
     private lateinit var controller: CameraOcrController
@@ -137,7 +178,7 @@ class ReadingOverlayService : Service() {
         super.onCreate()
         controller=CameraOcrController(this)
         voice=VoicePlayer(this){_,error->if(error!=null)showVoiceError(error)}
-        scope.launch { com.sal7one.transiber.shortcuts.OverlaySetupVisibility.active.collect { suppressForSetup(it) } }
+        scope.launch { com.sal7one.transiber.features.shortcuts.OverlaySetupVisibility.active.collect { suppressForSetup(it) } }
     }
     override fun onBind(intent: Intent?)=null
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
@@ -150,14 +191,14 @@ class ReadingOverlayService : Service() {
         }
         if(projection!=null)return START_NOT_STICKY
         try {
-            com.sal7one.transiber.runtime.LocalModelPolicy.requireAllowed(this, "OCR")
+            com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.requireAllowed(this, "OCR")
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL,uiText(UiR.string.service_screen_reading_153b9),NotificationManager.IMPORTANCE_LOW))
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             else startForeground(NOTIFICATION,notification())
             @Suppress("DEPRECATION") val token=intent?.getParcelableExtra<Intent>("projection") ?: error(uiText(UiR.string.service_screen_capture_permission_is_missing_start_reading_5f3e2))
             projection=getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK,token)
-            runningState.value=true
+            com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.runningState.value=true
             projection!!.registerCallback(object:MediaProjection.Callback(){
                 override fun onStop(){stopSelf()}
                 override fun onCapturedContentResize(width: Int,height: Int){resize(width,height)}
@@ -165,7 +206,7 @@ class ReadingOverlayService : Service() {
             val size=screenSize();resize(size.first,size.second)
             display=projection!!.createVirtualDisplay("Hearth reading",reader!!.width,reader!!.height,resources.configuration.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader!!.surface,null,handler)
             val selection=OcrPreferences(this).read()
-            profile=ocrModels.effectiveProfile(selection);source=selection.source;target=selection.target
+            profile=ocrModels.effectiveProfile(selection.profile,selection.canUseFasterMangaReader);source=selection.source;target=selection.target
             options=overlayPreferences.read()
             configureOptions(options)
             createWindows()
@@ -196,13 +237,17 @@ class ReadingOverlayService : Service() {
     /** One saved OCR/translator selection for each admitted page, never an in-flight reroute. */
     private suspend fun prepareSession() = setupMutex.withLock {
         val selection=OcrPreferences(this).read()
-        val nextProfile=withContext(Dispatchers.IO) { ocrModels.effectiveProfile(selection) }
+        val nextProfile=withContext(Dispatchers.IO) {
+            val preferred=ocrModels.effectiveProfile(selection.profile,selection.canUseFasterMangaReader)
+            checkNotNull(com.sal7one.transiber.platform.android.tasks.recognition.ImageRecognitionRoutes.resolve(
+                this@ReadingOverlayService,selection.source,preferred.id)){"Prepare image recognition for ${selection.source}"}
+        }
         val config=CaptionConfigStore.config(this).first()
         val nextSnapshot=if(selection.translate) {
             val provider=ConversationTranslationSettings.provider(selection.providerId)
             val languages=provider?.let {ConversationTranslationSettings.capabilities(this,it)}
             uiText.ocrTranslationIssue(selection,selection.translationModel(config.localTranslationModelId),languages,ByokPolicy.FEATURE_BYOK)?.let {error(it)}
-            ConversationTranslationSettings.snapshot(this,selection.translationModel(config.localTranslationModelId),selection.providerId)
+            withContext(Dispatchers.IO){AndroidTranslationTasks.resolveTask(this@ReadingOverlayService,selection.source,selection.target,selection.translationModel(config.localTranslationModelId),selection.providerId)}
         } else null
         check(selection.source in nextProfile.languages) {
             uiText(UiR.string.service_choose_a_text_language_supported_by_1_s_in_reading_83c65,uiText.label(nextProfile))
@@ -250,7 +295,13 @@ class ReadingOverlayService : Service() {
             if(value.error!=null)showError(value.error)
             else if(value.text.isNotBlank()) {
                 val key=value.text+"\u0000"+value.translation
-                if(key!=lastHistory){historyIndex=-1;lastHistory=key;history.addFirst(value.text to value.translation);while(history.size>20)history.removeLast()}
+                if(key!=lastHistory){
+                    historyIndex=-1;lastHistory=key;history.addFirst(value.text to value.translation);while(history.size>20)history.removeLast()
+                    if(com.sal7one.transiber.platform.android.storage.translation.TypedTranslationSettings.current(this).saveHistory){
+                        val entry=com.sal7one.transiber.platform.android.storage.history.WorkspaceRecord(kind="screen",original=value.text,translation=value.translation,source=source,target=target)
+                        scope.launch(Dispatchers.IO){try{com.sal7one.transiber.platform.android.storage.history.WorkspaceRecordStore.get(this@ReadingOverlayService).record(entry)}catch(e:CancellationException){throw e}catch(e:Exception){android.util.Log.e("Hearth","Screen history write failed",e)}}
+                    }
+                }
                 if(value.boxTranslations.isNotEmpty())showTranslations(value.boxTranslations)
                 // A successful refresh never steals focus by opening the controls.
                 // Original text and history remain available through the explicit menu.
@@ -575,8 +626,8 @@ class ReadingOverlayService : Service() {
             // Retain only a bounded colour grid; the OCR worker still owns/recycles input.
             pageView?.setSourceImage(checkNotNull(input));bitmap.recycle()
             viewingBox=false;working=true;frameSubmitted=true;renderControls()
-            if(!controller.state.value.running)controller.start(profile,source,target,snapshot,false,input,positioned=true,excludedAreas=excluded)
-            else controller.offer(input,true,excludedAreas=excluded)
+            if(!controller.state.value.running)controller.start(profile,source,target,snapshot,false,input,positioned=true,excludedAreas=excluded,origin=com.sal7one.hearth.core.tasks.ContentOrigin.SCREEN)
+            else controller.offer(input,true,excludedAreas=excluded,origin=com.sal7one.hearth.core.tasks.ContentOrigin.SCREEN)
         }catch(e: CancellationException){
             input?.takeUnless {it.isRecycled}?.recycle()
             if(!bitmap.isRecycled)bitmap.recycle()
@@ -745,8 +796,9 @@ class ReadingOverlayService : Service() {
             copy={getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Hearth reading",translated?.text?.takeIf {it.isNotBlank()} ?: original?.text))},
             speak={sourceText,system->speak(sourceText,if(system)VoicePlaybackMode.SYSTEM else VoicePlaybackMode.DEFAULT)},
             stopVoice={voice.stop()},history={showHistory()},
+            historyPrevious={showHistory(-1)},historyCurrent={historyIndex=-1;viewingBox=false;val state=controller.state.value;original?.text=state.text;translated?.text=state.translation},
             openSetup={startActivity(Intent(this,ReadingStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))},
-            openHearth={startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))},
+            openHearth={startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))},
             stop={stopSelf()},dismiss={resumeReader()})
         panel=ReadingOverlayControls(this,callbacks).also {root->
             root.visibility=View.GONE
@@ -761,19 +813,19 @@ class ReadingOverlayService : Service() {
         val text=if(originalText)original?.text.toString() else translated?.text.toString()
         if(text.isNotBlank())voice.speak(text,if(originalText)source else target,mode)
     }
-    private fun showHistory() {
+    private fun showHistory(step:Int=1) {
         if(history.isEmpty()){status?.text=uiText(UiR.string.service_no_completed_pages_yet_779d8);return}
-        historyIndex=(historyIndex+1)%history.size
+        historyIndex=if(historyIndex<0)0 else (historyIndex+step+history.size)%history.size
         val entry=history.elementAt(historyIndex)
         viewingBox=true
         original?.text=entry.first;translated?.text=entry.second
         original?.scrollTo(0,0);translated?.scrollTo(0,0)
         status?.text=uiText(UiR.string.service_history_1_s_2_s_tap_history_for_the_next_page_48713, historyIndex+1, history.size)
-        showPanel()
+        showPanel();panel?.showReadingText()
     }
     private fun clear() {
         cancelAttempt();sessionError=null;viewingBox=false;clearPage(forgetCompleted=true);trigger.reset();voice.stop()
-        history.clear();historyIndex=-1;lastHistory="";original?.text="";translated?.text=""
+        historyIndex=-1;lastHistory="";original?.text="";translated?.text=""
         status?.text=uiText(UiR.string.service_cleared_tap_translate_for_the_current_page_f78c6);renderControls()
     }
     private fun showPanel() {
@@ -862,7 +914,7 @@ class ReadingOverlayService : Service() {
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        com.sal7one.transiber.caption.CaptionConfigStore.onOrientationChanged(newConfig.orientation)
+        com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore.onOrientationChanged(newConfig.orientation)
         cancelAttempt();clearPage(forgetCompleted=true);val bounds=screenSize();region=null;resetMotion();trigger.reset()
         layerParams.width=bounds.first;layerParams.height=bounds.second;pageView?.let {wm.updateViewLayout(it,layerParams)}
         if(Build.VERSION.SDK_INT<34)resize(bounds.first,bounds.second)
@@ -873,7 +925,7 @@ class ReadingOverlayService : Service() {
     }
     override fun onDestroy() {
         hidePanelInput()
-        runningState.value=false
+        com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.runningState.value=false
         stopping=true;cancelAttempt();clearPage()
         frameWaiter?.cancel();frameWaiter=null;scope.cancel();controller.close();voice.close()
         display?.release();display=null;reader?.setOnImageAvailableListener(null,null);latestImage?.close();latestImage=null;reader?.close();reader=null;projection?.stop();projection=null
@@ -881,18 +933,6 @@ class ReadingOverlayService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()
     }
     companion object {
-        private val runningState = kotlinx.coroutines.flow.MutableStateFlow(false)
-        val running: kotlinx.coroutines.flow.StateFlow<Boolean> = runningState
-        /** A new projection must use the newly saved reader/translator selection.
-         * Wait for the old service to unpublish before awaiting its native lease. */
-        suspend fun stopAndAwait(context: android.content.Context) {
-            context.stopService(Intent(context, ReadingOverlayService::class.java))
-            withTimeout(30_000) { running.first { !it } }
-        }
-        fun recover(context: android.content.Context) {
-            context.startService(Intent(context, ReadingOverlayService::class.java).setAction("recover"))
-        }
-
         private const val CHANNEL="reading-overlay"
         private const val NOTIFICATION=912
     }

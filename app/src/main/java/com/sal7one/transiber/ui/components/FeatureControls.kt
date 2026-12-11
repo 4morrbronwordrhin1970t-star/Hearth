@@ -1,7 +1,7 @@
 package com.sal7one.transiber.ui.components
 
 import com.sal7one.transiber.R as UiR
-import com.sal7one.transiber.i18n.rememberUiText
+import com.sal7one.transiber.ui.i18n.rememberUiText
 
 import com.sal7one.transiber.ui.theme.glassPanel
 import com.sal7one.transiber.ui.theme.LocalFeatureTint

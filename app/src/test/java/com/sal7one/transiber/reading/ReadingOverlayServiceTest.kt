@@ -1,5 +1,16 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.features.screen.ReadingOverlaySettings
+import com.sal7one.transiber.inputs.screen.ReadingMotion
+import com.sal7one.transiber.inputs.screen.ReadingPageGuard
+import com.sal7one.transiber.inputs.screen.ReadingTrigger
+import com.sal7one.transiber.platform.android.storage.screen.ReadingOverlayPreferences
+import com.sal7one.transiber.ui.continuous.screen.ReadingColourSamples
+import com.sal7one.transiber.ui.continuous.screen.ReadingOverlayCallbacks
+import com.sal7one.transiber.ui.continuous.screen.ReadingOverlayControls
+import com.sal7one.transiber.ui.continuous.screen.ReadingOverlayHandle
+import com.sal7one.transiber.ui.continuous.screen.ReadingTranslationView
+
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -23,15 +34,15 @@ import com.sal7one.hearth.core.vision.ComicMask
 import com.sal7one.hearth.core.vision.MangaPaint
 import com.sal7one.hearth.core.vision.OcrRect
 import com.sal7one.hearth.core.vision.OcrRegion
-import com.sal7one.transiber.ocr.TranslatedOcrBox
-import com.sal7one.transiber.ocr.PixelCrop
-import com.sal7one.transiber.ocr.CameraOcrController
-import com.sal7one.transiber.ocr.CameraOcrState
-import com.sal7one.transiber.ocr.OcrCatalog
-import com.sal7one.transiber.ocr.OcrPreferences
-import com.sal7one.transiber.ocr.OcrSelection
-import com.sal7one.transiber.preferences.UserPreferences
-import com.sal7one.transiber.translation.ConversationTranslatorSnapshot
+import com.sal7one.transiber.features.ocr.TranslatedOcrBox
+import com.sal7one.transiber.features.ocr.PixelCrop
+import com.sal7one.transiber.features.ocr.CameraOcrController
+import com.sal7one.transiber.features.ocr.CameraOcrState
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
+import com.sal7one.transiber.platform.android.storage.ocr.OcrPreferences
+import com.sal7one.transiber.features.ocr.OcrSelection
+import com.sal7one.transiber.platform.android.storage.UserPreferences
+import com.sal7one.transiber.platform.android.tasks.translation.ConversationTranslatorSnapshot
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlin.coroutines.Continuation

@@ -1,5 +1,7 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.inputs.audio.CaptionAudioQueue
+
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test

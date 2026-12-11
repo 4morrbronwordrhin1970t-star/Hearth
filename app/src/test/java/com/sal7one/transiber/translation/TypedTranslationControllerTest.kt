@@ -1,4 +1,9 @@
 package com.sal7one.transiber.translation
+
+import com.sal7one.transiber.platform.android.tasks.translation.ConversationTranslatorSnapshot
+
+import com.sal7one.transiber.features.workspace.TypedTranslationController
+import com.sal7one.transiber.features.workspace.TypedTranslationState
 import com.sal7one.common_jni.translation.CancellableTextTranslator
 import com.sal7one.common_jni.translation.TranslationAcceleration
 import com.sal7one.common_jni.speech.TranslationDirection

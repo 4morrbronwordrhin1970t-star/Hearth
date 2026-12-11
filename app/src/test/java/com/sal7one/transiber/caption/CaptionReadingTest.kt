@@ -1,5 +1,11 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.features.captions.CaptionReading
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -1,11 +1,16 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.benchmarkHash
+import com.sal7one.transiber.platform.android.registry.benchmark.BenchmarkInstalledCatalogue
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkCandidate
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkTask
+
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.models.PublisherSpeechReceipts
-import com.sal7one.transiber.models.SpeechArtifactCatalog
-import com.sal7one.transiber.models.SpeechComponent
-import com.sal7one.transiber.models.SpeechComponentGroup
+import com.sal7one.transiber.platform.android.resources.recognition.PublisherSpeechReceipts
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+import com.sal7one.transiber.platform.android.resources.recognition.SpeechComponent
+import com.sal7one.transiber.platform.android.resources.recognition.SpeechComponentGroup
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*

@@ -18,13 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import com.sal7one.transiber.R
-import com.sal7one.transiber.downloads.DownloadStage
-import com.sal7one.transiber.i18n.UiText
-import com.sal7one.transiber.i18n.rememberUiText
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.models.ModelSearch
-import com.sal7one.transiber.models.isSafeModelSourceUrl
-import com.sal7one.transiber.models.modelSourceBrowserUrl
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadStage
+import com.sal7one.transiber.platform.android.localization.UiText
+import com.sal7one.transiber.ui.i18n.rememberUiText
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.ui.resources.ModelSearch
+import com.sal7one.transiber.platform.android.registry.isSafeModelSourceUrl
+import com.sal7one.transiber.platform.android.registry.modelSourceBrowserUrl
 
 /** A compact picker replaces growing walls of filter chips as catalogs expand. */
 @Composable

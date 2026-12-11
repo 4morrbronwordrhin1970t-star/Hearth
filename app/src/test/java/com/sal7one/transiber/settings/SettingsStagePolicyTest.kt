@@ -1,5 +1,10 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.SettingsFeature
+import com.sal7one.transiber.ui.settings.SettingsLocation
+import com.sal7one.transiber.ui.settings.settingsStageDestination
+import com.sal7one.transiber.ui.settings.settingsStageLocations
+
 import org.junit.Assert.*
 import org.junit.Test
 

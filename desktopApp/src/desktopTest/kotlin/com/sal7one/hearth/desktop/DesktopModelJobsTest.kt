@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.resources.DesktopModelController
+
 import com.sal7one.hearth.core.EngineSelection
 import com.sal7one.hearth.core.PipelineConfig
 import com.sal7one.hearth.desktop.data.*

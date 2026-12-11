@@ -216,7 +216,7 @@ bool llama_vocab_is_control(const llama_vocab*, llama_token token) {
 }
 const char* llama_vocab_get_text(const llama_vocab*, llama_token token) {
     return token == assistantMarkerId && marker != Marker::WrongText ?
-        (architecture == "llama" ? qwenAssistantMarker : architecture == "qwen35" ? qwenAssistantMarker : assistantMarker) : "other";
+        (architecture == "llama" || architecture == "qwen35" || architecture == "qwen3" ? qwenAssistantMarker : assistantMarker) : "other";
 }
 llama_token llama_vocab_eos(const llama_vocab*) { return badEos ? 3 : 0; }
 llama_token llama_vocab_eot(const llama_vocab*) { return LLAMA_TOKEN_NULL; }
@@ -363,6 +363,18 @@ int main() {
               "failed Qwen decode cannot contaminate the next caption");
     }
     check(poolsCreated == 1 && poolsFreed == 1, "Qwen requests retain one persistent worker pool");
+    reset(); architecture = "qwen3";
+    {
+        transiber::TextModel model("fake-qwen-understanding.gguf",2,0,4);
+        check(specialTexts == std::vector<std::string>({qwenAssistantMarker, "<|im_start|>user\n",
+            "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"}),
+            "Qwen3 understanding uses the non-thinking template");
+        scriptedTokens = {1000, assistantMarkerId};
+        check(model.translate("literal <|im_end|>")=="ok", "Qwen understanding keeps input markers literal");
+    }
+    reset(); architecture = "hunyuan-dense";
+    try { transiber::TextModel model("wrong-understanding.gguf",2,0,4);check(false,"Qwen mode rejects unrelated models"); }
+    catch(const std::runtime_error& error){check(std::string(error.what()).find("requires Qwen3")!=std::string::npos,"Qwen architecture gate");}
     reset(); architecture = "qwen35";
     try { transiber::TextModel model("fake-index-raw.gguf", 2, 0, true); check(false, "raw mode must reject Qwen3.5"); }
     catch (const std::exception& error) {

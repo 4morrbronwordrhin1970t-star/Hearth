@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import com.sal7one.hearth.desktop.ui.DesktopScreen
 import com.sal7one.hearth.desktop.ui.components.PageHeader
 import com.sal7one.hearth.desktop.ui.components.HearthCard
+import com.sal7one.hearth.desktop.ui.components.HearthButton
+import com.sal7one.hearth.desktop.ui.components.ButtonTone
 import com.sal7one.hearth.desktop.ui.components.Segmented
 import com.sal7one.hearth.desktop.ui.screens.overlay.OverlayState
 import com.sal7one.hearth.desktop.ui.screens.settings.SettingsSubnav
@@ -46,15 +48,18 @@ internal fun AppearanceScreen(
         )
 
         SettingsSubnav(current = current, onNavigate = actions.onNavigate)
-
-        HearthCard(Modifier.fillMaxWidth(),padding=20.dp) {
-            val chinese=java.util.Locale.getDefault().language=="zh"
-            Text(if(chinese) "使用界面" else "Workspace",style=HearthType.h3,color=colors.text)
-            Spacer(Modifier.height(12.dp))
-            Segmented(if(chinese) listOf("Hearth 原版","简洁翻译") else listOf("Original Hearth","Quick translation"),
-                if(state.quickWorkspace) 1 else 0,{actions.onQuickWorkspace(it==1)},Modifier.fillMaxWidth())
+        if(state.quickWorkspace){
+            HearthCard(Modifier.fillMaxWidth(),padding=20.dp){
+                Text("Resources",style=HearthType.h3,color=colors.text)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    HearthButton("Models & languages",{actions.onNavigate(DesktopScreen.MODELS)},tone=ButtonTone.Secondary)
+                    HearthButton("Downloads",{actions.onNavigate(DesktopScreen.DOWNLOADS)},tone=ButtonTone.Ghost)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
-        Spacer(Modifier.height(16.dp))
+
         PaletteCard(state, actions.onPalette)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

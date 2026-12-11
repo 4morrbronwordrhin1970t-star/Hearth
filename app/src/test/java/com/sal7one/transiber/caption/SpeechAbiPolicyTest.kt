@@ -1,5 +1,7 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.platform.android.resources.recognition.SpeechAbiPolicy
+
 import com.sal7one.common_jni.speech.SpeechProfile
 import org.junit.Assert.*
 import org.junit.Test

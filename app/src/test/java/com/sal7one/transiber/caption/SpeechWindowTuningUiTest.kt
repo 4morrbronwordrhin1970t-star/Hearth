@@ -1,5 +1,10 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.platform.android.storage.recognition.SpeechTuning
+import com.sal7one.transiber.platform.android.storage.recognition.SpeechTuningStore
+import com.sal7one.transiber.ui.continuous.captions.SpeechTuningSettings
+import com.sal7one.transiber.ui.continuous.captions.SpeechWindowTuningSection
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Column
@@ -18,7 +23,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger

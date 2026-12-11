@@ -19,8 +19,8 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.sal7one.transiber.MainActivity
 import com.sal7one.transiber.R
-import com.sal7one.transiber.caption.TvControls
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.runtime.TvControls
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -166,7 +166,7 @@ class SettingsReturnNavigationTest {
         assertFalse("Child settings page must not remain visible", device.hasObject(By.res("app-back")) && origin == Origin.HOME)
     }
 
-    private fun launchIntent(page: Int?) = Intent(context, MainActivity::class.java).apply {
+    private fun launchcom.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(page: Int?) = Intent(context).apply {
         if (page != null) putExtra("page", page)
     }
 

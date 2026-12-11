@@ -1,5 +1,7 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.engines.translation.TranslationHttpTransport
+
 import kotlinx.coroutines.*
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse

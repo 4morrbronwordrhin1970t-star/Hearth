@@ -2,6 +2,10 @@
 
 package com.sal7one.transiber.caption.history
 
+import com.sal7one.transiber.platform.android.storage.history.CaptionHistoryRepository
+import com.sal7one.transiber.platform.android.storage.history.CaptionHistoryWrite
+import com.sal7one.transiber.platform.android.storage.history.SavedCaption
+
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException

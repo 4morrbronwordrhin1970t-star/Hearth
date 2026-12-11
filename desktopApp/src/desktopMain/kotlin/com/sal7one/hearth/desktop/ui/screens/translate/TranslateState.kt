@@ -1,6 +1,6 @@
 package com.sal7one.hearth.desktop.ui.screens.translate
 
-import com.sal7one.hearth.desktop.DesktopUiState
+import com.sal7one.hearth.desktop.features.workspace.DesktopUiState
 import com.sal7one.hearth.desktop.WorkspaceInput
 import com.sal7one.hearth.desktop.selection
 import com.sal7one.hearth.desktop.ui.screens.home.languageName

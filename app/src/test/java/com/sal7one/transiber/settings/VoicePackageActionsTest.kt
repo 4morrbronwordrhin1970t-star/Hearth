@@ -1,7 +1,9 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.voicePackageRecords
+
 import android.app.DownloadManager
-import com.sal7one.transiber.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
 import org.junit.Assert.*
 import org.junit.Test
 

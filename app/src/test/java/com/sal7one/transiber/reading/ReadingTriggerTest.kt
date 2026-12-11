@@ -1,5 +1,7 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.inputs.screen.ReadingTrigger
+
 import org.junit.Assert.*
 import org.junit.Test
 

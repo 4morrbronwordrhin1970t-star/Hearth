@@ -1,5 +1,7 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionDrainPolicy
+
 import org.junit.Assert.*
 import org.junit.Test
 

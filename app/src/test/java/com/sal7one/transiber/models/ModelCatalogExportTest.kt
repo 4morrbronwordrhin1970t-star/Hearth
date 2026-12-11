@@ -1,11 +1,14 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.ModelSources
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+
 import com.sal7one.common_jni.translation.TranslationCatalog
 import com.sal7one.transiber.BuildConfig
-import com.sal7one.transiber.caption.CaptionEngineChoice
-import com.sal7one.transiber.ocr.OcrCatalog
-import com.sal7one.transiber.translation.MarianPackage
-import com.sal7one.transiber.voice.VoiceCatalog
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
+import com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -43,7 +46,7 @@ class ModelCatalogExportTest {
         CaptionEngineChoice.entries.flatMap(ModelSources::speech).forEach { source(it.publisher, it.files) }
         source(ModelSources.marian.publisher, ModelSources.marian.files)
         com.sal7one.common_jni.translation.Ct2Catalog.models.forEach { spec ->
-            com.sal7one.transiber.translation.Ct2Package.parts(spec).forEach { part ->
+            com.sal7one.transiber.platform.android.resources.translation.Ct2Package.parts(spec).forEach { part ->
                 artifact(part.id,"translation",part.file.url,part.file.bytes,part.file.sha256,spec.license)
             }
             source(spec.modelCard,"https://huggingface.co/${spec.files.first().repo}/tree/${spec.files.first().revision}")

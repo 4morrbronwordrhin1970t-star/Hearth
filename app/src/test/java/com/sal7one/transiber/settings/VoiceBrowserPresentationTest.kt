@@ -1,5 +1,9 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.VoiceBrowserCard
+import com.sal7one.transiber.ui.settings.VoiceBrowserLanguages
+import com.sal7one.transiber.ui.settings.voiceMenuMatches
+
 import org.junit.Assert.*
 import org.junit.Test
 

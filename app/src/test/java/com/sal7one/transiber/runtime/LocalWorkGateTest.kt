@@ -1,5 +1,7 @@
 package com.sal7one.transiber.runtime
 
+import com.sal7one.transiber.platform.android.runtime.LocalWorkGate
+
 import org.junit.Assert.*
 import org.junit.Test
 import kotlinx.coroutines.*

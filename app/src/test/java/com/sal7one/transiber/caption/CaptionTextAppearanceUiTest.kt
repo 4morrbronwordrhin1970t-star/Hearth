@@ -1,5 +1,18 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionDisplay
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.ui.continuous.captions.CaptionOverlayWindow
+import com.sal7one.transiber.ui.continuous.captions.CaptionTextAppearanceControls
+import com.sal7one.transiber.ui.continuous.captions.TvOverlayText
+import com.sal7one.transiber.ui.continuous.captions.paletteFor
+
 import android.app.Application
 import android.view.MotionEvent
 import android.view.View
@@ -22,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.sal7one.transiber.R
-import com.sal7one.transiber.i18n.UiLocaleProvider
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.ui.i18n.UiLocaleProvider
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking

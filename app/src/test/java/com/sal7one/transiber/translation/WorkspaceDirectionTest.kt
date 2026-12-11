@@ -1,5 +1,8 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.hearth.core.routing.TranslationLanguagePlan
+import com.sal7one.hearth.core.workspace.WorkspaceDirection
+
 import org.junit.Assert.*
 import org.junit.Test
 import com.sal7one.hearth.core.OfflineTranslationRoutes as Routes

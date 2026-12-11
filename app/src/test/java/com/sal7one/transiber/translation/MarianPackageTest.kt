@@ -1,5 +1,9 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
+
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
+
 import org.junit.Assert.*
 import org.junit.Test
 import java.security.MessageDigest

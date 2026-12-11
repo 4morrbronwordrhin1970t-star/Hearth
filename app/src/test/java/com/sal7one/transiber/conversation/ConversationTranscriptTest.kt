@@ -1,6 +1,11 @@
 package com.sal7one.transiber.conversation
 
-import com.sal7one.transiber.caption.CaptionLine
+import com.sal7one.transiber.features.conversation.ConversationTranscript
+import com.sal7one.transiber.ui.workspace.conversation.ConversationScroll
+import com.sal7one.transiber.ui.workspace.conversation.conversationFollowAfterScroll
+import com.sal7one.transiber.ui.workspace.conversation.conversationScroll
+
+import com.sal7one.transiber.features.captions.CaptionLine
 import org.junit.Assert.*
 import org.junit.Test
 

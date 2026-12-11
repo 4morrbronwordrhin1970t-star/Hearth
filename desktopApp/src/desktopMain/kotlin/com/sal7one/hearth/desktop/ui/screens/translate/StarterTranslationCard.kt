@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop.ui.screens.translate
 
+import com.sal7one.hearth.desktop.resources.DesktopBundledModels
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -14,9 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sal7one.hearth.core.modules.StarterModels
-import com.sal7one.hearth.desktop.DesktopModelController
-import com.sal7one.hearth.desktop.DesktopWorkspaceController
-import com.sal7one.hearth.desktop.chooseFile
+import com.sal7one.hearth.desktop.resources.DesktopModelController
+import com.sal7one.hearth.desktop.features.workspace.DesktopWorkspaceController
+import com.sal7one.hearth.desktop.platform.files.chooseFile
 import kotlinx.coroutines.*
 import java.awt.Desktop
 import java.net.URI
@@ -50,7 +52,7 @@ internal fun StarterTranslationCard(
         }
     }
     fun importModels() {
-        (com.sal7one.hearth.desktop.DesktopBundledModels.starter() ?: chooseFile(null,t("选择基础模型包","Choose starter models"),listOf("zip")))?.let { path ->
+        (com.sal7one.hearth.desktop.resources.DesktopBundledModels.starter() ?: chooseFile(null,t("选择基础模型包","Choose starter models"),listOf("zip")))?.let { path ->
             running=true;progress=0;message=null
             job=scope.launch {
                 try {
@@ -65,7 +67,7 @@ internal fun StarterTranslationCard(
             }
         }
     }
-    val bundled=com.sal7one.hearth.desktop.DesktopBundledModels.starter()!=null
+    val bundled=com.sal7one.hearth.desktop.resources.DesktopBundledModels.starter()!=null
     if(required || expanded || running) {
         Banner(t("在模型管理中选择所需语言与功能，下载后直接离线使用。","Choose languages and capabilities in Models, then use them offline."),
             tone=BannerTone.Neutral, action={

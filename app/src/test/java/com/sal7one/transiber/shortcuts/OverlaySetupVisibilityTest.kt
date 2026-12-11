@@ -1,5 +1,7 @@
 package com.sal7one.transiber.shortcuts
 
+import com.sal7one.transiber.features.shortcuts.OverlaySetupVisibility
+
 import org.junit.Assert.*
 import org.junit.Test
 

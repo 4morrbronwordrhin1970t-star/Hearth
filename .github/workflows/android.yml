@@ -3,9 +3,72 @@ on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  build:
+  native-host:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Host UDPipe JNI contract
+        run: bash common-jni/src/main/cpp/syntax/tests/run-host-test.sh
+      - name: Host llama.cpp prompt and inference contracts
+        run: |
+          bash scripts/translation/build-runtime.sh host
+          ctest --test-dir build/translation-runtime/host --output-on-failure
+      - name: Shared core and desktop JVM regression
+        uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d
+      - run: ./gradlew -PhearthDesktopOnly=true :hearth-core:desktopTest :desktop-runtime:test :desktop-data:test :desktop-media:test :desktop-integration:test :desktop-service:test :desktopApp:desktopTest --console=plain
+  native-translation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {abi: arm64-v8a, backend: cpu}
+          - {abi: armeabi-v7a, backend: cpu}
+          - {abi: x86, backend: cpu}
+          - {abi: x86_64, backend: cpu}
+          - {abi: arm64-v8a, backend: vulkan}
+          - {abi: arm64-v8a, backend: opencl}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+      - run: sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build and stage pinned translation runtime
+        env:
+          ABI: ${{ matrix.abi }}
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          export HEARTH_GLSLC="$ANDROID_NDK_HOME/shader-tools/linux-x86_64/glslc"
+          export PATH="$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
+          bash scripts/translation/build-runtime.sh android "$ABI" "$BACKEND"
+          python3 scripts/translation/stage-runtime.py "$ABI" "$BACKEND"
+          mkdir -p delivery
+          binary=libtransiber_translation.so
+          if [ "$BACKEND" != cpu ]; then binary="libtransiber_translation_${BACKEND}.so"; fi
+          cp "common-jni/src/main/jniLibs/$ABI/$binary" delivery/
+          cp common-jni/src/main/assets/licenses/translation/runtime-build.json delivery/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: translation-${{ matrix.abi }}-${{ matrix.backend }}
+          path: delivery
+          if-no-files-found: error
+  build:
+    needs: [native-translation]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -62,7 +125,16 @@ jobs:
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
       - run: python3 scripts/test-local-module-pack.py
-      - run: ./gradlew -PhearthAbis=arm64-v8a :app:compileFossQaKotlin :app:assembleFossQa --console=plain
+      - name: Retrieve all rebuilt translation ABIs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: translation-*
+          path: rebuilt-translation
+      - name: Verify and merge rebuilt native libraries
+        run: python3 scripts/language/merge_translation_builds.py rebuilt-translation
+      - run: ./gradlew test :app:compilePlayQaKotlin :app:compileFossQaKotlin :app:assemblePlayQa :app:assembleFossQa --console=plain
+      - name: Verify all APKs, native exports, provenance and signatures
+        run: python3 scripts/verify-release.py
       - name: Preserve JVM failure diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -75,4 +147,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: hearth-qa-apks
-          path: app/build/outputs/apk/foss/qa/*.apk
+          path: |
+            app/build/outputs/apk/foss/qa/*.apk
+            app/build/outputs/apk/play/qa/*.apk
+            common-jni/src/main/assets/licenses/translation/runtime-build.json
+            common-jni/src/main/jniLibs/SHA256SUMS
+          if-no-files-found: error

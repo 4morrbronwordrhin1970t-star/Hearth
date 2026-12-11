@@ -1,5 +1,13 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkComparison
+import com.sal7one.transiber.features.benchmark.BenchmarkRecognitionSetting
+import com.sal7one.transiber.features.benchmark.BenchmarkResultStatus
+import com.sal7one.transiber.features.benchmark.BenchmarkTableModel
+import com.sal7one.transiber.features.benchmark.BenchmarkTableSort
+import com.sal7one.transiber.features.benchmark.latestBenchmarkSpeed
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkResult
+
 import org.junit.Assert.*
 import org.junit.Test
 

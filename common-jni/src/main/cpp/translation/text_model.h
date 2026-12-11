@@ -49,6 +49,7 @@ class TextModel {
     std::chrono::steady_clock::time_point deadline;
     bool gemma = false;
     bool qwen35 = false;
+    bool qwenUnderstanding = false;
     bool euro = false;
     bool riva = false;
     bool rawPrompt = false;
@@ -74,8 +75,8 @@ public:
     std::mutex mutex;
     std::atomic<bool> cancelled{false};
     explicit TextModel(const std::string& path, int threads = 2, int gpuLayers = 0, int promptMode = 0) :
-        euro(promptMode == 2), riva(promptMode == 3), rawPrompt(promptMode == 1) {
-        if (promptMode < 0 || promptMode > 3) throw std::invalid_argument("Unknown translation prompt mode");
+        qwenUnderstanding(promptMode == 4), euro(promptMode == 2), riva(promptMode == 3), rawPrompt(promptMode == 1) {
+        if (promptMode < 0 || promptMode > 4) throw std::invalid_argument("Unknown translation prompt mode");
         initializeRuntime();
         nativeError.clear();
         nativeOffloadSummary.clear();
@@ -88,7 +89,9 @@ public:
         llama_model_meta_val_str(model.get(), "general.architecture", architecture, sizeof(architecture));
         gemma = std::string(architecture) == "gemma3";
         qwen35 = std::string(architecture) == "qwen35";
-        if (euro || riva) {
+        if (qwenUnderstanding) {
+            if (std::string(architecture) != "qwen3") throw std::runtime_error("Qwen understanding requires Qwen3 architecture");
+        } else if (euro || riva) {
             if (std::string(architecture) != "llama") throw std::runtime_error("EuroLLM/Riva prompt requires the pinned Llama architecture");
         } else if (!gemma && !qwen35 && std::string(architecture) != "hunyuan-dense") throw std::runtime_error("Unsupported translation architecture: " + std::string(architecture));
         if (rawPrompt && !gemma) throw std::runtime_error("Raw translation prompt requires a Gemma 3 model");
@@ -103,7 +106,7 @@ public:
             // control token. Some pinned GGUF conversions instead label an
             // ordinary '$' token as EOS, and llama's generic EOG discovery
             // does not recognize the Hunyuan assistant terminator.
-            const char* marker = riva ? "</s>" : qwen35 || euro ? "<|im_end|>" : "<｜hy_place▁holder▁no▁2｜>";
+            const char* marker = riva ? "</s>" : qwen35 || qwenUnderstanding || euro ? "<|im_end|>" : "<｜hy_place▁holder▁no▁2｜>";
             const auto stop = tokenize(marker, true);
             const auto* vocab = llama_model_get_vocab(model.get());
             if (stop.size() == 1 && llama_vocab_is_control(vocab, stop[0])) {
@@ -120,15 +123,15 @@ public:
         }
         if (!rawPrompt) {
             promptPrefix = tokenize(riva ? "<s>System\n" : euro ?
-                "<|im_start|>system\n<|im_end|>\n<|im_start|>user\n" : gemma ? "<bos><start_of_turn>user\n" : qwen35 ?
+                "<|im_start|>system\n<|im_end|>\n<|im_start|>user\n" : gemma ? "<bos><start_of_turn>user\n" : (qwen35 || qwenUnderstanding) ?
                 "<|im_start|>user\n" : "<｜hy_begin▁of▁sentence｜><｜hy_User｜>", true);
             // Index-Translate's publisher template with enable_thinking=false.
             // Prefill the empty reasoning block so only translation is generated.
-            promptSuffix = tokenize(riva ? "</s>\n<s>Assistant\n" : euro ? "<|im_end|>\n<|im_start|>assistant\n" : gemma ? "<end_of_turn>\n<start_of_turn>model\n" : qwen35 ?
+            promptSuffix = tokenize(riva ? "</s>\n<s>Assistant\n" : euro ? "<|im_end|>\n<|im_start|>assistant\n" : gemma ? "<end_of_turn>\n<start_of_turn>model\n" : (qwen35 || qwenUnderstanding) ?
                 "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n" : "<｜hy_Assistant｜>", true);
         }
         auto cp = llama_context_default_params();
-        cp.n_ctx = 2048; cp.n_batch = 128; cp.n_ubatch = 128;
+        cp.n_ctx = qwenUnderstanding ? 4096 : 2048; cp.n_batch = 128; cp.n_ubatch = 128;
         cp.n_threads = std::max(1, threads); cp.n_threads_batch = std::max(1, threads);
         context.reset(llama_init_from_model(model.get(), cp));
         if (!context) throw failure("llama_init_from_model failed");
@@ -149,7 +152,7 @@ public:
         try {
             if (cancelled.load()) throw std::runtime_error("Local translation cancelled");
             nativeError.clear();
-            deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            deadline = std::chrono::steady_clock::now() + std::chrono::seconds(qwenUnderstanding ? 120 : 20);
             if (prompt.empty() || prompt.size() > 12000) throw std::invalid_argument("Translation prompt exceeds 12000 UTF-8 bytes or is empty");
             // Explicit publisher-compatible Hunyuan chat envelope. The text itself
             // is tokenized without special-token parsing, so caption text cannot
@@ -173,8 +176,9 @@ public:
             const auto content = tokenize(userContent, false);
             tokens.insert(tokens.end(), content.begin(), content.end());
             tokens.insert(tokens.end(), promptSuffix.begin(), promptSuffix.end());
-            constexpr int maxOutput = 384;
-            if (tokens.size() + maxOutput > 2048) throw std::runtime_error("Caption exceeds the local translation context (2048 tokens)");
+            const int maxOutput = qwenUnderstanding ? 768 : 384;
+            const size_t contextLimit = qwenUnderstanding ? 4096 : 2048;
+            if (tokens.size() + maxOutput > contextLimit) throw std::runtime_error(qwenUnderstanding ? "Input exceeds the local understanding context (4096 tokens)" : "Caption exceeds the local translation context (2048 tokens)");
             if (tokens.empty()) throw std::runtime_error("llama_tokenize returned no translation tokens");
             auto memory = llama_get_memory(context.get());
             size_t reused = 0;
@@ -190,9 +194,9 @@ public:
             }
             if (!reused) llama_memory_clear(memory, true);
             auto decode = [this](llama_batch batch) {
-                if (abortDecode(this)) throw std::runtime_error(cancelled.load() ? "Local translation cancelled" : "Local translation exceeded 20 seconds");
+                if (abortDecode(this)) throw std::runtime_error(cancelled.load() ? "Local translation cancelled" : (qwenUnderstanding ? "Local understanding exceeded 120 seconds" : "Local translation exceeded 20 seconds"));
                 const int status = llama_decode(context.get(), batch);
-                if (status != 0) throw failure(cancelled.load() ? "Local translation cancelled" : abortDecode(this) ? "Local translation exceeded 20 seconds" : "llama_decode failed: " + std::to_string(status));
+                if (status != 0) throw failure(cancelled.load() ? "Local translation cancelled" : abortDecode(this) ? (qwenUnderstanding ? "Local understanding exceeded 120 seconds" : "Local translation exceeded 20 seconds") : "llama_decode failed: " + std::to_string(status));
             };
             std::array<llama_pos, 128> positions{};
             for (size_t i = reused; i < tokens.size(); i += 128) {
@@ -230,7 +234,7 @@ public:
                 batch.pos = &position;
                 decode(batch);
             }
-            throw std::runtime_error("Local translation exceeded 384 output tokens; incomplete text was not published");
+            throw std::runtime_error("Local inference exceeded " + std::to_string(maxOutput) + " output tokens; incomplete text was not published");
         } catch (...) {
             // A failed/aborted decode can leave a partially updated KV cache.
             // Retain no reusable prefix or generated context after failure.

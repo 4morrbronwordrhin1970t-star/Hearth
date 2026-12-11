@@ -1,5 +1,7 @@
 package com.sal7one.transiber.setup
 
+import com.sal7one.transiber.platform.android.resources.SetupModelVerifier
+
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.file.Files

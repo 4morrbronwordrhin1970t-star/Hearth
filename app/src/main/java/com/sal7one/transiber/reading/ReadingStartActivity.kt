@@ -1,5 +1,24 @@
 package com.sal7one.transiber.reading
 
+import com.sal7one.transiber.platform.android.runtime.ReadingSessionPort
+import com.sal7one.transiber.features.ocr.ocrTranslationIssue
+import com.sal7one.transiber.features.ocr.ocrTranslationTargets
+import com.sal7one.transiber.features.screen.ReadingContent
+import com.sal7one.transiber.features.screen.forReadingContent
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.ui.i18n.label
+import com.sal7one.transiber.platform.android.localization.message
+import com.sal7one.transiber.platform.android.localization.title
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
+import com.sal7one.transiber.platform.android.resources.ocr.OcrModels
+import com.sal7one.transiber.platform.android.storage.translation.ConversationTranslationSettings
+import com.sal7one.transiber.ui.continuous.screen.ReadingStyleOptions
+import com.sal7one.transiber.ui.continuous.screen.rememberReadingOverlaySettings
+import com.sal7one.transiber.ui.i18n.rememberUiText
+import com.sal7one.transiber.ui.resources.TranslatorChooser
+import com.sal7one.transiber.ui.workspace.camera.OcrLanguageControls
+import com.sal7one.transiber.ui.workspace.camera.rememberOcrPreferences
+
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionConfig
@@ -25,6 +44,10 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Tune
+import com.sal7one.transiber.platform.android.localization.languageName
+import com.sal7one.transiber.ui.resources.rememberLanguageInventory
+import com.sal7one.transiber.ui.resources.PrepareLanguages
+import com.sal7one.transiber.ui.resources.CompactOcrResources
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,16 +62,16 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sal7one.transiber.R
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.caption.CaptionCaptureService
-import com.sal7one.transiber.caption.CaptionConfigStore
-import com.sal7one.transiber.caption.CaptionOverlayConfig
-import com.sal7one.transiber.i18n.*
-import com.sal7one.transiber.ocr.*
-import com.sal7one.transiber.preferences.UserPreferences
-import com.sal7one.transiber.settings.SettingsOcrLocalUi
-import com.sal7one.transiber.shortcuts.OverlaySetupVisibility
-import com.sal7one.transiber.translation.*
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+
+
+import com.sal7one.transiber.platform.android.storage.UserPreferences
+import com.sal7one.transiber.ui.settings.SettingsOcrLocalUi
+import com.sal7one.transiber.features.shortcuts.OverlaySetupVisibility
+
 import com.sal7one.transiber.ui.components.FeatureAction
 import com.sal7one.transiber.ui.components.FeatureOptionsSheet
 import com.sal7one.transiber.ui.theme.FFmpegStudioTheme
@@ -87,11 +110,14 @@ class ReadingStartActivity : AppCompatActivity() {
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable private fun Screen() {
-        if (!com.sal7one.transiber.runtime.LocalModelPolicy.allowed(this)) {
+        if (!com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.allowed(this)) {
             com.sal7one.transiber.ui.components.LocalModelPolicyNotice()
             return
         }
         val text = rememberUiText()
+        val zh=resources.configuration.locales[0].language=="zh"
+        fun t(a:String,b:String)=if(zh)a else b
+        val settingsOnly=intent.getBooleanExtra("settingsOnly",false)
         val scope = rememberCoroutineScope()
         val currentSetup = setupRevision
         val bookmarks = remember { UserPreferences.store(this, "reading-overlay") }
@@ -99,14 +125,17 @@ class ReadingStartActivity : AppCompatActivity() {
         val (selection, selectionStore) = rememberOcrPreferences()
         val config by remember { CaptionConfigStore.config(this) }.collectAsState(initial = CaptionOverlayConfig())
         val revision by ConversationTranslationSettings.revision.collectAsState()
-        val running by ReadingOverlayService.running.collectAsState()
+        val running by ReadingSessionPort.running.collectAsState()
         val localModelId = selection.translationModel(config.localTranslationModelId)
         val cloud = remember(selection.providerId, revision, currentSetup) {
             ConversationTranslationSettings.provider(selection.providerId)?.let {
                 ConversationTranslationSettings.capabilities(this, it)
             }
         }
-        val targets = ocrTranslationTargets(selection, localModelId, cloud, ByokPolicy.FEATURE_BYOK)
+        val inventory=rememberLanguageInventory(localModelId,true)
+        val local=selection.providerId in setOf("","local")
+        val targets = ocrTranslationTargets(selection, localModelId, cloud, ByokPolicy.FEATURE_BYOK)+inventory.plan.languages+selection.target
+        val translationReady=!selection.translate || selection.source==selection.target || if(local)inventory.checked && inventory.plan.canTranslate(selection.source,selection.target) else cloud?.supports(selection.source,selection.target)==true
         val translator = ConversationTranslationSettings.provider(selection.providerId)?.label ?: TranslationOptions.label(localModelId)
         val translationIssue = text.ocrTranslationIssue(selection, localModelId, cloud, ByokPolicy.FEATURE_BYOK)
         val models = remember { OcrModels(File(filesDir, "ocr-models")) }
@@ -115,7 +144,21 @@ class ReadingStartActivity : AppCompatActivity() {
         val content = ReadingContent.selected(selection)
         var error by rememberSaveable { mutableStateOf<String?>(null) }
         var starting by remember { mutableStateOf(false) }
-        var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+        var sheet by rememberSaveable { mutableStateOf<String?>(if(settingsOnly)"options" else null) }
+        var pairApplied by rememberSaveable{mutableStateOf(false)}
+        var entryError by rememberSaveable{mutableStateOf<String?>(null)}
+        var replaceCaption by rememberSaveable{mutableStateOf(false)}
+        LaunchedEffect(running){
+            if(!pairApplied && !running && !settingsOnly){
+                val from=intent.getStringExtra("entrySource");val to=intent.getStringExtra("entryTarget")
+                if(from!=null && to!=null){
+                    if(from in com.sal7one.transiber.features.ocr.OcrSelection.sourceLanguages){
+                        selectionStore.update{it.withSource(from).copy(target=to,translate=from!=to)}
+                    }else entryError=t("目前工作區的原文語言尚無圖片辨識支援，請選擇畫面上的文字語言。","The workspace source has no image recognition support. Choose the language shown on screen.")
+                }
+                pairApplied=true
+            }
+        }
         var advanced by rememberSaveable { mutableStateOf(false) }
         val pageScroll = rememberScrollState()
         val optionsScroll = rememberScrollState()
@@ -130,14 +173,15 @@ class ReadingStartActivity : AppCompatActivity() {
         LaunchedEffect(content, selection.profileId, selection.source, selection.legacyMangaPinned) { bookmarkCurrent() }
         LaunchedEffect(selection.profileId, selection.legacyMangaPinned, currentSetup) {
             while (isActive) {
-                reader = withContext(Dispatchers.IO) { models.effectiveProfile(selection).let { it to models.ready(it) } }
+                reader = withContext(Dispatchers.IO) { models.effectiveProfile(selection.profile,selection.canUseFasterMangaReader).let { it to models.ready(it) } }
                 delay(1_500)
             }
         }
-        BackHandler(enabled = sheet != null) { sheet = null }
+        fun dismissSheet(){if(settingsOnly)finish()else sheet=null}
+        BackHandler(enabled = sheet != null) { dismissSheet() }
 
         fun recover() {
-            startService(Intent(this, ReadingOverlayService::class.java).setAction("recover"))
+            startService(com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.intent(this).setAction("recover"))
             finish()
         }
         val projection = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -146,11 +190,11 @@ class ReadingStartActivity : AppCompatActivity() {
                 starting = true; error = null
                 scope.launch {
                     try {
-                        CaptionCaptureService.stop(this@ReadingStartActivity)
-                        ReadingOverlayService.stopAndAwait(this@ReadingStartActivity)
-                        com.sal7one.transiber.runtime.LocalWorkGate.awaitIdle()
+                        CaptionSessionPort.stop(this@ReadingStartActivity)
+                        ReadingSessionPort.stopAndAwait(this@ReadingStartActivity)
+                        com.sal7one.transiber.platform.android.runtime.LocalWorkGate.awaitIdle()
                         androidx.core.content.ContextCompat.startForegroundService(this@ReadingStartActivity,
-                            Intent(this@ReadingStartActivity, ReadingOverlayService::class.java).putExtra("projection", result.data))
+                            com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.intent(this@ReadingStartActivity).putExtra("projection", result.data))
                         finish()
                     } catch (failure: kotlinx.coroutines.TimeoutCancellationException) {
                         error = text(R.string.pipeline_cleanup_timeout)
@@ -174,10 +218,11 @@ class ReadingStartActivity : AppCompatActivity() {
         fun startReading() {
             error = null
             if (running) { recover(); return }
-            val startProfile = models.effectiveProfile(selectionStore.read())
+            val startProfile = selectionStore.read().let { models.effectiveProfile(it.profile,it.canUseFasterMangaReader) }
             if (!models.ready(startProfile)) {
                 error = text(R.string.ui_install_1_s_to_read_this_language_70476, text.label(startProfile)); sheet = "models"
-            } else if (translationIssue != null) { error = translationIssue; sheet = "translator" }
+            } else if (!translationReady || translationIssue != null && !local) { error = translationIssue; sheet = "prepareTranslation" }
+            else if(CaptionSessionPort.running.value){replaceCaption=true}
             else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             else launchCapture()
@@ -193,12 +238,8 @@ class ReadingStartActivity : AppCompatActivity() {
                     }
                     Column(Modifier.weight(1f).verticalScroll(pageScroll).padding(horizontal = 24.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Image(painterResource(R.drawable.screen_translation_hero), null,
-                                Modifier.fillMaxWidth().height(104.dp), contentScale = ContentScale.Fit)
-                            Text(text(R.string.reading_setup_title), style = MaterialTheme.typography.headlineMedium)
-                            Text(text(R.string.reading_setup_intro), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text(t("選擇畫面文字的語言與翻譯方式，開始後在其他應用程式中操作浮動控制。","Choose the screen text language and translation method. After starting, use the floating controls in another app."),style=MaterialTheme.typography.bodyMedium)
+                        entryError?.let{Text(it,color=MaterialTheme.colorScheme.error)}
                         if (running) {
                             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -206,10 +247,16 @@ class ReadingStartActivity : AppCompatActivity() {
                                     Text(text(R.string.reading_setup_active_help), style = MaterialTheme.typography.bodySmall)
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         FilledTonalButton(onClick = { recover() }) { Text(text(R.string.reading_setup_return)) }
-                                        TextButton(onClick = { stopService(Intent(this@ReadingStartActivity, ReadingOverlayService::class.java)) }) { Text(text(R.string.reading_setup_stop)) }
+                                        TextButton(onClick = { stopService(com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.intent(this@ReadingStartActivity)) }) { Text(text(R.string.reading_setup_stop)) }
                                     }
                                 }
                             }
+                        }
+                        ReadingSetupSection(text(R.string.reading_setup_languages)) {
+                            OcrLanguageControls(selection, targets, translator,{next->selectionStore.update{next};error=null;entryError=null},{sheet="models"},
+                                enabled=!running,showMangaModes=false,onTranslator={sheet="translator"},translationIssue=if(local)null else translationIssue,reader=profile)
+                            if(!readerReady)TextButton(onClick={sheet="models"}){Text(t("準備圖片辨識資源","Prepare image recognition resources"))}
+                            if(selection.translate && !translationReady && local)TextButton(onClick={sheet="prepareTranslation"}){Text(t("準備翻譯資源","Prepare translation resources"))}
                         }
                         ReadingSetupSection(text(R.string.reading_content_kind)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -236,21 +283,6 @@ class ReadingStartActivity : AppCompatActivity() {
                         }
                         if (content == ReadingContent.MANGA) Text(text(R.string.ocr_reader_capture_only),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ReadingSetupSection(text(R.string.reading_setup_languages)) {
-                            OcrLanguageControls(selection, targets, translator,
-                                { next -> selectionStore.update { next }; error = null }, { sheet = "models" },
-                                showMangaModes = content == ReadingContent.MANGA,
-                                onTranslator = { sheet = "translator" }, translationIssue = translationIssue, reader = profile)
-                            if (profile.engine == "manga") Text(text(R.string.ui_manga_ocr_needs_a_drawn_area_around_one_speech_bubble_214c9),
-                                style = MaterialTheme.typography.bodySmall)
-                            if (!readerReady) {
-                                Text(text(R.string.ocr_reader_needs_files), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                OutlinedButton(onClick = { sheet = "models" }) { Text(text(R.string.ui_get_ocr_models_245d8)) }
-                            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                                Text(text(R.string.reading_setup_reader_ready), style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
                         ReadingSetupSection(text(R.string.reading_setup_refresh)) {
                             listOf("manual" to (R.string.reading_setup_manual to R.string.reading_setup_manual_help),
                                 "page" to (R.string.reading_setup_auto to R.string.reading_setup_auto_help)).forEach { (mode, labels) ->
@@ -270,7 +302,7 @@ class ReadingStartActivity : AppCompatActivity() {
                         FeatureAction(text(R.string.reading_setup_options), Icons.Default.Tune, { sheet = "options" },
                             detail = text(R.string.reading_setup_options_detail))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(text(R.string.reading_setup_controls_hint), style = MaterialTheme.typography.bodySmall)
+                            Text(t("翻譯範圍可在浮動控制中選擇整個畫面或框選區域。","Choose the whole screen or draw a region from the floating controls."),style=MaterialTheme.typography.bodySmall)
                             Text(text(R.string.reading_capture_limits), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(text(R.string.ui_starting_screen_translation_stops_live_audio_captions_17e29), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -292,18 +324,31 @@ class ReadingStartActivity : AppCompatActivity() {
             }
         }
 
+        if(replaceCaption)AlertDialog(onDismissRequest={replaceCaption=false},title={Text(t("停止字幕並開始螢幕翻譯？","Stop captions and start screen translation?"))},
+            text={Text(t("兩種擷取服務無法同時執行。現有字幕記錄會保留。","Both capture services cannot run at once. Existing caption history is retained."))},
+            confirmButton={TextButton(onClick={replaceCaption=false;launchCapture()}){Text(t("繼續","Continue"))}},
+            dismissButton={TextButton(onClick={replaceCaption=false}){Text(t("取消","Cancel"))}})
         when (sheet) {
             "models" -> FeatureOptionsSheet(text(R.string.ui_ocr_reader_2de99), { sheet = null }, modelsScroll) {
-                SettingsOcrLocalUi(selected = profile.id,
-                    onSelect = { id -> selectionStore.update { it.withProfile(id) }; error = null; sheet = null },
-                    onDownloads = { startActivity(Intent(this@ReadingStartActivity, com.sal7one.transiber.MainActivity::class.java)
-                        .putExtra("page", 2).putExtra("returnToReading", true)) })
+                Text(text.languageName(selection.source),style=MaterialTheme.typography.titleMedium)
+                CompactOcrResources(selection.source,selection.profileId){id->
+                    if(id.isNotBlank())selectionStore.update{it.withProfile(id)}
+                    else selectionStore.update{it.withSource(selection.source)}
+                    error=null
+                }
+                TextButton(onClick={startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this@ReadingStartActivity).putExtra("page",2).putExtra("returnToReading",true))}){Text(t("下載管理","Downloads"))}
+                Button(enabled=readerReady,onClick={sheet=null},modifier=Modifier.fillMaxWidth()){Text(t("繼續","Continue"))}
+            }
+            "prepareTranslation"->FeatureOptionsSheet(t("準備翻譯資源","Prepare translation resources"),{sheet=null}){
+                if(local)PrepareLanguages(inventory,listOf(selection.source to selection.target),{startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this@ReadingStartActivity).putExtra("page",2).putExtra("returnToReading",true))})
+                TextButton(onClick={sheet="translator"}){Text(t("其他翻譯方式","Other translation methods"))}
+                Button(enabled=translationReady,onClick={sheet=null},modifier=Modifier.fillMaxWidth()){Text(t("繼續","Continue"))}
             }
             "translator" -> FeatureOptionsSheet(text(R.string.reading_setup_translator), { sheet = null }, translatorScroll) {
                 TranslatorChooser(selection.providerId, localModelId, text(R.string.reading_setup_shared_translator), selection.source, selection.target,
                     onModels = {
                         UserPreferences.store(this@ReadingStartActivity, "translation-browser").edit().putBoolean("open", true).apply()
-                        startActivity(Intent(this@ReadingStartActivity, com.sal7one.transiber.MainActivity::class.java)
+                        startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this@ReadingStartActivity)
                             .putExtra("page", 1).putExtra("returnToReading", true).putExtra("ocrTranslationSelection", true))
                     }, initiallyExpanded = true, onSelect = { id, model ->
                         try { selectionStore.update { it.withTranslator(id, model) }; error = null }
@@ -311,7 +356,7 @@ class ReadingStartActivity : AppCompatActivity() {
                     })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-            "options" -> FeatureOptionsSheet(text(R.string.reading_setup_options), { sheet = null }, optionsScroll) {
+            "options" -> FeatureOptionsSheet(text(R.string.reading_setup_options), { dismissSheet() }, optionsScroll) {
                 ReadingSetupSection(text(R.string.reading_setup_display)) {
                     ReadingOptionSwitch(text(R.string.reading_passthrough),
                         text(if (settings.opaqueReplacementActive) R.string.reading_style_opaque_help else R.string.reading_setup_passthrough_help),

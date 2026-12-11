@@ -1,5 +1,21 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.features.captions.CaptionLanguages
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.registry.recognition.captionLanguageModel
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSpeakerChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.ui.continuous.captions.CaptionHome
+import com.sal7one.transiber.ui.continuous.captions.CaptionOverlayWindow
+import com.sal7one.transiber.ui.continuous.captions.CaptionSpeechModelPicker
+
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
@@ -18,11 +34,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
 import com.sal7one.transiber.R
-import com.sal7one.transiber.byok.CloudConfigStore
-import com.sal7one.transiber.i18n.UiLocaleProvider
-import com.sal7one.transiber.preferences.SetupMode
-import com.sal7one.transiber.preferences.SetupModeStore
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore
+import com.sal7one.transiber.ui.i18n.UiLocaleProvider
+import com.sal7one.transiber.platform.android.storage.SetupMode
+import com.sal7one.transiber.platform.android.storage.SetupModeStore
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import java.io.File
 import java.util.UUID
@@ -197,7 +213,7 @@ class CaptionSpeechModelPickerUiTest {
     }
 
     @Test fun homeAdvancedOptionsShowPhononFamilyVersionsAndPersistExactCheckpointChoice() {
-        assertFalse("This fixture must never change a running overlay", CaptionCaptureService.running.value)
+        assertFalse("This fixture must never change a running overlay", CaptionSessionPort.running.value)
         previousConfig = runBlocking { CaptionConfigStore.config(context).first() }
         previousSetupMode = SetupModeStore.current(context)
         SetupModeStore.setMode(context, SetupMode.ADVANCED)

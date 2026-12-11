@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.features.workspace.DesktopWorkspaceController
+
 import com.sal7one.hearth.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*

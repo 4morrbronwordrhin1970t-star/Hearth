@@ -1,7 +1,10 @@
 package com.sal7one.transiber.preferences
 
+import com.sal7one.transiber.platform.android.storage.ModelSourceBindings
+import com.sal7one.transiber.platform.android.storage.UserPreferences
+
 import android.content.Context
-import com.sal7one.transiber.ocr.OcrCatalog
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

@@ -1,5 +1,10 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkAudio
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkCandidate
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkIsolatedRunner
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkResult
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
@@ -10,8 +15,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sal7one.common_jni.engine.vosk.VoskEngine
 import com.sal7one.common_jni.engine.whisper.WhisperEngine
-import com.sal7one.transiber.runtime.LocalModelPolicy
-import com.sal7one.transiber.runtime.LocalWorkGate
+import com.sal7one.transiber.platform.android.runtime.LocalModelPolicy
+import com.sal7one.transiber.platform.android.runtime.LocalWorkGate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

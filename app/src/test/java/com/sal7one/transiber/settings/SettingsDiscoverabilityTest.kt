@@ -1,5 +1,8 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.platform.android.storage.settings.SettingsDirectoryPreferences
+import com.sal7one.transiber.ui.settings.SettingsScreen
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -11,10 +14,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.sal7one.transiber.caption.CaptionOverlayConfig
-import com.sal7one.transiber.preferences.SetupMode
-import com.sal7one.transiber.preferences.SetupModeStore
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.SetupMode
+import com.sal7one.transiber.platform.android.storage.SetupModeStore
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals

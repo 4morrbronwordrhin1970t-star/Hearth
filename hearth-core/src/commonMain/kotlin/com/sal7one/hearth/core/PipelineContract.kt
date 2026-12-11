@@ -50,7 +50,10 @@ data class PcmFrame(val bytes: ByteArray) {
     init { require(bytes.isNotEmpty() && bytes.size % 2 == 0 && bytes.size <= 64_000) { "Invalid PCM16 frame size" } }
 }
 sealed interface PipelineInput {
-    data class Text(val text: String) : PipelineInput
+    data class Text(val text: String, val content:com.sal7one.hearth.core.tasks.LanguageContent?) : PipelineInput {
+        constructor(text:String):this(text,null)
+        init { require(content==null || content.final && content.text==text) }
+    }
     data class AudioFile(val path: String) : PipelineInput
     data class AudioStream(val frames: Flow<PcmFrame>) : PipelineInput
 }

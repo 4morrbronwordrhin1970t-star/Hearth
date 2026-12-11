@@ -1,5 +1,19 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.platform.android.storage.recognition.SpeechTuning
+import com.sal7one.transiber.platform.android.storage.recognition.SpeechTuningStore
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.ui.continuous.captions.CaptionHome
+import com.sal7one.transiber.ui.continuous.captions.CaptionOverlayWindow
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
@@ -10,10 +24,10 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
 import com.sal7one.transiber.R
-import com.sal7one.transiber.i18n.UiLocaleProvider
-import com.sal7one.transiber.preferences.SetupMode
-import com.sal7one.transiber.preferences.SetupModeStore
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.ui.i18n.UiLocaleProvider
+import com.sal7one.transiber.platform.android.storage.SetupMode
+import com.sal7one.transiber.platform.android.storage.SetupModeStore
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import java.io.File
 import java.util.UUID
@@ -55,7 +69,7 @@ class CaptionSpeechTimingAccessTest {
         previousTuning = SpeechTuningStore.tuning(context, profile.id).first()
         SpeechTuningStore.clear(context, profile.id)
         SetupModeStore.setMode(context, SetupMode.BASIC)
-        assertFalse("This host fixture must never replace a running overlay", CaptionCaptureService.running.value)
+        assertFalse("This host fixture must never replace a running overlay", CaptionSessionPort.running.value)
         speechId = "speech-${UUID.randomUUID()}"
         speechRoot = File(context.filesDir, "speech-models/$speechId").apply { check(mkdirs()) }
         // Discovery resolves only this manifest. Actual inference would reject the fixture because no weights exist.

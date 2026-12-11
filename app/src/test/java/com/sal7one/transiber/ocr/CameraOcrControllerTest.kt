@@ -1,5 +1,9 @@
 package com.sal7one.transiber.ocr
 
+import com.sal7one.transiber.features.ocr.CameraOcrController
+import com.sal7one.transiber.features.ocr.PixelCrop
+import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
+
 import android.graphics.Bitmap
 import com.sal7one.common_jni.ocr.OcrEngine
 import com.sal7one.common_jni.ocr.OcrLine
@@ -10,7 +14,7 @@ import com.sal7one.hearth.core.vision.OcrRect
 import com.sal7one.hearth.core.vision.OcrRegion
 import com.sal7one.hearth.core.vision.PageOcrProgress
 import com.sal7one.hearth.core.vision.PageText
-import com.sal7one.transiber.translation.ConversationTranslatorSnapshot
+import com.sal7one.transiber.platform.android.tasks.translation.ConversationTranslatorSnapshot
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*

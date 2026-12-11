@@ -1,6 +1,6 @@
 package com.sal7one.hearth.desktop.ui.screens.downloads
 
-import com.sal7one.hearth.desktop.ModelTransfer
+import com.sal7one.hearth.desktop.resources.ModelTransfer
 import com.sal7one.hearth.desktop.data.DesktopModelCard
 import com.sal7one.hearth.desktop.data.DesktopModelStatus
 import com.sal7one.hearth.desktop.ui.screens.models.formatBytes

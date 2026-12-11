@@ -1,7 +1,10 @@
 package com.sal7one.transiber.models
 
-import com.sal7one.transiber.caption.CaptionEngineChoice
-import com.sal7one.transiber.downloads.DownloadAssets
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactKind
+import com.sal7one.transiber.platform.android.registry.recognition.VoskDownloads
+
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets
 import org.junit.Assert.*
 import org.junit.Test
 

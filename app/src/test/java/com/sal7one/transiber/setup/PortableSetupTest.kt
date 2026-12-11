@@ -1,6 +1,21 @@
 package com.sal7one.transiber.setup
 
-import com.sal7one.transiber.caption.*
+import com.sal7one.transiber.features.setup.PortableModelRef
+import com.sal7one.transiber.features.setup.PortableSetup
+import com.sal7one.transiber.features.setup.PortableSetupCatalog
+import com.sal7one.transiber.features.setup.PortableSetupPlan
+import com.sal7one.transiber.features.setup.PortableSetupPreview
+import com.sal7one.transiber.features.setup.PortableSpeechStage
+import com.sal7one.transiber.features.setup.PortableTranslationStage
+import com.sal7one.transiber.features.setup.PortableVoiceStage
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSpeakerChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.platform.android.storage.captions.SpeakerGender
+
+
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test

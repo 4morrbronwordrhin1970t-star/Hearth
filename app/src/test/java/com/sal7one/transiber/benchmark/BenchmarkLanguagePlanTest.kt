@@ -1,5 +1,14 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkAccelerationPlan
+import com.sal7one.transiber.features.benchmark.BenchmarkAttemptPolicy
+import com.sal7one.transiber.features.benchmark.BenchmarkExecutionMetadata
+import com.sal7one.transiber.features.benchmark.BenchmarkLanguageMode
+import com.sal7one.transiber.features.benchmark.BenchmarkLanguagePlan
+import com.sal7one.transiber.features.benchmark.BenchmarkRecognitionSetting
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkCandidate
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkResult
+
 import com.sal7one.common_jni.speech.SpeechProfile
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -143,7 +152,7 @@ class BenchmarkLanguagePlanTest {
     private fun result() = BenchmarkResult("run", 1, "Whisper", "whisper", "Whisper / batch", "input", "en", "", 1000,
         10.0, listOf(30.0, 20.0, 20.0), listOf("hello"), "CPU", listOf(10.0, 9.0, 9.0), "phone", protocolVersion = 2)
     @Test fun exactVoskTreePinsEnableOnlyTheirKnownFixedLanguage() {
-        com.sal7one.transiber.models.VoskDownloads.packages.forEach { artifact ->
+        com.sal7one.transiber.platform.android.registry.recognition.VoskDownloads.packages.forEach { artifact ->
             val codes = BenchmarkLanguagePlan.voskLanguages(artifact.treeSha256)
             assertEquals(setOf(artifact.language), codes)
             val model = BenchmarkCandidate("vosk", "Vosk", "Vosk / batch", codes)

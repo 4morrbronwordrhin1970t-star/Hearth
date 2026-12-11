@@ -1,16 +1,18 @@
 package com.sal7one.transiber.runtime
 
+import com.sal7one.transiber.platform.android.runtime.LocalModelPolicy
+
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import com.sal7one.common_jni.translation.TranslationCatalog
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.downloads.DownloadSpec
-import com.sal7one.transiber.downloads.FileDownloads
-import com.sal7one.transiber.models.ModelRegistry
-import com.sal7one.transiber.translation.ConversationTranslatorSnapshot
-import com.sal7one.transiber.translation.TranslationOptions
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadSpec
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownloads
+import com.sal7one.transiber.platform.android.registry.ModelRegistry
+import com.sal7one.transiber.platform.android.tasks.translation.ConversationTranslatorSnapshot
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*

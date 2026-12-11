@@ -1,12 +1,14 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.resources.translation.Ct2Package
+
 import android.app.Application
 import android.content.Context
 import android.os.Build
 import com.sal7one.common_jni.translation.Ct2Catalog
 import com.sal7one.common_jni.translation.Ct2File
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.downloads.FileDownloads
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownloads
 import java.io.File
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
@@ -57,9 +59,9 @@ class Ct2CompletionTest {
         val context=RuntimeEnvironment.getApplication();val spec=Ct2Catalog.models.first()
         val root=Ct2Package.directory(context,spec).apply { mkdirs() }
         File(root,"config.json").writeText("partial old install")
-        com.sal7one.transiber.preferences.UserPreferences.store(context,"conversation-translators").edit().putString("local-model",spec.id).commit()
+        com.sal7one.transiber.platform.android.storage.UserPreferences.store(context,"conversation-translators").edit().putString("local-model",spec.id).commit()
         try {
-            val binding=com.sal7one.transiber.preferences.ModelSourceBindings.verifyAtLaunch(context).single { it.modelId==spec.id }
+            val binding=com.sal7one.transiber.platform.android.storage.ModelSourceBindings.verifyAtLaunch(context).single { it.modelId==spec.id }
             assertFalse(binding.available)
             assertTrue(binding.error.orEmpty(),binding.error.orEmpty().contains("missing or truncated"))
         } finally { root.deleteRecursively() }
@@ -77,7 +79,7 @@ class Ct2CompletionTest {
             assertTrue(error.message.orEmpty(),error.message.orEmpty().contains("ARM64 runtime"))
         }
         val enqueueError=assertThrows(IllegalStateException::class.java) {
-            downloads.enqueue(com.sal7one.transiber.downloads.DownloadSpec.parse(part.file.url,part.downloadName),true,part.id)
+            downloads.enqueue(com.sal7one.transiber.platform.android.resources.downloads.DownloadSpec.parse(part.file.url,part.downloadName),true,part.id)
         }
         assertTrue(enqueueError.message.orEmpty(),enqueueError.message.orEmpty().contains(if(ByokPolicy.FEATURE_BYOK) "ARM64 runtime" else "offline build"))
         assertTrue(prefs.all.isEmpty())

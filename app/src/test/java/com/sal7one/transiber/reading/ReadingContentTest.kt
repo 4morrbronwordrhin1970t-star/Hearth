@@ -1,7 +1,10 @@
 package com.sal7one.transiber.reading
 
-import com.sal7one.transiber.ocr.OcrSelection
-import com.sal7one.transiber.ocr.MangaPageMode
+import com.sal7one.transiber.features.screen.ReadingContent
+import com.sal7one.transiber.features.screen.forReadingContent
+
+import com.sal7one.transiber.features.ocr.OcrSelection
+import com.sal7one.transiber.features.ocr.MangaPageMode
 import org.junit.Assert.*
 import org.junit.Test
 

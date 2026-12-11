@@ -1,5 +1,14 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionDisplay
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.features.captions.CaptionLine
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.ui.continuous.captions.CaptionOverlayWindow
+import com.sal7one.transiber.features.captions.geometry.overlayHeightPx
+
 import android.app.Application
 import android.os.Looper
 import androidx.compose.material3.MaterialTheme
@@ -11,8 +20,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.sal7one.transiber.R
-import com.sal7one.transiber.i18n.UiLocaleProvider
-import com.sal7one.transiber.preferences.UserPreferences
+import com.sal7one.transiber.ui.i18n.UiLocaleProvider
+import com.sal7one.transiber.platform.android.storage.UserPreferences
 import com.sal7one.transiber.settings.SettingsSheetRestorationTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking

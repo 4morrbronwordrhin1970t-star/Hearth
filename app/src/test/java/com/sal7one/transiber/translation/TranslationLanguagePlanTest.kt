@@ -1,5 +1,8 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.hearth.core.routing.TranslationLanguagePlan
+import com.sal7one.transiber.platform.android.resources.TranslationLanguageSetup
+
 import com.sal7one.hearth.core.OfflineTranslationRoutes as Routes
 import com.sal7one.hearth.core.modules.StarterModels
 import org.junit.Assert.*

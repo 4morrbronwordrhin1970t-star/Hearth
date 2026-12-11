@@ -1,5 +1,7 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownloads
+
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
@@ -8,8 +10,8 @@ import android.content.SharedPreferences
 import android.os.Build
 import android.os.Looper
 import com.sal7one.common_jni.translation.Ct2Catalog
-import com.sal7one.transiber.byok.ByokPolicy
-import com.sal7one.transiber.translation.Ct2Package
+import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.resources.translation.Ct2Package
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import org.json.JSONObject

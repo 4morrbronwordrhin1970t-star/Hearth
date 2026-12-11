@@ -1,5 +1,10 @@
 package com.sal7one.transiber.downloads
 
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets
+import com.sal7one.transiber.platform.android.resources.downloads.DownloadRangeMap
+import com.sal7one.transiber.platform.android.resources.downloads.FileDownload
+import com.sal7one.transiber.platform.android.resources.downloads.downloadQueueGroups
+
 import com.sal7one.hearth.tts.magpie.MagpieCatalog
 import org.junit.Assert.*
 import org.junit.Test

@@ -1,5 +1,7 @@
 package com.sal7one.transiber.i18n
 
+import com.sal7one.transiber.platform.android.localization.UiMessage
+
 import java.io.File
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory

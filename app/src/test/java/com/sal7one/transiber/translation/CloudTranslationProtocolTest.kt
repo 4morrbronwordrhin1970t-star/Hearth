@@ -1,5 +1,9 @@
 package com.sal7one.transiber.translation
 
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationConnection
+import com.sal7one.transiber.platform.android.protocols.translation.CloudTranslationProtocol
+import com.sal7one.transiber.platform.android.protocols.translation.TextTranslationProvider
+
 import okhttp3.Request
 import okio.Buffer
 import org.json.JSONArray

@@ -1,4 +1,8 @@
 package com.sal7one.transiber.voice
+
+import com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog
+import com.sal7one.transiber.platform.android.resources.speech.VoiceModels
+import com.sal7one.transiber.platform.android.storage.voice.VoiceGender
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry

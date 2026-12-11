@@ -1,8 +1,14 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.features.captions.CaptionLanguages
+import com.sal7one.transiber.features.captions.TranslationTarget
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+
 import androidx.datastore.preferences.core.mutablePreferencesOf
-import com.sal7one.transiber.byok.CloudConfigStore
-import com.sal7one.transiber.translation.TranslationOptions
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore
+import com.sal7one.transiber.platform.android.registry.TranslationOptions
 import org.junit.Assert.*
 import org.junit.Test
 

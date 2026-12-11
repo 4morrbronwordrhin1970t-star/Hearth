@@ -2,7 +2,7 @@ package com.sal7one.common_jni.translation
 
 import com.sal7one.common_jni.speech.TranslationDirection
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
+import com.sal7one.hearth.core.tasks.*
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Monotonic stage timings for one published translation, including model preparation. */
@@ -30,15 +30,15 @@ class CaptionTranslationBridge(
     /** Current timeline's queued and in-flight work, including requests waiting for model load. */
     val hasPendingWork: Boolean get() = synchronized(lock) { !closed.get() && pending > 0 }
     private val closed = AtomicBoolean(false)
-    private val queue = Channel<Request>(capacity)
-    @Volatile private var translator: CancellableTextTranslator? = null
+    private val queue = TaskInbox.ordered<Request>(capacity)
+    private val translator=TranslationTaskOwner(open)
     private val job = scope.launch(Dispatchers.IO) {
         try {
             // Prepare once, before the first final, instead of repeatedly hashing/loading
             // large weights on the critical path of each failed caption.
             progress("Preparing translator · CC continues")
             try {
-                translator = withContext(NonCancellable) { open() }
+                translator.prepare()
                 if (closed.get() || !isActive) return@launch
                 progress("Translator ready · waiting for a completed caption")
             } catch (e: CancellationException) { throw e }
@@ -51,7 +51,7 @@ class CaptionTranslationBridge(
                 var completed = false
                 try {
                     check(clock() - maxOf(request.at, preparedAt) < maxAgeMs) { "Translation queue is behind; this line stays CC only" }
-                    val active = checkNotNull(translator)
+                    val active = translator
                     val to = TranslationLanguages.normalize(target)
                     val source = TranslationSourceEvidence.resolve(request.source, request.text, to, active.directions)
                     check(source != null) {
@@ -64,7 +64,10 @@ class CaptionTranslationBridge(
                     if (!isCurrent(request)) continue
                     val startedAt = clock()
                     publish(request) { progress("Translating ${source} → $to · CC continues") }
-                    val text = active.translate(request.text, direction)
+                    val text = TaskService.execute<Unit>(
+                        acquire={LanguageContent(request.id.toString(),request.text,source,ContentOrigin.MICROPHONE)},
+                        target=to,translation={content,target->active.translateContent(content,target,maximumCharacters=null)}
+                    ).text.text
                     check(text.isNotBlank()) { "${active.id} returned empty translation" }
                     check(clock() - maxOf(request.at, preparedAt) < maxAgeMs) { "Translation arrived too late; this line stays CC only" }
                     if (isActive) publish(request) {
@@ -90,13 +93,13 @@ class CaptionTranslationBridge(
             }
         } finally {
             synchronized(lock) { closed.set(true); pending = 0; queue.cancel() }
-            withContext(NonCancellable) { translator?.close(); translator = null }
+            translator.release()
         }
     }
     fun offer(id: Long, text: String, source: String?): Boolean = synchronized(lock) {
         if (closed.get() || text.isBlank()) return false
         if (text.length > 2000) { notice("Caption exceeds 2000 characters; this line stays CC only"); return false }
-        queue.trySend(Request(id, text, source, clock(), generation)).isSuccess.also {
+        queue.offer(Request(id, text, source, clock(), generation)).also {
             if (it) pending++
             else if (!closed.get()) notice("Local translation queue is full; this line stays CC only")
         }
@@ -110,7 +113,7 @@ class CaptionTranslationBridge(
     fun reset() = synchronized(lock) {
         if (closed.get()) return
         generation++
-        while (queue.tryReceive().isSuccess) { }
+        queue.clear()
         pending = 0
         notice(null)
     }
@@ -128,7 +131,7 @@ class CaptionTranslationBridge(
             pending = 0
             queue.cancel(); job.cancel()
         }
-        translator?.cancel()
+        translator.cancel()
     }
     suspend fun awaitClosed() { job.join() }
 }

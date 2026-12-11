@@ -1,11 +1,20 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.ModelEngineType
+import com.sal7one.transiber.platform.android.registry.ModelRegistry
+import com.sal7one.transiber.platform.android.registry.ModelSource
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechCatalogInstallations
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownload
+import com.sal7one.transiber.platform.android.registry.recognition.WhisperDownloads
+import com.sal7one.transiber.platform.android.resources.recognition.PublisherSpeechReceipts
+
 import com.sal7one.common_jni.model.ModelIntegrity
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
-import com.sal7one.transiber.caption.LocalSpeechModel
-import com.sal7one.transiber.caption.LocalSpeechModels
-import com.sal7one.transiber.caption.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModel
+import com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModels
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*

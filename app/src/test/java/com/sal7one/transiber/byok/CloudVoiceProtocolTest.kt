@@ -1,6 +1,12 @@
 package com.sal7one.transiber.byok
 
-import com.sal7one.transiber.voice.VoiceGender
+import com.sal7one.transiber.platform.android.protocols.speech.CloudVoiceProtocol
+import com.sal7one.transiber.platform.android.engines.cloud.WavEncoder
+import com.sal7one.transiber.platform.android.storage.cloud.CloudVoiceCatalog
+import com.sal7one.transiber.platform.android.storage.cloud.CloudVoiceConfig
+import com.sal7one.transiber.platform.android.storage.cloud.CloudVoiceProvider
+
+import com.sal7one.transiber.platform.android.storage.voice.VoiceGender
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test

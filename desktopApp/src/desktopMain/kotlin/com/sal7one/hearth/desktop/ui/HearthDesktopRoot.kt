@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop.ui
 
+import com.sal7one.hearth.desktop.features.files.DesktopOfflineProviders
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,22 +11,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import com.sal7one.hearth.desktop.DesktopModelController
-import com.sal7one.hearth.desktop.DesktopReadingController
-import com.sal7one.hearth.desktop.DesktopScreenReadingController
+import com.sal7one.hearth.desktop.resources.DesktopModelController
+import com.sal7one.hearth.desktop.features.reading.DesktopReadingController
+import com.sal7one.hearth.desktop.features.screen.DesktopScreenReadingController
 import com.sal7one.hearth.desktop.platform.DesktopScreenCapture
 import com.sal7one.hearth.desktop.ui.screens.reading.ScreenReadingWindow
-import com.sal7one.hearth.desktop.selectedReadingModel
-import com.sal7one.hearth.desktop.readingModelLanguages
-import com.sal7one.hearth.desktop.readingModelSettings
-import com.sal7one.hearth.desktop.DesktopWorkspaceController
+import com.sal7one.hearth.desktop.features.reading.selectedReadingModel
+import com.sal7one.hearth.desktop.features.reading.readingModelLanguages
+import com.sal7one.hearth.desktop.features.reading.readingModelSettings
+import com.sal7one.hearth.desktop.features.workspace.DesktopWorkspaceController
 import com.sal7one.hearth.desktop.data.DesktopModelStatus
 import com.sal7one.hearth.desktop.WorkspaceInput
-import com.sal7one.hearth.desktop.chooseFile
-import com.sal7one.hearth.desktop.chooseSaveFile
-import com.sal7one.hearth.desktop.copyToClipboard
+import com.sal7one.hearth.desktop.platform.files.chooseFile
+import com.sal7one.hearth.desktop.platform.files.chooseSaveFile
+import com.sal7one.hearth.desktop.platform.files.copyToClipboard
 import com.sal7one.hearth.desktop.finalTranscript
-import com.sal7one.hearth.desktop.openPath
+import com.sal7one.hearth.desktop.platform.files.openPath
 import com.sal7one.hearth.desktop.useVerifiedModel
 import com.sal7one.hearth.core.PipelineConfig
 import com.sal7one.hearth.core.PipelineStage
@@ -63,9 +65,7 @@ import com.sal7one.hearth.desktop.ui.screens.reading.ReadingScreen
 import com.sal7one.hearth.desktop.ui.screens.integrations.IntegrationsActions
 import com.sal7one.hearth.desktop.ui.screens.integrations.IntegrationsScreen
 import com.sal7one.hearth.desktop.ui.screens.integrations.integrationsState
-import com.sal7one.hearth.desktop.ui.screens.translate.TranslateActions
-import com.sal7one.hearth.desktop.ui.screens.translate.TranslateScreen
-import com.sal7one.hearth.desktop.ui.screens.translate.translateState
+import com.sal7one.hearth.desktop.ui.screens.translate.rememberTranslationWorkspace
 import com.sal7one.hearth.desktop.ui.screens.presets.BuiltInPresets
 import com.sal7one.hearth.desktop.ui.screens.presets.PresetsActions
 import com.sal7one.hearth.desktop.ui.screens.presets.PresetsScreen
@@ -96,6 +96,9 @@ import com.sal7one.hearth.desktop.ui.shell.AppShell
 import com.sal7one.hearth.desktop.ui.theme.AccentPreset
 import com.sal7one.hearth.desktop.ui.theme.HearthTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.sal7one.hearth.desktop.ui.components.Banner
+import com.sal7one.hearth.desktop.ui.components.BannerTone
 
 /**
  * The application root: navigation, appearance, and the mapping from controllers
@@ -115,8 +118,8 @@ internal fun HearthDesktopRoot(
     onHideWindow: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var quickWorkspace by remember { mutableStateOf(initialUi["translation-workspace"] == "translate") }
-    var screen by remember { mutableStateOf(DesktopScreen.fromId(if(quickWorkspace) "translate" else initialUi["screen"] ?: "home")) }
+    val quickWorkspace = true
+    var screen by remember { mutableStateOf(DesktopScreen.TRANSLATE) }
     var dark by remember { mutableStateOf(initialUi["theme"] != "light") }
     var preset by remember {
         mutableStateOf(AccentPreset.entries.firstOrNull { it.name == initialUi["palette"] } ?: AccentPreset.INK)
@@ -131,8 +134,6 @@ internal fun HearthDesktopRoot(
         if (initialUi["audio-source"] == "microphone" || !systemAudioAvailable) WorkspaceInput.MICROPHONE else WorkspaceInput.SYSTEM_AUDIO
     ) }
     var deviceId by remember { mutableStateOf<String?>(null) }
-    var translationDraft by remember { mutableStateOf("") }
-    var quickOfflineTasks by remember { mutableStateOf(false) }
     var choosingScreen by remember { mutableStateOf(false) }
     var readingTranslate by remember { mutableStateOf(initialUi["reading-translate"] != "false") }
     var readingOriginal by remember { mutableStateOf(initialUi["reading-original"] == "true") }
@@ -509,12 +510,12 @@ internal fun HearthDesktopRoot(
         onOpenCaptions = {navigate(DesktopScreen.CAPTIONS)},
     )
 
-    // Text translation never depends on a missing or unprepared speech/voice model.
-    val typedVoiceReady = config.voice != null && com.sal7one.hearth.desktop.ui.language.stageSetupIssue(
-        config, PipelineStage.TTS, controller.capabilities, installations, models.library.catalog) == null
-    val typedConfig = if (typedVoiceReady) routedConfig else routedConfig.copy(voice = null)
-    val translate = translateState(typedConfig, workspace, controller.capabilities, models.library.catalog, installations)
-
+    val translationWorkspace=rememberTranslationWorkspace(controller,models,config,workspace,library,managedInstallations,installations,
+        initialUi,saveUi,screen in setOf(DesktopScreen.TRANSLATE,DesktopScreen.CONVERSATION),closing,deviceId,
+        conversation=screen==DesktopScreen.CONVERSATION,onConversation={navigate(if(screen==DesktopScreen.CONVERSATION)DesktopScreen.TRANSLATE else DesktopScreen.CONVERSATION)},
+        onModels={navigate(DesktopScreen.MODELS)},onVoices={navigate(DesktopScreen.VOICES)},
+        onSpeechResources={modelFilter=ModelsFilter(stage=PipelineStage.STT);navigate(DesktopScreen.MODELS)},
+        onReading={navigate(DesktopScreen.READING)},onLive={navigate(DesktopScreen.CAPTIONS)})
     val connections = connectionsState(
         capabilities = controller.capabilities,
         config = config,
@@ -560,11 +561,6 @@ internal fun HearthDesktopRoot(
         onDark = { isDark ->
             dark = isDark
             saveUi(mapOf("theme" to if (isDark) "dark" else "light"))
-        },
-        onQuickWorkspace = { chosen ->
-            quickWorkspace = chosen
-            screen = if(chosen) DesktopScreen.TRANSLATE else DesktopScreen.HOME
-            saveUi(mapOf("translation-workspace" to if(chosen) "translate" else "original", "screen" to screen.id))
         },
         onReduceMotion = { reduced ->
             reduceMotion = reduced
@@ -841,9 +837,8 @@ internal fun HearthDesktopRoot(
                     starter = presets.starter,
                     presetActions = presetsActions,
                 )
-                DesktopScreen.CONVERSATION -> ConversationScreen()
-                DesktopScreen.CAMERA -> CameraScreen()
-                DesktopScreen.READING -> {
+                DesktopScreen.CONVERSATION -> translationWorkspace.content()
+                DesktopScreen.CAMERA,DesktopScreen.READING -> {
                     val readingConfig = config.copy(sourceLanguage = readingSource, speech = null, voice = null)
                     val languages = com.sal7one.hearth.desktop.ui.language.pipelineLanguages(readingConfig,
                         controller.capabilities, models.library.catalog, typedText = true)
@@ -881,7 +876,7 @@ internal fun HearthDesktopRoot(
                             reading.read(java.nio.file.Path.of(it), readingTranslate, readingModelId, readingSource)
                         } },
                         onCancel = reading::cancel, onCrop = reading::selectArea,
-                        screenState = screenReadingState, screenAvailable = DesktopScreenCapture.available,
+                        screenState = screenReadingState, screenAvailable = screen==DesktopScreen.READING && DesktopScreenCapture.available,
                         onWebsiteSetup = {navigate(DesktopScreen.INTEGRATIONS)},
                         screenPollMs = readingPollMs,
                         onScreenPoll = {readingPollMs=it;saveUi(mapOf("reading-screen-poll-ms" to it.toString()))},
@@ -917,44 +912,7 @@ internal fun HearthDesktopRoot(
                     )
                 }
                 DesktopScreen.INTEGRATIONS -> IntegrationsScreen(state = integrations, actions = integrationsActions)
-                DesktopScreen.TRANSLATE -> TranslateScreen(
-                    state = translate,
-                    draft = translationDraft,
-                    onDraftChange = { translationDraft = it },
-                    quickWorkspace = quickWorkspace,
-                    onSpeak = { pickCaptureSource(WorkspaceInput.MICROPHONE); startLiveCapture() },
-                    onTasks = { quickOfflineTasks = true },
-                    onReading = { navigate(DesktopScreen.READING) },
-                    setup = {
-                        com.sal7one.hearth.desktop.ui.screens.translate.StarterTranslationCard(
-                            controller, models,
-                            required = !translate.translationEnabled || com.sal7one.hearth.desktop.ui.language.stageSetupIssue(config, PipelineStage.TRANSLATION,
-                                controller.capabilities, installations, models.library.catalog) != null,
-                            missing = com.sal7one.hearth.core.modules.StarterModels.parts.any { models.verifiedSelection(it.id) == null },
-                            onOpenModels = { navigate(DesktopScreen.MODELS) },
-                        )
-                    },
-                    actions = TranslateActions(
-                        onTranslate = { text ->
-                            if (text.isNotBlank() && translate.ready) controller.start(WorkspaceInput.TEXT, text, "", null, includeVoice = typedVoiceReady)
-                            else failure(translate.readinessIssue ?: translate.languages.issue ?: "Configure translation first")
-                        },
-                        onSwapLanguages = ::swapLanguages,
-                        onSourceLanguage = ::sourceLanguage,
-                        onTargetLanguage = ::targetLanguage,
-                        onOpenSetup = {
-                            navigate(if (com.sal7one.hearth.desktop.ui.language.stageSetupIssue(config, PipelineStage.TRANSLATION,
-                                controller.capabilities, installations, models.library.catalog) == null && config.voice != null)
-                                DesktopScreen.VOICES else DesktopScreen.TRANSLATION_SETTINGS)
-                        },
-                        onOpenCaptions = { navigate(DesktopScreen.CAPTIONS) },
-                        onCopyResult = {
-                            runCatching { copyToClipboard(translate.translated) }
-                                .onFailure { failure(it.message ?: it.toString()) }
-                        },
-                        onOpenVoice = { navigate(DesktopScreen.VOICES) },
-                    ),
-                )
+                DesktopScreen.TRANSLATE -> translationWorkspace.content()
                 DesktopScreen.CONNECTIONS -> ConnectionsScreen(state = connections, actions = connectionsActions)
                 DesktopScreen.APPEARANCE -> AppearanceScreen(
                     state = appearance,
@@ -969,7 +927,17 @@ internal fun HearthDesktopRoot(
                 DesktopScreen.VOICES -> VoicesScreen(state = voices, actions = voicesActions)
                 DesktopScreen.MODELS -> ModelsScreen(state = libraryState, actions = modelsActions,
                     recommended = {com.sal7one.hearth.desktop.ui.screens.models.RecommendedDownloads(models,controller,onQueue={navigate(DesktopScreen.DOWNLOADS)})},
-                    nativeProviders = { com.sal7one.hearth.desktop.DesktopOfflineProviders.installed(controller,models) })
+                    nativeProviders = { com.sal7one.hearth.desktop.features.files.DesktopOfflineProviders.installed(controller,models) },
+                    languageLibrary={
+                        val resources=remember(config.translation,library,managedInstallations,models.library.catalog){models.languageResources(config,controller.capabilities)}
+                        com.sal7one.hearth.desktop.ui.screens.models.LanguageResourceBrowser(resources,config.sourceLanguage){ids->
+                            scope.launch{
+                                try{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){models.prepareResources(resources,ids)}}
+                                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                                catch(e:Exception){failure(e.message ?: e.toString())}
+                            }
+                        }
+                    })
                 DesktopScreen.PRESETS -> PresetsScreen(state = presets, actions = presetsActions)
                 DesktopScreen.DOWNLOADS -> DownloadsScreen(state = downloads, actions = downloadsActions)
                 DesktopScreen.OVERLAY -> OverlayScreen(state = overlay, actions = overlayActions)
@@ -983,9 +951,7 @@ internal fun HearthDesktopRoot(
         }
 
 
-        if (quickOfflineTasks) com.sal7one.hearth.desktop.ui.screens.models.OfflineExtensionsDialog(
-            nativeProviders = { com.sal7one.hearth.desktop.DesktopOfflineProviders.installed(controller,models) },
-        ) { quickOfflineTasks = false }
+        translationWorkspace.importDialog()
 
         if(screenReadingState.active) {
             ScreenReadingWindow(screenReadingState,readingState,readingOriginal,dark,preset,

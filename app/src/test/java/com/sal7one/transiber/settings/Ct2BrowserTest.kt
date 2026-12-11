@@ -1,5 +1,7 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.ct2BrowserMatches
+
 import com.sal7one.common_jni.translation.Ct2Catalog
 import org.junit.Assert.*
 import org.junit.Test

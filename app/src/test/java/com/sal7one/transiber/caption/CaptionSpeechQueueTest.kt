@@ -1,5 +1,7 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.outputs.speech.CaptionSpeechQueue
+
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation

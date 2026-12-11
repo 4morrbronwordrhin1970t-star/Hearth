@@ -1,9 +1,18 @@
 package com.sal7one.transiber.setup
 
-import com.sal7one.transiber.byok.CloudConfigStore.Provider
-import com.sal7one.transiber.byok.CloudConfigStore.SttMode
-import com.sal7one.transiber.byok.cloudSpeechKeyRequired
-import com.sal7one.transiber.caption.*
+import com.sal7one.transiber.features.captions.CaptionTranslationRoute
+import com.sal7one.transiber.features.captions.captionTranslationRoute
+import com.sal7one.transiber.features.setup.EasySetupPreset
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore.Provider
+import com.sal7one.transiber.platform.android.storage.cloud.CloudConfigStore.SttMode
+import com.sal7one.transiber.platform.android.runtime.cloudSpeechKeyRequired
+
 import org.junit.Assert.*
 import org.junit.Test
 

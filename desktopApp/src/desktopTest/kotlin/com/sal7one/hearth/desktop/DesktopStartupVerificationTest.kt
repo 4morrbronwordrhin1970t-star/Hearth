@@ -1,5 +1,7 @@
 package com.sal7one.hearth.desktop
 
+import com.sal7one.hearth.desktop.resources.DesktopModelController
+
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.desktop.data.*
 import com.sal7one.hearth.desktop.ui.screens.home.homeState

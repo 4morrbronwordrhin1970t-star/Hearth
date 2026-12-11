@@ -1,5 +1,9 @@
 package com.sal7one.transiber.settings
 
+import com.sal7one.transiber.ui.settings.SettingsDirectoryEntry
+import com.sal7one.transiber.ui.settings.settingsDirectoryEntries
+import com.sal7one.transiber.ui.settings.settingsSearchMatches
+
 import org.junit.Assert.*
 import org.junit.Test
 

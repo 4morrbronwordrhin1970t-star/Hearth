@@ -1,5 +1,12 @@
 package com.sal7one.transiber.ui
 
+import com.sal7one.transiber.caption.OverlayControlsActivity
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.features.captions.geometry.OverlayOrientation
+import com.sal7one.transiber.platform.android.runtime.TvControls
+import com.sal7one.transiber.features.captions.geometry.resetOverlayPresentation
+
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -15,9 +22,9 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.sal7one.transiber.MainActivity
 import com.sal7one.transiber.R
-import com.sal7one.transiber.byok.ApiKeyStore
-import com.sal7one.transiber.caption.*
-import com.sal7one.transiber.setup.EasySetupActions
+import com.sal7one.transiber.platform.android.storage.cloud.ApiKeyStore
+
+import com.sal7one.transiber.features.setup.EasySetupActions
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

@@ -221,7 +221,7 @@ def ming_models(models):
 
 def generate():
     models = []
-    whisper = (ROOT / 'app/src/main/java/com/sal7one/transiber/models/WhisperDownloads.kt').read_text(encoding="utf-8")
+    whisper = (ROOT / 'app/src/main/java/com/sal7one/transiber/platform/android/registry/recognition/WhisperDownloads.kt').read_text(encoding="utf-8")
     revision = re.search(r'const val REVISION = "([a-f0-9]{40})"', whisper).group(1)
     for checkpoint, quant, filename, size, digest in re.findall(r'entry\("([^"]+)", "([^"]+)", "([^"]+)", (\d+)L, "([a-f0-9]{64})"', whisper):
         models.append(dict(id=f'whisper-{checkpoint}-{quant.lower()}', name=f'Whisper {checkpoint} · {quant}',

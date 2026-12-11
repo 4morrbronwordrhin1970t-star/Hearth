@@ -1,14 +1,27 @@
 package com.sal7one.transiber.setup
 
+import com.sal7one.transiber.features.setup.PortableModelRef
+import com.sal7one.transiber.features.setup.PortableSetup
+import com.sal7one.transiber.features.setup.PortableSetupActions
+import com.sal7one.transiber.features.setup.PortableSpeechStage
+import com.sal7one.transiber.features.setup.PortableVoiceStage
+import com.sal7one.transiber.outputs.speech.CaptionSpeakerFactory
+import com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModels
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionEngineChoice
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSpeakerChoice
+import com.sal7one.transiber.platform.android.storage.captions.SpeakerGender
+
 import android.app.Application
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.model.ModelIntegrity
-import com.sal7one.transiber.caption.*
-import com.sal7one.transiber.models.PublisherSpeechReceipts
-import com.sal7one.transiber.models.SpeechDownloads
-import com.sal7one.transiber.voice.VoiceChoice
-import com.sal7one.transiber.voice.VoiceSettings
-import com.sal7one.transiber.i18n.uiText
+
+import com.sal7one.transiber.platform.android.resources.recognition.PublisherSpeechReceipts
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownloads
+import com.sal7one.transiber.platform.android.storage.voice.VoiceChoice
+import com.sal7one.transiber.platform.android.storage.voice.VoiceSettings
+import com.sal7one.transiber.platform.android.localization.uiText
 import com.sal7one.transiber.R
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

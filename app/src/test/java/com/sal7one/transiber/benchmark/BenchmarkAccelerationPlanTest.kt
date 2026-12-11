@@ -1,5 +1,8 @@
 package com.sal7one.transiber.benchmark
 
+import com.sal7one.transiber.features.benchmark.BenchmarkAccelerationPlan
+import com.sal7one.transiber.platform.android.tasks.benchmark.BenchmarkCandidate
+
 import com.sal7one.common_jni.speech.SpeechProfile
 import org.junit.Assert.*
 import org.junit.Test

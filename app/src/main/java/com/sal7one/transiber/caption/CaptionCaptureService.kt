@@ -1,8 +1,34 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionState
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_START
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_STOP
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_SHOW
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_CENTER
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_PAUSE
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_PAUSE_ONLY
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_RESUME
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_SILENCE
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_SETTINGS
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.ACTION_VISIBILITY
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.EXTRA_SOURCE
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort.EXTRA_PROJECTION_RESULT
+
+import com.sal7one.transiber.features.captions.CaptionEngineController
+import com.sal7one.transiber.ui.continuous.captions.CaptionOverlayController
+import com.sal7one.transiber.platform.android.localization.AppLocale
+import com.sal7one.transiber.platform.android.localization.action
+import com.sal7one.transiber.platform.android.localization.message
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
+import com.sal7one.transiber.platform.android.runtime.TvControls
+
 import com.sal7one.transiber.R as UiR
-import com.sal7one.transiber.i18n.*
-import com.sal7one.transiber.i18n.uiText as localizedUiText
+
+import com.sal7one.transiber.platform.android.localization.uiText as localizedUiText
 
 import android.app.*
 import android.content.Context
@@ -18,14 +44,7 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
-data class CaptionSessionState(
-    val running: Boolean = false,
-    val paused: Boolean = false,
-    val overlayVisible: Boolean = false,
-    val error: String? = null,
-)
 
-/** Owns one consent, recorder, caption engine and overlay. Commands run on Main. */
 class CaptionCaptureService : Service() {
     private val uiText get() = this.localizedUiText()
 
@@ -37,10 +56,10 @@ class CaptionCaptureService : Service() {
     private var recorder: AudioRecord? = null
     private var reader: Job? = null
     private var startup: Job? = null
-    private var runtimeLease: com.sal7one.transiber.runtime.LocalWorkGate.Lease? = null
+    private var runtimeLease: com.sal7one.transiber.platform.android.runtime.LocalWorkGate.Lease? = null
     @Volatile private var capturing = false
     private var active = false
-        set(value) { field = value; runningState.value = value }
+        set(value) { field = value; CaptionSessionPort.runningState.value = value }
     private var source = CaptionSource.PLAYBACK_CAPTURE
     private var overlayVisible = true
     private var failure: String? = null
@@ -48,18 +67,19 @@ class CaptionCaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         engine = CaptionEngineController(this)
-        val history = com.sal7one.transiber.caption.history.CaptionHistoryRepository.get(this)
+        val history = com.sal7one.transiber.platform.android.storage.history.CaptionHistoryRepository.get(this)
         val historyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        engine.historyRecorder = com.sal7one.transiber.caption.history.CaptionHistoryRecorder(historyScope,
+        engine.historyRecorder = com.sal7one.transiber.platform.android.storage.history.CaptionHistoryRecorder(historyScope,
             history::record, { message -> history.reportSavingError(message); engine.reportHistoryError(message) },
-            com.sal7one.transiber.caption.history.CaptionHistoryCapture(deletions = { history.deletionVersion }))
+            com.sal7one.transiber.platform.android.storage.history.CaptionHistoryCapture(deletions = { history.deletionVersion }))
         engine.historyRecorder!!.job.invokeOnCompletion { historyScope.cancel() }
         overlay = CaptionOverlayController(this, engine)
-        scope.launch { com.sal7one.transiber.i18n.AppLocale.revision.collect { if (active) updateNotification() } }
-        scope.launch { com.sal7one.transiber.shortcuts.OverlaySetupVisibility.active.collect { overlay.suppressForSetup(it) } }
+        scope.launch { com.sal7one.transiber.platform.android.localization.AppLocale.revision.collect { if (active) updateNotification() } }
+        scope.launch { com.sal7one.transiber.features.shortcuts.OverlaySetupVisibility.active.collect { overlay.suppressForSetup(it) } }
         scope.launch { overlay.config.collect { if (active) updateNotification() } }
         scope.launch {
             engine.state.collect { state ->
+                CaptionSessionPort.transcriptState.value=state
                 if (active && state.status == CaptionEngineController.Status.ERROR && failure == null) {
                     fail(state.error ?: "Caption engine failed")
                 }
@@ -132,13 +152,14 @@ class CaptionCaptureService : Service() {
             } else stopSelf(startId)
             ACTION_START -> {
                 if (active) { overlayVisible = true; overlay.setVisible(true); updateNotification(); return START_NOT_STICKY }
-                try { runtimeLease = com.sal7one.transiber.runtime.LocalWorkGate.acquire("Captions") }
+                try { runtimeLease = com.sal7one.transiber.platform.android.runtime.LocalWorkGate.acquire("Captions") }
                 catch (e: Exception) {
                     android.widget.Toast.makeText(this, e.message ?: e.toString(), android.widget.Toast.LENGTH_LONG).show()
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
                 source = intent.getSerializableExtra(EXTRA_SOURCE) as? CaptionSource ?: CaptionSource.PLAYBACK_CAPTURE
+                CaptionSessionPort.transcriptState.value=com.sal7one.transiber.features.captions.CaptionEngineController.State()
                 active = true
                 if (!startForegroundCapture()) return START_NOT_STICKY
                 val data = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_PROJECTION_RESULT, Intent::class.java)
@@ -281,7 +302,7 @@ class CaptionCaptureService : Service() {
 
     private fun stopCaptioning() {
         active = false
-        sessionState.value = CaptionSessionState()
+        CaptionSessionPort.sessionState.value = CaptionSessionState()
         releaseMediaSession()
         startup?.cancel()
         releaseCapture()
@@ -300,7 +321,7 @@ class CaptionCaptureService : Service() {
 
     override fun onDestroy() {
         active = false
-        sessionState.value = CaptionSessionState()
+        CaptionSessionPort.sessionState.value = CaptionSessionState()
         releaseMediaSession()
         releaseCapture()
         overlay.destroy()
@@ -313,7 +334,7 @@ class CaptionCaptureService : Service() {
     }
 
     private fun publishSessionState() {
-        sessionState.value = CaptionSessionState(active, overlay.config.value.paused, active && overlayVisible, failure)
+        CaptionSessionPort.sessionState.value = CaptionSessionState(active, overlay.config.value.paused, active && overlayVisible, failure)
     }
 
     private fun updateNotification() {
@@ -351,46 +372,9 @@ class CaptionCaptureService : Service() {
     }
 
     companion object {
-        private val sessionState = kotlinx.coroutines.flow.MutableStateFlow(CaptionSessionState())
-        val session: kotlinx.coroutines.flow.StateFlow<CaptionSessionState> = sessionState
-        private val runningState = kotlinx.coroutines.flow.MutableStateFlow(false)
-        val running: kotlinx.coroutines.flow.StateFlow<Boolean> = runningState
-        fun stopCaptions(context: Context) {
-            context.startService(Intent(context, CaptionCaptureService::class.java).setAction(ACTION_STOP))
-        }
-        fun show(context: Context) {
-            context.startService(Intent(context, CaptionCaptureService::class.java).setAction(ACTION_SHOW))
-        }
-        fun toggleVisibility(context: Context) = command(context, ACTION_VISIBILITY)
-        fun togglePause(context: Context) = command(context, ACTION_PAUSE)
-        fun silence(context: Context) = command(context, ACTION_SILENCE)
-        private fun command(context: Context, action: String) {
-            if (running.value) context.startService(Intent(context, CaptionCaptureService::class.java).setAction(action))
-        }
-        private const val SAMPLE_RATE = 16_000
-        private const val READ_SAMPLES = 800 // 50 ms capture cadence
-        private const val CHANNEL_ID = "caption_capture"
-        private const val NOTIFICATION_ID = 410
-        private const val ACTION_START = "com.sal7one.transiber.caption.START"
-        internal const val ACTION_STOP = "com.sal7one.transiber.caption.STOP"
-        private const val ACTION_SHOW = "com.sal7one.transiber.caption.SHOW"
-        private const val ACTION_CENTER = "com.sal7one.transiber.caption.CENTER"
-        internal const val ACTION_PAUSE = "com.sal7one.transiber.caption.PAUSE"
-        internal const val ACTION_PAUSE_ONLY = "com.sal7one.transiber.caption.PAUSE_ONLY"
-        internal const val ACTION_RESUME = "com.sal7one.transiber.caption.RESUME"
-        private const val ACTION_SILENCE = "com.sal7one.transiber.caption.SILENCE"
-        private const val ACTION_SETTINGS = "com.sal7one.transiber.caption.SETTINGS"
-        private const val ACTION_VISIBILITY = "com.sal7one.transiber.caption.VISIBILITY"
-        private const val EXTRA_SOURCE = "source"
-        private const val EXTRA_PROJECTION_RESULT = "projection_result"
-        fun start(context: Context, source: CaptionSource, projectionResult: Intent?) {
-            context.stopService(Intent(context, com.sal7one.transiber.reading.ReadingOverlayService::class.java))
-            androidx.core.content.ContextCompat.startForegroundService(context,
-                Intent(context, CaptionCaptureService::class.java).setAction(ACTION_START)
-                    .putExtra(EXTRA_SOURCE, source).putExtra(EXTRA_PROJECTION_RESULT, projectionResult))
-        }
-        fun stop(context: Context) {
-            context.startService(Intent(context, CaptionCaptureService::class.java).setAction(ACTION_STOP))
-        }
+        private const val SAMPLE_RATE=16000
+        private const val READ_SAMPLES=800
+        private const val CHANNEL_ID="caption_capture"
+        private const val NOTIFICATION_ID=410
     }
 }

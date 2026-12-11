@@ -1,5 +1,15 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.platform.android.storage.captions.CaptionAnchor
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.platform.android.storage.captions.SpeakerGender
+import com.sal7one.transiber.features.captions.geometry.OverlayOrientation
+import com.sal7one.transiber.features.captions.geometry.withLiveOverlayState
+import com.sal7one.transiber.features.captions.geometry.withStoredGeometry
+
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey

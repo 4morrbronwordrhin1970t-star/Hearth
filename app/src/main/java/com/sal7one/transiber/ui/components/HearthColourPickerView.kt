@@ -28,7 +28,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.sal7one.transiber.R
-import com.sal7one.transiber.i18n.uiText
+import com.sal7one.transiber.platform.android.localization.uiText
 import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt

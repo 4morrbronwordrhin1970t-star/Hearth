@@ -1,5 +1,8 @@
 package com.sal7one.transiber.models
 
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownload
+import com.sal7one.transiber.platform.android.resources.recognition.PublisherSpeechPackage
+
 import com.sal7one.common_jni.speech.SpeechModelPackage
 import com.sal7one.common_jni.speech.SpeechProfile
 import org.apache.commons.compress.archivers.tar.*
@@ -89,7 +92,7 @@ class PublisherSpeechPackageTest {
         try {
             val interrupted = root.resolve(".staging/publisher-7/package/partial")
             checkNotNull(interrupted.parentFile).mkdirs(); interrupted.writeText("incomplete")
-            val store = com.sal7one.transiber.caption.LocalSpeechModels(root)
+            val store = com.sal7one.transiber.platform.android.resources.recognition.LocalSpeechModels(root)
             val installed = store.installPublisher(bytes.inputStream(), spec(bytes), 7)
             assertFalse(root.resolve(".staging/publisher-7").exists())
             assertEquals(installed.id, store.installPublisher(bytes.inputStream(), spec(bytes), 7).id)

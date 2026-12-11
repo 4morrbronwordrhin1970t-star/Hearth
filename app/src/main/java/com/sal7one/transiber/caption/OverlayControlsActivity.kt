@@ -1,5 +1,38 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.ui.components.RemoteButton
+
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort
+import com.sal7one.transiber.features.captions.CaptionDisplay
+import com.sal7one.transiber.platform.android.localization.action
+import com.sal7one.transiber.platform.android.localization.description
+import com.sal7one.transiber.platform.android.localization.message
+import com.sal7one.transiber.platform.android.localization.title
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionAnchor
+import com.sal7one.transiber.platform.android.storage.captions.CaptionConfigStore
+import com.sal7one.transiber.platform.android.storage.captions.CaptionFontScale
+import com.sal7one.transiber.platform.android.storage.captions.CaptionMode
+import com.sal7one.transiber.platform.android.storage.captions.CaptionOverlayConfig
+import com.sal7one.transiber.platform.android.storage.captions.CaptionTheme
+import com.sal7one.transiber.ui.continuous.captions.CaptionTextAppearanceControls
+import com.sal7one.transiber.ui.continuous.captions.TvOverlayText
+import com.sal7one.transiber.ui.continuous.captions.captionTextColor
+import com.sal7one.transiber.ui.continuous.captions.captionTextShadow
+import com.sal7one.transiber.ui.continuous.captions.effectiveSurfaceAlpha
+import com.sal7one.transiber.ui.continuous.captions.paletteFor
+import com.sal7one.transiber.features.captions.geometry.OverlayOrientation
+import com.sal7one.transiber.features.captions.geometry.OverlayViewport
+import com.sal7one.transiber.features.captions.geometry.TV_OVERLAY_DEFAULT_HEIGHT_DP
+import com.sal7one.transiber.platform.android.runtime.TvControls
+import com.sal7one.transiber.features.captions.geometry.minimumOverlayHeightDp
+import com.sal7one.transiber.features.captions.geometry.nudgeOverlay
+import com.sal7one.transiber.features.captions.geometry.overlayHeightPx
+import com.sal7one.transiber.features.captions.geometry.placeOverlay
+import com.sal7one.transiber.features.captions.geometry.resetOverlayPresentation
+import com.sal7one.transiber.ui.i18n.rememberUiText
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -47,11 +80,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.sal7one.transiber.MainActivity
 import com.sal7one.transiber.R
-import com.sal7one.transiber.i18n.*
+
 import com.sal7one.transiber.shortcuts.OverlayLaunchActivity
-import com.sal7one.transiber.shortcuts.OverlaySetupVisibility
+import com.sal7one.transiber.features.shortcuts.OverlaySetupVisibility
 import com.sal7one.transiber.ui.theme.HearthTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -67,7 +99,7 @@ class OverlayControlsActivity : AppCompatActivity() {
             val tile = androidx.core.content.IntentCompat.getParcelableExtra(intent,
                 Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName::class.java)
             if (tile?.className == com.sal7one.transiber.shortcuts.ReadingTileService::class.java.name) {
-                startActivity(Intent(this, MainActivity::class.java).putExtra("page", 10))
+                startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this).putExtra("page", 10))
                 finish()
                 return
             }
@@ -81,7 +113,7 @@ class OverlayControlsActivity : AppCompatActivity() {
                         finish()
                     },
                     onSpeechSetup = {
-                        startActivity(Intent(this, MainActivity::class.java).putExtra("page", 0)
+                        startActivity(com.sal7one.transiber.platform.android.runtime.AppEntryPort.intent(this).putExtra("page", 0)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                         finish()
                     },
@@ -127,7 +159,7 @@ private fun OverlayControls(onReturn: () -> Unit, onStart: () -> Unit, onSpeechS
     val scope = rememberCoroutineScope()
     val config by remember(context) { CaptionConfigStore.config(context) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val session by CaptionCaptureService.session.collectAsStateWithLifecycle()
+    val session by CaptionSessionPort.session.collectAsStateWithLifecycle()
     val categoryFocus = remember { FocusRequester() }
     val optionsFocus = remember { FocusRequester() }
     var category by rememberSaveable { mutableStateOf(OverlayEditorCategory.POSITION) }
@@ -257,16 +289,16 @@ private fun OverlayControls(onReturn: () -> Unit, onStart: () -> Unit, onSpeechS
                             RemoteButton(text(if (session.running) {
                                 if (session.overlayVisible) R.string.service_hide_bubble_658d0 else R.string.service_show_bubble_9a42e
                             } else R.string.ui_start_captions_68e1c), modifier = Modifier.fillMaxWidth(), onClick = {
-                                if (session.running) CaptionCaptureService.toggleVisibility(context) else afterSaving(onStart)
+                                if (session.running) CaptionSessionPort.toggleVisibility(context) else afterSaving(onStart)
                             })
                             if (session.running) {
                                 RemoteButton(text(if (session.paused) R.string.service_resume_b3bd0 else R.string.service_pause_78196),
                                     modifier = Modifier.fillMaxWidth(), enabled = session.error == null,
-                                    onClick = { CaptionCaptureService.togglePause(context) })
+                                    onClick = { CaptionSessionPort.togglePause(context) })
                                 RemoteButton(text(R.string.ui_stop_captions_58b64), modifier = Modifier.fillMaxWidth(),
-                                    onClick = { CaptionCaptureService.stop(context) })
+                                    onClick = { CaptionSessionPort.stop(context) })
                                 RemoteButton(text(R.string.service_silence_voice_7c1e9), modifier = Modifier.fillMaxWidth(),
-                                    onClick = { CaptionCaptureService.silence(context) })
+                                    onClick = { CaptionSessionPort.silence(context) })
                             }
                             RemoteButton(text(R.string.overlay_speech_setup), modifier = Modifier.fillMaxWidth(), onClick = { afterSaving(onSpeechSetup) })
                             session.error?.let { Text(it, color = MaterialTheme.colorScheme.error,
@@ -380,21 +412,6 @@ private fun RemoteToggle(label: String, checked: Boolean, onChange: (Boolean) ->
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked = checked, onCheckedChange = null)
     }
-}
-
-/** Material's subtle default focus is hard to see from a couch. */
-@Composable
-internal fun RemoteButton(label: String, enabled: Boolean = true, selected: Boolean = false, description: String? = null, focus: FocusRequester? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = onClick, enabled = enabled,
-        modifier = modifier.heightIn(min = 52.dp)
-            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { focused = it.isFocused }
-            .semantics { description?.let { contentDescription = it }; this.selected = selected },
-        border = BorderStroke(if (focused) 3.dp else 1.dp,
-            if (focused || selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor =
-            if (focused || selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface),
-    ) { Text(label) }
 }
 
 /** Geometry uses physical left/top even in RTL, matching the real WindowManager overlay. */

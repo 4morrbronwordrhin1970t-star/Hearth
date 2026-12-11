@@ -1,10 +1,14 @@
 package com.sal7one.transiber.setup
 
+import com.sal7one.transiber.features.setup.LocalBundleKind
+import com.sal7one.transiber.features.setup.LocalBundlePresets
+import com.sal7one.transiber.features.setup.PortableSetup
+
 import com.sal7one.common_jni.speech.SpeechProfile
 import com.sal7one.common_jni.translation.Ct2Catalog
 import com.sal7one.common_jni.translation.TranslationCatalog
-import com.sal7one.transiber.models.SpeechArtifactCatalog
-import com.sal7one.transiber.translation.MarianPackage
+import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
+import com.sal7one.transiber.platform.android.resources.translation.MarianPackage
 import org.junit.Assert.*
 import org.junit.Test
 

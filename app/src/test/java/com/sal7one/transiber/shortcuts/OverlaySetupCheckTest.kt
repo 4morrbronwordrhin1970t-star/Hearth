@@ -1,5 +1,12 @@
 package com.sal7one.transiber.shortcuts
 
+import com.sal7one.transiber.features.shortcuts.SetupFix
+import com.sal7one.transiber.features.shortcuts.SetupProbe
+import com.sal7one.transiber.features.shortcuts.SetupResult
+import com.sal7one.transiber.features.shortcuts.checkOverlaySetup
+import com.sal7one.transiber.features.shortcuts.checkSpeechAssetPresence
+import com.sal7one.transiber.features.shortcuts.ready
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*

@@ -1,7 +1,16 @@
 package com.sal7one.transiber.caption
 
+import com.sal7one.transiber.platform.android.runtime.CaptionSessionPort
+import com.sal7one.transiber.platform.android.localization.explanation
+import com.sal7one.transiber.platform.android.localization.message
+import com.sal7one.transiber.platform.android.localization.uiText
+import com.sal7one.transiber.platform.android.resources.recognition.label
+import com.sal7one.transiber.platform.android.localization.label
+import com.sal7one.transiber.ui.i18n.label
+import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
+import com.sal7one.transiber.ui.i18n.rememberUiText
+
 import com.sal7one.transiber.R as UiR
-import com.sal7one.transiber.i18n.*
 
 import android.app.Activity
 import android.content.Context
@@ -143,9 +152,9 @@ private fun CaptionStartScreen(requestedSource: CaptionSource?, onDone: () -> Un
         starting = true; startError = null
         scope.launch {
             try {
-                context.stopService(Intent(context, com.sal7one.transiber.reading.ReadingOverlayService::class.java))
-                if (!CaptionCaptureService.running.value) com.sal7one.transiber.runtime.LocalWorkGate.awaitIdle()
-                CaptionCaptureService.start(context, source, token)
+                context.stopService(com.sal7one.transiber.platform.android.runtime.ReadingSessionPort.intent(context))
+                if (!CaptionSessionPort.running.value) com.sal7one.transiber.platform.android.runtime.LocalWorkGate.awaitIdle()
+                CaptionSessionPort.start(context, source, token)
                 onDone()
             } catch(e: kotlinx.coroutines.TimeoutCancellationException) {
                 startError = uiText(UiR.string.pipeline_cleanup_timeout)
