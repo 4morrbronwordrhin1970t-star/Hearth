@@ -53,6 +53,23 @@ fun main()=runBlocking {
     val hints=mutableListOf<TranslationContext>()
     DocumentTranslation.translate(LanguageContent("terms","horse.\nhello.","en",ContentOrigin.TYPED),"zh",style=options.style,terminology=options.terminology){_,c->hints.add(c);"譯文"}
     check(hints[0].terminology["horse"]=="馬" && hints[1].terminology.isEmpty() && hints.all{it.style==TranslationStyle.FORMAL})
+    val retryProgress=mutableListOf<Pair<Int,Int>>()
+    val retryContext=mutableListOf<TranslationContext>()
+    val retried=DocumentTranslation.translate(
+        LanguageContent("retry","  one two three four\r\nlast  ","en",ContentOrigin.TYPED),"zh",
+        progress={done,total->retryProgress.add(done to total)}
+    ){part,context->
+        if(part.length>6)throw DocumentTokenBudgetExceeded("fixture tokenizer budget")
+        retryContext.add(context)
+        part.uppercase()
+    }
+    check(retried.text=="  ONE TWO THREE FOUR\r\nLAST  ")
+    check(retryContext.drop(1).all{it.previousSource.isNotBlank() && it.previousTranslation.isNotBlank()})
+    check(retryProgress.last().first==retryProgress.last().second && retryProgress.last().second>2)
+    var attempts=0
+    val fatal=runCatching{DocumentTranslation.translate(document,"zh"){_,_->attempts++;error("engine unavailable")}}
+    check(fatal.isFailure && attempts==1)
+    println("Tokenizer budget retry, context continuity, and fatal-error propagation passed")
     println("Lexical segmentation, inflected entries, Latin variants, ranking and glossary checks passed")
     println("Document translation formatting, budgets and context checks passed")
     println("Language understanding contract checks passed")

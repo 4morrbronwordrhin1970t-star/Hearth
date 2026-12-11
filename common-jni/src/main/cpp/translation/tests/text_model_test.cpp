@@ -96,7 +96,11 @@ llama_model* llama_model_load_from_file(const char*, llama_model_params paramete
 }
 void llama_model_free(llama_model* model) { --modelsAlive; delete model; }
 int32_t llama_model_meta_val_str(const llama_model* model, const char*, char* out, size_t size) {
-    std::strncpy(out, model->architecture.c_str(), size);
+    if (size) {
+        const auto count = std::min(size - 1, model->architecture.size());
+        std::memcpy(out, model->architecture.data(), count);
+        out[count] = '\0';
+    }
     return static_cast<int32_t>(model->architecture.size());
 }
 const llama_vocab* llama_model_get_vocab(const llama_model*) { return &vocab; }

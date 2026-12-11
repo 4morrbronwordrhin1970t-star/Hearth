@@ -25,6 +25,8 @@ data class DocumentTranslationOptions(val style:TranslationStyle=TranslationStyl
 data class TranslationContext(val previousSource:String="",val previousTranslation:String="",
     val style:TranslationStyle=TranslationStyle.DEFAULT,val terminology:Map<String,String> = emptyMap())
 
+class DocumentTokenBudgetExceeded(message:String,cause:Throwable?=null):IllegalStateException(message,cause)
+
 /** Bounded UTF-8 estimate leaves room for the actual native prompt and generated tokens.
  * Native validation remains authoritative. Unlike realtime caption chunks, document spans
  * preserve paragraph/line separators and whitespace at the edges. */
@@ -82,19 +84,33 @@ object DocumentTranslation {
         execute:suspend (String,TranslationContext)->String):LanguageContent {
         require(input.final && target.isNotBlank())
         if(input.text.isBlank() || input.language==target)return input.translated(input.text,target)
-        val spans=plan(input.text,maximumCharacters,maximumUtf8Bytes)
-        val total=spans.count{it.translate};var completed=0
+        val spans=plan(input.text,maximumCharacters,maximumUtf8Bytes).toMutableList()
+        var total=spans.count{it.translate};var completed=0
+        var index=0
         var previousSource="";var previousTranslation=""
         val out=StringBuilder()
         progress(0,total)
-        for(span in spans){
+        while(index<spans.size){
             currentCoroutineContext().ensureActive()
-            if(!span.translate){out.append(span.text);continue}
+            val span=spans[index]
+            if(!span.translate){out.append(span.text);index++;continue}
             val hints=TranslationContext(previousSource,previousTranslation,style,terminology.filterKeys{span.text.contains(it,true)}.entries.take(8).associate{it.key to it.value})
-            val translated=execute(span.text,hints).trim()
+            val translated=try{execute(span.text,hints).trim()}catch(e:DocumentTokenBudgetExceeded){
+                // Only explicit tokenizer/output-budget errors are retriable.
+                // The native runtime discards incomplete output before throwing.
+                if(span.text.length<=2)throw e
+                val smaller=plan(span.text,maxOf(2,span.text.length/2),maximumUtf8Bytes)
+                if(smaller.count{it.translate}<2)throw e
+                spans.removeAt(index)
+                spans.addAll(index,smaller)
+                total+=smaller.count{it.translate}-1
+                progress(completed,total)
+                continue
+            }
             check(translated.isNotBlank()){"Document translation returned empty text"}
             out.append(translated)
             previousSource=span.text.takeLast(120);previousTranslation=translated.takeLast(120)
+            index++
             progress(++completed,total)
             check(out.length<=100_000){"Document translation exceeds output limit"}
         }

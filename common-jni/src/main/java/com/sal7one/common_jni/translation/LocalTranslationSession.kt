@@ -113,8 +113,16 @@ class LocalTranslationSession private constructor(
         if(spec.family!="hy-mt2")translate(text,direction) else withContext(Dispatchers.IO){
             val current=handle.get();check(current!=0L){"Local translation session is closed"}
             val prompt=spec.contextualPrompt(text,direction.source,direction.target,context)
-            runtime.translate(current,prompt.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8).trim()
-                .also{check(it.isNotBlank()){"Local translation returned empty text"}}
+            try{
+                runtime.translate(current,prompt.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8).trim()
+                    .also{check(it.isNotBlank()){"Local translation returned empty text"}}
+            }catch(e:RuntimeException){
+                val message=e.message.orEmpty()
+                if(message=="Caption exceeds the local translation context (2048 tokens)" ||
+                    Regex("Local inference exceeded [0-9]+ output tokens; incomplete text was not published").matches(message))
+                    throw com.sal7one.hearth.core.tasks.DocumentTokenBudgetExceeded(message,e)
+                throw e
+            }
         }
     override fun cancel() { handle.get().takeIf { it != 0L }?.let(runtime::cancel) }
     override fun close() { handle.getAndSet(0).takeIf { it != 0L }?.let(runtime::destroy) }
