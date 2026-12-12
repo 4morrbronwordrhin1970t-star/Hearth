@@ -117,6 +117,10 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         library.copyIssues,library.checkingCopies,library.transfers,library.verifiedProviders,library.issues,managedInstallations,models.library.catalog){
         models.languageResources(workspaceConfig,controller.capabilities)
     }
+    LaunchedEffect(active,original,direction.target,resources.inventory,closing,conversation){
+        if(active && !closing && !conversation)tasks.updateLanguageResources(original,direction.target,resources.inventory)
+        else controller.suspendEnrichment()
+    }
     fun prepare(ids:List<String>){scope.launch{
         try{withContext(Dispatchers.IO){models.prepareResources(resources,ids)}}
         catch(e:CancellationException){throw e}catch(e:Exception){failure(e.message ?: e.toString())}
@@ -322,6 +326,13 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
                     recordingSide=workspace.workspaceTask?.takeIf{it.kind==WorkspaceTaskKind.RECOGNITION && workspace.microphone}?.direction?.activeSide,
                     editable=!importBusy && attachment==null && (!workspace.active || workspace.workspaceTask?.kind==WorkspaceTaskKind.TRANSLATION),
                     setup={
+                        if(!conversation)WorkspaceLanguageResults(
+                            original,direction.target,languageState,
+                            enabled=!importBusy && attachment==null && !closing,
+                            onOperation={kind->tasks.requestLanguageOperation(original,direction.target,kind,resources.inventory)},
+                            onCancel=controller::cancelContentOperation,
+                            onResources={capability->resourcesFor(direction.activeSide,capability)},
+                            onCorrection={editPanel(direction.activeSide,it)})
                         if(attachmentWaiting){
                             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                                 Text("Prepare recognition for ${attachment?.fileName}",modifier=Modifier.weight(1f),style=HearthType.small)

@@ -38,24 +38,23 @@ def kotlin(rows, url, target):
     items=[]
     for r in rows:
         items.append("        Pack("+",".join([q(r["id"]),q(r["file"]),q(r["language"]),q(r["format"]),q(r["gloss_language"]),q(r["source"]),q(r["revision"]),q(r["license"]),str(r["entries"]),str(r["bytes"])+"L",q(r["sha256"]),str(r["installed_bytes"])+"L",q(r["installed_sha256"])])+")")
-    template="""package com.sal7one.transiber.platform.android.resources
+    template="""package com.sal7one.hearth.core.registry
 
-import com.sal7one.hearth.core.registry.*
-import com.sal7one.transiber.platform.android.resources.downloads.DownloadAsset
 
 /** Generated from verified language resource assets; never infer pins from a mutable URL. */
-internal object LanguageResourceCatalog {
+object LanguageResourceCatalog {
     private const val BASE=URL
     data class Pack(val id:String,val filename:String,val language:String,val format:String,val glossLanguage:String,
         val source:String,val revision:String,val license:String,val entries:Int,val bytes:Long,val sha256:String,
         val installedBytes:Long,val installedSha256:String){
         val morphology get()=format=="hearth.morphology"
-        val asset get()=DownloadAsset(id,"$BASE/$filename",bytes,sha256,installedBytes)
+        val url get()="$BASE/$filename"
+        val pin get()=ResourcePin(id,url,bytes,sha256,revision)
         val capabilities get()=if(morphology)listOf(ModelCapability.TEXT_ANALYSIS) else listOf(ModelCapability.DICTIONARY,ModelCapability.TEXT_ANALYSIS)
         val label get()=language+" · "+(if(morphology)"Morphology" else "Dictionary ($glossLanguage)")+" · "+entries
         fun descriptors()=capabilities.map{cap->ModelDescriptor(id,label,cap,setOf(language),
             if(morphology)"sqlite-morphology" else "sqlite-lexicon",setOf(id),
-            provenance=ModelProvenance(source,license,revision,listOf(asset.pin()),installation=ModelInstallContract(
+            provenance=ModelProvenance(source,license,revision,listOf(pin),installation=ModelInstallContract(
                 if(morphology)"sqlite-morphology" else "sqlite-lexicon",
                 files=listOf(ModelFileRequirement("$installedSha256.sqlite",installedBytes,installedSha256)))))}
     }

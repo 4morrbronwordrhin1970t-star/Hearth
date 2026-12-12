@@ -5,6 +5,9 @@ import com.sal7one.hearth.core.registry.ModelCapability
 import com.sal7one.hearth.core.tasks.LanguageContent
 import com.sal7one.hearth.core.workspace.WorkspaceTask
 import com.sal7one.hearth.core.workspace.WorkspaceTaskKind
+import com.sal7one.hearth.core.workspace.WorkspaceSubject
+import com.sal7one.hearth.core.workspace.WorkspaceResourcePlan
+import com.sal7one.hearth.core.resources.ResourceInventory
 import com.sal7one.hearth.desktop.WorkspaceInput
 import com.sal7one.hearth.desktop.resources.DesktopModelController
 
@@ -15,6 +18,19 @@ internal class DesktopWorkspaceTasks(
     private val controller:DesktopWorkspaceController,
     private val models:DesktopModelController,
 ){
+    fun updateLanguageResources(content:LanguageContent,target:String,inventory:ResourceInventory){
+        val subject=WorkspaceSubject(content,target)
+        if(controller.languageState.value.subject!=subject)return
+        val ports=models.languagePorts(WorkspaceResourcePlan(inventory,subject))
+        controller.refreshContentResources(ports)
+    }
+    fun requestLanguageOperation(content:LanguageContent,target:String,kind:WorkspaceTaskKind,inventory:ResourceInventory){
+        val subject=WorkspaceSubject(content,target)
+        if(controller.languageState.value.subject!=subject)return
+        val plan=WorkspaceResourcePlan(inventory,subject)
+        controller.requestContentOperation(kind,plan.availability(kind),models.languagePorts(plan))
+    }
+
     fun translationRequest(config:PipelineConfig,source:String,target:String,explicit:String?):PipelineConfig? {
         val preferred=if(explicit!=null)config.copy(translation=models.verifiedSelection(explicit)) else config
         val request=preferred.copy(sourceLanguage=source,targetLanguage=target,speech=null,voice=null,

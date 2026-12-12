@@ -19,6 +19,11 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.BufferedInputStream
 import java.io.RandomAccessFile
 import java.util.zip.ZipInputStream
+import java.util.zip.GZIPInputStream
+import com.sal7one.hearth.core.registry.LanguageResourceCatalog
+import com.sal7one.hearth.core.resources.LanguageDatabaseReader
+import com.sal7one.hearth.core.resources.CombinedLanguageReader
+import com.sal7one.hearth.core.tasks.LexiconReader
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -76,7 +81,7 @@ data class ModelInstallProgress(val phase: ModelInstallPhase, val completed: Lon
 
 /** Downloads only pinned catalog artifacts. Requests contain no provider headers or credentials. */
 class DesktopModelLibrary internal constructor(val directory: Path, catalog: List<DesktopModelCard>, private val transferEngine: DesktopArtifactTransfer = DesktopArtifactTransfer()) {
-    constructor(directory: Path) : this(directory, (readCatalog()+DesktopSetupPackages.catalog()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
+    constructor(directory: Path) : this(directory, (readCatalog()+DesktopSetupPackages.catalog()+desktopLanguageCards()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
     private val builtInCatalog = catalog
     private val localCards = ConcurrentHashMap<String, DesktopModelCard>()
     private val moduleImportLock = Mutex()
@@ -446,6 +451,7 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
     internal fun installArchive(card: DesktopModelCard, root: Path, activity: (ModelInstallProgress) -> Unit = {}, checkActive: () -> Unit = {}) {
         val archive = card.archive ?: return
         if (archive.format == "zip") { installZip(card, root, activity, checkActive); return }
+        if (archive.format == "gzip") { installLanguageDatabase(card,root,activity,checkActive);return }
         activity(ModelInstallProgress(ModelInstallPhase.EXTRACTING, 0, archive.expandedBytes))
         val tarball = root.resolve(card.artifacts.single().filename)
         check(Files.isRegularFile(tarball)) { "Model archive is missing: ${tarball.fileName}" }
@@ -511,6 +517,60 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
             throw error
         }
         staging.toFile().deleteRecursively()
+    }
+
+    /** Single-file pinned gzip is an existing archive-installation lane, not
+     * a new downloader or a second resource store. */
+    private fun installLanguageDatabase(card:DesktopModelCard,root:Path,
+        activity:(ModelInstallProgress)->Unit,checkActive:()->Unit){
+        val pack=checkNotNull(LanguageResourceCatalog.find(card.id))
+        val archive=checkNotNull(card.archive)
+        val pin=archive.files.single()
+        require(pin.path==pack.installedSha256+".sqlite" && pin.bytes==pack.installedBytes && pin.sha256==pack.installedSha256)
+        val compressed=root.resolve(card.artifacts.single().filename)
+        require(Files.isRegularFile(compressed) && !Files.isSymbolicLink(compressed))
+        val stage=Files.createTempFile(root,".language-",".sqlite")
+        try{
+            val hash=MessageDigest.getInstance("SHA-256")
+            var total=0L
+            activity(ModelInstallProgress(ModelInstallPhase.EXTRACTING,0,pin.bytes,pin.path))
+            GZIPInputStream(Files.newInputStream(compressed),65536).use{input->
+                Files.newOutputStream(stage).use{output->
+                    val buffer=ByteArray(65536)
+                    while(true){
+                        checkActive();val count=input.read(buffer);if(count<0)break
+                        total+=count;require(total<=pin.bytes){"Expanded language database exceeds pinned size"}
+                        hash.update(buffer,0,count);output.write(buffer,0,count)
+                        activity(ModelInstallProgress(ModelInstallPhase.EXTRACTING,total,pin.bytes,pin.path))
+                    }
+                }
+            }
+            require(total==pin.bytes && hash.digest().hex()==pin.sha256){"Expanded language database failed verification"}
+            LanguageDatabaseReader(DesktopLanguageDatabase(stage)).use{reader->
+                require(reader.language==pack.language && reader.morphology==pack.morphology &&
+                    reader.source.source==pack.source && reader.source.revision==pack.revision &&
+                    reader.source.license==pack.license && reader.source.glossLanguage==pack.glossLanguage)
+                reader.validate()
+            }
+            checkActive()
+            val target=root.resolve(pin.path)
+            require(!Files.isSymbolicLink(target)){"Unsafe language resource destination"}
+            try{Files.move(stage,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)}
+            catch(_:java.nio.file.AtomicMoveNotSupportedException){Files.move(stage,target,StandardCopyOption.REPLACE_EXISTING)}
+            Files.deleteIfExists(compressed)
+        }finally{Files.deleteIfExists(stage)}
+    }
+
+    suspend fun openLanguageResources(language:String,selections:List<EngineSelection>):LexiconReader?{
+        val readers=mutableListOf<LexiconReader>()
+        try{
+            for(selection in selections.distinctBy{it.modelId}){
+                val pack=checkNotNull(LanguageResourceCatalog.find(selection.modelId)){"Unknown language resource"}
+                require(pack.language==language && selection.engineId==if(pack.morphology)"sqlite-morphology" else "sqlite-lexicon")
+                readers+=DesktopLanguageReaders.open(pack,Path.of(selection.modelPath))
+            }
+            return if(readers.isEmpty())null else CombinedLanguageReader(readers)
+        }catch(e:Throwable){readers.forEach{runCatching{it.close()}};throw e}
     }
 
     /**

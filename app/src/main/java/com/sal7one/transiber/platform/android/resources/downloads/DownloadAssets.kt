@@ -1,5 +1,7 @@
 package com.sal7one.transiber.platform.android.resources.downloads
 
+import com.sal7one.transiber.platform.android.resources.asset
+
 import com.sal7one.common_jni.translation.TranslationCatalog
 import com.sal7one.transiber.platform.android.resources.asset
 import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownloads

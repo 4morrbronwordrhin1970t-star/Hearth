@@ -13,6 +13,7 @@ import java.security.MessageDigest
  * not publisher authenticity. No external SQLite database is opened in-place. */
 internal class LexiconStore(private val context:Context) {
     private val root=File(context.filesDir,"language-lexicons")
+    private val verifier=SetupModelVerifier()
     data class Installed(val file:File,val language:String,val source:LexiconSource,val morphology:Boolean=false) {
         val id="lexicon-"+file.nameWithoutExtension
         fun descriptors()=(if(morphology)listOf(ModelCapability.TEXT_ANALYSIS) else listOf(ModelCapability.DICTIONARY,ModelCapability.TEXT_ANALYSIS)).map{cap->
@@ -23,9 +24,13 @@ internal class LexiconStore(private val context:Context) {
     }
     fun installed():List<Installed> = root.listFiles().orEmpty().filter{it.isFile && it.name.matches(Regex("[a-f0-9]{64}\\.sqlite"))}
         .sortedByDescending{it.lastModified()}.mapNotNull{file->
-            runCatching{describe(file,false)}.getOrNull()
+            runCatching{
+                val inspection=verifier.inspect(file,file.nameWithoutExtension)
+                require(inspection.sizeBytes==file.length())
+                describe(file,false)
+            }.getOrNull()
         }
-    @Synchronized fun install(uri:Uri,expected:LanguageResourceCatalog.Pack?=null,checkActive:()->Unit={}):Installed {
+    @Synchronized fun install(uri:Uri,expected:com.sal7one.hearth.core.registry.LanguageResourceCatalog.Pack?=null,checkActive:()->Unit={}):Installed {
         check(root.isDirectory || root.mkdirs())
         val tmp=File.createTempFile("lexicon-",".partial",root)
         try{

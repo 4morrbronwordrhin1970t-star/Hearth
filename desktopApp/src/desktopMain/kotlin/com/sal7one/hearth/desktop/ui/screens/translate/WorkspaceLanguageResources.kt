@@ -40,6 +40,13 @@ internal fun WorkspaceLanguageResources(language:String,other:String,resources:D
                             tone=if(kind==capability)ButtonTone.Primary else ButtonTone.Secondary)
                     }
                 }
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    listOf(ModelCapability.DICTIONARY to "Dictionary",ModelCapability.TEXT_ANALYSIS to "Text analysis",
+                        ModelCapability.LANGUAGE_UNDERSTANDING to "Understanding").forEach{(kind,label)->
+                        HearthButton(label,{capability=kind},size=ButtonSize.Small,
+                            tone=if(kind==capability)ButtonTone.Primary else ButtonTone.Secondary)
+                    }
+                }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     if(capability==ModelCapability.TRANSLATION){
                         Text("${languageLabel(language)} ↔ ${languageLabel(other)}",style=HearthType.h3,color=colors.text)
@@ -55,8 +62,12 @@ internal fun WorkspaceLanguageResources(language:String,other:String,resources:D
                     }
                     val options=router.candidates(capability,language,selected(capability)){model->
                         if(model.assets.isEmpty())0L else resources.bytes(model.assets.toList())
-                    }.filter{capability!=ModelCapability.TRANSLATION ||
-                        it.translation?.let{route->other in route.outputs(language)||language in route.outputs(other)}==true}
+                    }.filter{when(capability){
+                        ModelCapability.TRANSLATION->it.translation?.let{route->other in route.outputs(language)||language in route.outputs(other)}==true
+                        ModelCapability.TEXT_ANALYSIS->it.adapter!="sqlite-lexicon"
+                        ModelCapability.LANGUAGE_UNDERSTANDING->other in it.languages
+                        else->true
+                    }}
                     if(options.isEmpty())Text("No compatible model for this language",color=colors.muted)
                     options.forEach{model->
                         val installed=resources.inventory.ready(model)
@@ -66,12 +77,15 @@ internal fun WorkspaceLanguageResources(language:String,other:String,resources:D
                             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){
                                     Text(model.label,style=HearthType.rowTitle,color=colors.text)
+                                    if(capability in setOf(ModelCapability.DICTIONARY,ModelCapability.TEXT_ANALYSIS,ModelCapability.LANGUAGE_UNDERSTANDING))
+                                        Text(listOfNotNull(model.provenance.source,model.provenance.revision,model.provenance.license).joinToString(" · "),style=HearthType.small,color=colors.muted)
                                     Text(when{installed->"Installed";active->"Preparing";missing.isNotEmpty()->"${(resources.bytes(missing)+1048575)/1048576} MiB";else->"Import required"},style=HearthType.small,color=colors.muted)
                                 }
-                                HearthButton(if(installed)if(selected(capability)==model.id)"Selected" else "Use" else if(active)"Preparing" else "Download",{
-                                    if(installed)onChoose(capability,model) else {onChoose(capability,model);onPrepare(missing)}
+                                val autoResource=capability in setOf(ModelCapability.DICTIONARY,ModelCapability.TEXT_ANALYSIS,ModelCapability.LANGUAGE_UNDERSTANDING)
+                                HearthButton(if(installed)if(autoResource)"Installed" else if(selected(capability)==model.id)"Selected" else "Use" else if(active)"Preparing" else "Download",{
+                                    if(installed)onChoose(capability,model) else {if(!autoResource)onChoose(capability,model);onPrepare(missing)}
                                 },tone=ButtonTone.Secondary,size=ButtonSize.Small,
-                                    enabled=if(installed)selected(capability)!=model.id else missing.isNotEmpty())
+                                    enabled=if(installed)!autoResource && selected(capability)!=model.id else missing.isNotEmpty())
                             }
                         }
                     }

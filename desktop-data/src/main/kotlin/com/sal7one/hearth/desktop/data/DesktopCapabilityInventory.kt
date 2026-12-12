@@ -48,6 +48,16 @@ object DesktopCapabilityInventory {
         val ready=linkedSetOf<Pair<ModelCapability,String>>()
         val result=linkedMapOf<Pair<ModelCapability,String>,ModelDescriptor>()
         for(card in catalog){
+            if(card.family=="language-data"){
+                val pack=checkNotNull(LanguageResourceCatalog.find(card.id))
+                val installed=verified[card.id]?.let{it.engineId==card.engineId && it.modelId==card.id && it.modelPath.isNotBlank()}==true
+                for(model in pack.descriptors()){
+                    val key=model.capability to model.id
+                    if(installed)ready+=key
+                    result[key]=model.copy(runtimeAvailable=DesktopLanguageDatabase.available())
+                }
+                continue
+            }
             val kind=capability(card) ?: continue
             val engine=engines[card.engineId]
             if(engine?.kind==EngineKind.CLOUD)continue

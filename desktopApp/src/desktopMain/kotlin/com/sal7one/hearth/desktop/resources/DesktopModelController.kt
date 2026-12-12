@@ -272,6 +272,17 @@ internal class DesktopModelController(
             },com.sal7one.hearth.desktop.runtime.DesktopMangaOcr.runtimeIssue()==null,
             state.value.verifiedProviders,System.getProperty("os.name").startsWith("Windows",ignoreCase=true))
 
+    fun languagePorts(plan:com.sal7one.hearth.core.workspace.WorkspaceResourcePlan):com.sal7one.hearth.core.workspace.WorkspacePorts {
+        val ids=plan.installedLexical
+        return com.sal7one.hearth.core.workspace.WorkspacePorts(
+            resources=plan,
+            openLexicon=if(ids.isNotEmpty()){language->
+                val selections=ids.map{id->checkNotNull(verifiedSelection(id)){"Language resource is no longer verified: $id"}}
+                library.openLanguageResources(language,selections)
+            }else null
+        )
+    }
+
     fun routingConfig(config: PipelineConfig, capabilities: List<EngineDescriptor>, strict:Boolean=false): PipelineConfig {
         if(config.translationCandidates.isNotEmpty())return config
         val preferred=config.translation ?: return config.copy(translationCandidates=emptyList())

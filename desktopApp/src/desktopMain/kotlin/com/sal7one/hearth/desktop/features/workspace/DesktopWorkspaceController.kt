@@ -13,6 +13,7 @@ import com.sal7one.hearth.core.workspace.WorkspacePorts
 import com.sal7one.hearth.core.workspace.WorkspaceResourcePlan
 import com.sal7one.hearth.core.workspace.WorkspaceOperationPolicy
 import com.sal7one.hearth.core.workspace.WorkspaceAvailability
+import com.sal7one.hearth.core.workspace.WorkspacePhase
 import com.sal7one.hearth.desktop.runtime.AudioCaptureDevice
 import com.sal7one.hearth.desktop.runtime.DesktopAudioCapture
 import com.sal7one.hearth.desktop.runtime.DesktopAudioPlayback
@@ -114,13 +115,38 @@ internal class DesktopWorkspaceController(
         contentTickets[kind]=ticket
         val job=scope.launch(start=CoroutineStart.LAZY){
             try{
-                contentAdmission.withLock{languageWorkspace.execute(ticket,ports)}
+                if(kind==WorkspaceTaskKind.LEXICAL_LOOKUP || kind==WorkspaceTaskKind.TEXT_ANALYSIS && ports.syntax==null)
+                    languageWorkspace.execute(ticket,ports)
+                else contentAdmission.withLock{languageWorkspace.execute(ticket,ports)}
             }catch(e:CancellationException){languageWorkspace.cancel(ticket);throw e}
             catch(e:Exception){languageWorkspace.fail(ticket,e.message?:e.toString())}
             catch(e:LinkageError){languageWorkspace.fail(ticket,e.message?:e.toString())}
             finally{if(contentTickets[kind]===ticket){contentTickets.remove(kind);contentJobs.remove(kind)}}
         }
         contentJobs[kind]=job;job.start();return job
+    }
+    /** A verified inventory update may resume pending work, or run inexpensive
+     * lookup once for a new content/resource identity. No view owns these decisions. */
+    fun refreshContentResources(ports:WorkspacePorts){
+        val plan=checkNotNull(ports.resources)
+        val current=languageState.value
+        if(current.subject!=plan.subject)return
+        val previous=current.resources
+        languageWorkspace.updateResources(plan.subject,plan)
+        val resume=languageWorkspace.pendingReady(plan::availability).filter{it!=WorkspaceTaskKind.TRANSLATION}
+        val automatic=WorkspaceOperationPolicy.automatic(plan.subject).filter{
+            plan.availability(it).ready && previous?.installedLexical!=plan.installedLexical
+        }
+        val analysisChanged=current[WorkspaceTaskKind.TEXT_ANALYSIS]?.phase==WorkspacePhase.COMPLETE &&
+            previous!=null && (previous.installedLexical!=plan.installedLexical || previous.installedSyntax!=plan.installedSyntax) &&
+            plan.availability(WorkspaceTaskKind.TEXT_ANALYSIS).ready
+        for(kind in (resume+automatic+if(analysisChanged)listOf(WorkspaceTaskKind.TEXT_ANALYSIS)else emptyList()).distinct()){
+            requestContentOperation(kind,plan.availability(kind),ports)
+        }
+    }
+    fun suspendEnrichment(){
+        cancelContentOperations()
+        LanguageWorkspace.contentOperations.filter{it!=WorkspaceTaskKind.TRANSLATION}.forEach(languageWorkspace::cancelPending)
     }
     fun awaitTranslationResources(content:LanguageContent,target:String,availability:WorkspaceAvailability){
         if(content.text.isBlank() || availability.ready)return
