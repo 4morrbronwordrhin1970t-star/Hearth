@@ -183,7 +183,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     var lastRetry by remember {mutableIntStateOf(0)}
     var lastRoute by rememberSaveable {mutableStateOf("")}
     val requestPolicy=remember {TypedTranslationRequestPolicy()}
-    val controller=remember {TypedTranslationController(context)};val state by controller.state.collectAsState()
+    val controller=remember {TypedTranslationController(context,languageWorkspace=true)};val state by controller.state.collectAsState()
     val workspace by controller.workspaceState.collectAsState()
     val original=input.content(source)
     LaunchedEffect(original,target,cachedOutput){controller.bindWorkspace(original,target,cachedOutput)}
@@ -212,6 +212,10 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val selectableTargets=languages+target
     val pairReady=source==target || if(isLocal) localAllowed && checked && plan.canTranslate(source,target,explicit)
         else ConversationTranslationSettings.supports(context,localModelId,source,target)
+    val translationAvailability=if(pairReady)
+        com.sal7one.hearth.core.workspace.WorkspaceAvailability(com.sal7one.hearth.core.workspace.WorkspaceResourceStatus.READY)
+    else if(isLocal && localAllowed && checked)plan.workspaceAvailability(source,target,explicit)
+    else com.sal7one.hearth.core.workspace.WorkspaceAvailability(com.sal7one.hearth.core.workspace.WorkspaceResourceStatus.UNAVAILABLE)
     val pairKey="$source/$target"
 
     fun language(side:Int)=direction.language(side)
@@ -350,7 +354,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     val chinese=context.resources.configuration.locales[0].language=="zh"
     fun t(cn:String,en:String)=if(chinese)cn else en
     fun update(immediate: Boolean=false) {
-        if(!pairReady){controller.clear();resourceSetup=true;return}
+        if(!pairReady){controller.awaitTranslationResources(original,target,translationAvailability);resourceSetup=true;return}
         voice.stop();voiceError=null
         requestKey=currentKey;requestId=java.util.UUID.randomUUID().toString();suppressedKey=""
         retainedOutput=""
@@ -360,7 +364,11 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
         // Consume incoming shared input and its temporary send policy before
         // scheduling any request; an old automatic preference cannot send it.
         if (sharedText != null || historyRecord!=null || micState.busy || capturePending || camera || files || filePreview) return@LaunchedEffect
-        if (!pairReady) { controller.clear(); return@LaunchedEffect }
+        if (!pairReady) {
+            if(suppressedKey!=currentKey && (automatic || translationStage?.phase==com.sal7one.hearth.core.workspace.WorkspacePhase.NEEDS_RESOURCES) &&
+                text.isNotBlank() && (!isLocal || checked))controller.awaitTranslationResources(original,target,translationAvailability)
+            return@LaunchedEffect
+        }
         val routeKey="$localModelId:$explicit:${ConversationTranslationSettings.selected(context)}:$connectionRevision:$documentRevision"
         val routeChanged=lastRoute.isNotBlank() && lastRoute!=routeKey
         lastRoute=routeKey
@@ -368,7 +376,10 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
         lastRetry=retryRequest
         if(cachedOutput.isNotBlank() && !retry && !routeChanged && queuedPair!=pairKey)return@LaunchedEffect
         if(suppressedKey==currentKey && !retry && !routeChanged)return@LaunchedEffect
-        if (queuedPair == pairKey) { queuedPair = ""; resourceSetup=false; if (text.isNotBlank()) { update(true); return@LaunchedEffect } }
+        if (translationStage?.phase==com.sal7one.hearth.core.workspace.WorkspacePhase.NEEDS_RESOURCES) {
+            queuedPair="";resourceSetup=false;update(true);return@LaunchedEffect
+        }
+        if(queuedPair==pairKey)queuedPair=""
         when(requestPolicy.takeAction(automatic,connectionRevision)) {
             TypedTranslationRequestPolicy.Action.IMMEDIATE -> update(true)
             TypedTranslationRequestPolicy.Action.DEBOUNCED -> update()
@@ -391,7 +402,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             voiceFailureLanguage=target;voice.speak(completed,target){speakingSide=1-activeSide}
         }
     }
-    DisposableEffect(lifecycle){val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_STOP){voice.stop();microphone.cancel();controller.pause()};if(event==Lifecycle.Event.ON_START)resumeRevision++};lifecycle.lifecycle.addObserver(observer);onDispose {lifecycle.lifecycle.removeObserver(observer);voice.close();microphone.close();controller.close()}}
+    DisposableEffect(lifecycle){val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_STOP){controller.setEnrichmentActive(false);voice.stop();microphone.cancel();controller.pause()};if(event==Lifecycle.Event.ON_START){controller.setEnrichmentActive(true);resumeRevision++}};lifecycle.lifecycle.addObserver(observer);onDispose {lifecycle.lifecycle.removeObserver(observer);voice.close();microphone.close();controller.close()}}
     val enabled=!micState.busy && !capturePending
     if(pendingShare!=null)AlertDialog(onDismissRequest=onShareConsumed,title={Text(t("匯入外部文字","Import shared text"))},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -471,7 +482,6 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
         val lexicalFirst=lexicalKind in setOf(com.sal7one.hearth.core.tasks.LanguageInputKind.WORD,com.sal7one.hearth.core.tasks.LanguageInputKind.PHRASE)
         @Composable fun enrichment(){
             WorkspaceLexicon(original,target,workspace,enabled && !translationBusy && !micState.busy,
-                onResourcesChanged={ready->controller.refreshAutomaticOperations(original,target,ready)},
                 onOperation={kind->
                     if(kind!=com.sal7one.hearth.core.workspace.WorkspaceTaskKind.LEXICAL_LOOKUP)voice.stop()
                     controller.requestOperation(original,target,kind)
@@ -489,7 +499,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             OutlinedButton(onClick={resourceSetup=true},modifier=Modifier.fillMaxWidth()){
                 Text(t("準備翻譯資源","Prepare translation resources"))
             }
-        if(!automatic)Button(onClick={if(pairReady)update(true)else resourceSetup=true},enabled=text.isNotBlank() && enabled,modifier=Modifier.fillMaxWidth().testTag("translate-or-prepare")){Text(uiText(UiR.string.ui_translate_2be17))}
+        if(!automatic)Button(onClick={update(true)},enabled=text.isNotBlank() && enabled,modifier=Modifier.fillMaxWidth().testTag("translate-or-prepare")){Text(uiText(UiR.string.ui_translate_2be17))}
         if(advanced)state.executionInfo?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
         listOf(
             t("語言與資源","Language and resources") to selectionError,
@@ -528,9 +538,11 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     }
     if(resourceSetup)FeatureOptionsSheet(t("準備翻譯資源","Prepare translation resources"),{resourceSetup=false;dismissedPreparation=pairKey}){
         Text(uiText.languageName(source)+" → "+uiText.languageName(target),style=MaterialTheme.typography.titleMedium)
+        if(translationStage?.phase==com.sal7one.hearth.core.workspace.WorkspacePhase.NEEDS_RESOURCES)
+            TextButton(onClick={controller.cancelPendingTranslation();suppressedKey=currentKey;resourceSetup=false;dismissedPreparation=pairKey}){Text(t("取消待執行翻譯","Cancel pending translation"))}
         if(pairReady)Button(onClick={resourceSetup=false;update(true)},modifier=Modifier.fillMaxWidth()){Text(t("繼續翻譯","Continue translating"))}
         else if(isLocal && localAllowed){
-            PrepareLanguages(inventory,listOf(source to target),onDownloads,onQueued={queuedPair=pairKey},preferences=directionPreferences)
+            PrepareLanguages(inventory,listOf(source to target),onDownloads,onQueued={queuedPair=pairKey;controller.awaitTranslationResources(original,target,translationAvailability)},preferences=directionPreferences)
             TextButton(onClick=onModels){Text(t("其他可用方式與匯入","Other options and import"))}
         } else {
             Text(t("目前的翻譯方式不支援這個語言組合","The current translation route does not support this pair"))

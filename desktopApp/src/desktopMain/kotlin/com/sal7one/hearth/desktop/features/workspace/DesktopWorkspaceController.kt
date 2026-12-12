@@ -9,7 +9,10 @@ import com.sal7one.hearth.core.workspace.WorkspaceSubject
 import com.sal7one.hearth.core.workspace.WorkspaceTicket
 import com.sal7one.hearth.core.workspace.LanguageWorkspace
 import com.sal7one.hearth.core.tasks.LanguageContent
-import com.sal7one.hearth.core.tasks.LanguageLookup
+import com.sal7one.hearth.core.workspace.WorkspacePorts
+import com.sal7one.hearth.core.workspace.WorkspaceResourcePlan
+import com.sal7one.hearth.core.workspace.WorkspaceOperationPolicy
+import com.sal7one.hearth.core.workspace.WorkspaceAvailability
 import com.sal7one.hearth.desktop.runtime.AudioCaptureDevice
 import com.sal7one.hearth.desktop.runtime.DesktopAudioCapture
 import com.sal7one.hearth.desktop.runtime.DesktopAudioPlayback
@@ -78,8 +81,53 @@ internal class DesktopWorkspaceController(
     private val languageWorkspace=LanguageWorkspace()
     val languageState=languageWorkspace.state
     private var translationTicket:WorkspaceTicket?=null
-    fun bindContent(content:LanguageContent,target:String)=languageWorkspace.bind(content,target)
-    fun invalidateContent(){languageWorkspace.invalidate()}
+    private val contentJobs=mutableMapOf<WorkspaceTaskKind,Job>()
+    private val contentTickets=mutableMapOf<WorkspaceTaskKind,WorkspaceTicket>()
+    private val contentAdmission=Mutex()
+    fun bindContent(content:LanguageContent,target:String){
+        if(languageState.value.subject!=WorkspaceSubject(content,target)){
+            cancelContentOperations()
+            languageWorkspace.bind(content,target)
+        }
+    }
+    fun invalidateContent(){cancelContentOperations();languageWorkspace.invalidate()}
+    private fun cancelContentOperations(){
+        contentTickets.values.forEach(languageWorkspace::cancel)
+        contentJobs.values.forEach{it.cancel()}
+        contentTickets.clear();contentJobs.clear()
+    }
+    fun cancelContentOperation(kind:WorkspaceTaskKind){
+        contentTickets.remove(kind)?.let(languageWorkspace::cancel)
+        contentJobs.remove(kind)?.cancel()
+        languageWorkspace.cancelPending(kind)
+    }
+    /** The platform fills these ports from its verified adapters; fixtures exercise this
+     * same admission/execution path without claiming real desktop model support. */
+    fun requestContentOperation(kind:WorkspaceTaskKind,availability:WorkspaceAvailability,ports:WorkspacePorts):Job?{
+        require(kind in LanguageWorkspace.contentOperations && kind!=WorkspaceTaskKind.TRANSLATION)
+        if(!owner.isActive)return null
+        val subject=languageState.value.subject ?: return null
+        if(!WorkspaceOperationPolicy.allowed(subject,kind))return null
+        cancelContentOperation(kind)
+        val ticket=languageWorkspace.begin(kind)
+        if(!languageWorkspace.admit(ticket,availability))return null
+        contentTickets[kind]=ticket
+        val job=scope.launch(start=CoroutineStart.LAZY){
+            try{
+                contentAdmission.withLock{languageWorkspace.execute(ticket,ports)}
+            }catch(e:CancellationException){languageWorkspace.cancel(ticket);throw e}
+            catch(e:Exception){languageWorkspace.fail(ticket,e.message?:e.toString())}
+            catch(e:LinkageError){languageWorkspace.fail(ticket,e.message?:e.toString())}
+            finally{if(contentTickets[kind]===ticket){contentTickets.remove(kind);contentJobs.remove(kind)}}
+        }
+        contentJobs[kind]=job;job.start();return job
+    }
+    fun awaitTranslationResources(content:LanguageContent,target:String,availability:WorkspaceAvailability){
+        if(content.text.isBlank() || availability.ready)return
+        bindContent(content,target)
+        if(languageState.value[WorkspaceTaskKind.TRANSLATION]?.preparation==availability)return
+        languageWorkspace.admit(languageWorkspace.begin(WorkspaceTaskKind.TRANSLATION),availability)
+    }
     fun clearTranslation(){languageWorkspace.clear(WorkspaceTaskKind.TRANSLATION)}
     private var session: PipelineSession? = null
     private var startJob: Job? = null
@@ -163,49 +211,63 @@ internal class DesktopWorkspaceController(
                         PipelineInput.AudioStream(opened.start())
                     }
                 }
-                val next = pipeline.start(PipelineRequest(requestInput, requestConfig))
-                observation?.cancel()
-                session = next
-                mutableState.update { it.copy(starting = false, snapshot = next.state.value, microphone = input == WorkspaceInput.MICROPHONE,
-                    systemAudio = input == WorkspaceInput.SYSTEM_AUDIO, input = input) }
-                observation = scope.launch {
-                    val ownedCapture=capture
-                    next.state.collect { snapshot ->
-                        if(session!==next)return@collect
-                        if (snapshot.terminal) {
-                            if(ticket!=null && languageWorkspace.active(ticket)){
-                                when(snapshot.status){
-                                    PipelineStatus.COMPLETED->{
-                                        val original=ticket.subject.original
-                                        val target=ticket.subject.target
-                                        val output=if(original.language==target)snapshot.transcript else snapshot.translatedText
-                                        if(output.isBlank())languageWorkspace.fail(ticket,"Translation returned empty text")
-                                        else languageWorkspace.complete(ticket,LanguageLookup(original,ticket.subject.kind,
-                                            translation=original.translated(output,target)))
-                                    }
-                                    PipelineStatus.CANCELLED->languageWorkspace.cancel(ticket)
-                                    PipelineStatus.FAILED->languageWorkspace.fail(ticket,snapshot.error?:"Translation failed")
-                                    else->Unit
-                                }
+                suspend fun launchPipeline():PipelineSession {
+                    val next = pipeline.start(PipelineRequest(requestInput, requestConfig))
+                    observation?.cancel()
+                    session = next
+                    mutableState.update { it.copy(starting = false, snapshot = next.state.value, microphone = input == WorkspaceInput.MICROPHONE,
+                        systemAudio = input == WorkspaceInput.SYSTEM_AUDIO, input = input) }
+                    observation = scope.launch {
+                        val ownedCapture=capture
+                        next.state.collect { snapshot ->
+                            if(session!==next)return@collect
+                            if (snapshot.terminal) {
+                                // Release the specific input, never a later session's capture.
+                                ownedCapture?.cancel()
+                                if(capture===ownedCapture)capture=null
                             }
-                            // Release the specific input, never a later session's capture.
-                            ownedCapture?.cancel()
-                            if(capture===ownedCapture)capture=null
+                            mutableState.update { it.copy(snapshot=snapshot,
+                                finishing=if(snapshot.terminal)false else it.finishing,
+                                microphone=if(snapshot.terminal)false else it.microphone,
+                                systemAudio=if(snapshot.terminal)false else it.systemAudio) }
                         }
-                        mutableState.update { it.copy(snapshot=snapshot,
-                            finishing=if(snapshot.terminal)false else it.finishing,
-                            microphone=if(snapshot.terminal)false else it.microphone,
-                            systemAudio=if(snapshot.terminal)false else it.systemAudio) }
                     }
+                    // The real session stays visible/cancellable even if an optional OBS observer fails.
+                    try {
+                        integrationWrites.withLock {
+                            externalObservation?.close(); externalObservation = null
+                            externalObservation = server?.observe(next)
+                        }
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { showError("Caption integration: ${e.message ?: e}") }
+                    return next
                 }
-                // The real session stays visible/cancellable even if an optional OBS observer fails.
-                try {
-                    integrationWrites.withLock {
-                        externalObservation?.close(); externalObservation = null
-                        externalObservation = server?.observe(next)
+                if(ticket==null)launchPipeline()
+                else contentAdmission.withLock{
+                    if(!languageWorkspace.active(ticket))throw CancellationException("Workspace task superseded")
+                    suspend fun translatedResult(next:PipelineSession):PipelineSnapshot {
+                        val terminal=next.state.first{it.terminal}
+                        when(terminal.status){
+                            PipelineStatus.COMPLETED->return terminal
+                            PipelineStatus.CANCELLED->throw CancellationException("Translation cancelled")
+                            PipelineStatus.FAILED->error(terminal.error?:"Translation failed")
+                            else->error("Non-terminal translation result")
+                        }
                     }
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { showError("Caption integration: ${e.message ?: e}") }
+                    val original=ticket.subject.original
+                    val target=ticket.subject.target
+                    if(original.language==target){
+                        // Keep the existing identity pipeline for history/OBS status.
+                        // TaskService still bypasses all translation engines.
+                        translatedResult(launchPipeline())
+                        languageWorkspace.execute(ticket,WorkspacePorts())
+                    }else languageWorkspace.execute(ticket,WorkspacePorts(
+                        translate={value,to->
+                            val terminal=translatedResult(launchPipeline())
+                            value.translated(terminal.translatedText,to)
+                        }
+                    ))
+                }
             } catch (e: CancellationException) { ticket?.let(languageWorkspace::cancel);throw e }
             catch (e: Exception) {
                 ticket?.let{languageWorkspace.fail(it,e.message?:e.toString())}
@@ -351,6 +413,7 @@ internal class DesktopWorkspaceController(
     fun clearNotice() { mutableState.update { it.copy(error = null, notice = null) } }
 
     suspend fun close() {
+        cancelContentOperations()
         languageWorkspace.invalidate()
         owner.cancelAndJoin()
         retryRequest = null

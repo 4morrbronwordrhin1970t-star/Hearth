@@ -50,8 +50,8 @@ internal class SyntaxModelStore(private val context:Context){
     }
     fun remove(pack:SyntaxResourceCatalog.Pack):Boolean =
         Files.deleteIfExists(file(pack).toPath())
-    suspend fun analyze(input:LanguageContent,verifier:SetupModelVerifier):SyntaxAnalysis? {
-        val pack=SyntaxResourceCatalog.packs.firstOrNull{it.language==input.language && ready(it,verifier)}?:return null
+    suspend fun analyze(input:LanguageContent,verifier:SetupModelVerifier,ids:List<String>):SyntaxAnalysis? {
+        val pack=SyntaxResourceCatalog.packs.firstOrNull{it.id in ids && it.language==input.language && ready(it,verifier)}?:return null
         val lease=LocalWorkGate.acquire("UDPipe syntax")
         try{
             return UdpipeSyntax.analyze(file(pack),pack.bytes,pack.sha256,input,

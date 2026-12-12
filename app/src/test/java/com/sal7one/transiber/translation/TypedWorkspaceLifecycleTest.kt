@@ -7,6 +7,11 @@ import com.sal7one.transiber.features.workspace.TypedTranslationController
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.sal7one.hearth.core.workspace.*
+import com.sal7one.hearth.core.registry.*
+import com.sal7one.hearth.core.resources.ResourceInventory
+import com.sal7one.hearth.core.tasks.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.Executors
@@ -86,4 +91,47 @@ class TypedWorkspaceLifecycleTest {
             } finally {withContext(dispatcher){controller.close()}}
         }
     }
+    @Test fun actualControllerResumesOnlyCurrentExplicitIntentAfterVerifiedInstallation()=runBlocking{
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use{dispatcher->
+            val model=ModelDescriptor("fixture-explain","Fixture",ModelCapability.LANGUAGE_UNDERSTANDING,
+                setOf("en"),"llama-instruct-qwen3",setOf("fixture-file"))
+            fun inventory(ready:Boolean)=ResourceInventory(CapabilityRegistry(listOf(model)),
+                if(ready)setOf(model.capability to model.id)else emptySet(),emptyMap())
+            val updates=MutableStateFlow(inventory(false))
+            val calls=AtomicInteger()
+            val controller=TypedTranslationController({error("Unexpected translation model")},{error("Unexpected lease")},
+                dispatcher,dispatcher,inventoryUpdates=updates,prepareEnrichment={subject->
+                    val plan=WorkspaceResourcePlan(updates.value,subject)
+                    WorkspacePorts(resources=plan,explain={evidence->
+                        calls.incrementAndGet()
+                        assertEquals("horse",evidence.translation?.text)
+                        LanguageExplanation("A noun",source="fixture")
+                    })
+                })
+            try{
+                val original=LanguageContent("same-language","horse","en",ContentOrigin.TYPED)
+                withContext(dispatcher){controller.update(original,"en",null,true)}
+                withTimeout(3000){controller.workspaceState.first{it.translation?.text=="horse"}}
+                val kind=WorkspaceTaskKind.LANGUAGE_UNDERSTANDING
+                withContext(dispatcher){controller.requestOperation(original,"en",kind)}
+                withTimeout(3000){controller.workspaceState.first{it[kind]?.phase==WorkspacePhase.NEEDS_RESOURCES}}
+                assertEquals(0,calls.get())
+                withContext(dispatcher){controller.cancelOperation(kind);updates.value=inventory(true)}
+                withTimeout(3000){controller.workspaceState.first{it.resources?.installedUnderstanding?.contains(model.id)==true}}
+                assertEquals(WorkspacePhase.CANCELLED,controller.workspaceState.value[kind]?.phase)
+                assertEquals(0,calls.get())
+                withContext(dispatcher){updates.value=inventory(false)}
+                withTimeout(3000){controller.workspaceState.first{it.resources?.installedUnderstanding?.isEmpty()==true}}
+                withContext(dispatcher){controller.requestOperation(original,"en",kind)}
+                withTimeout(3000){controller.workspaceState.first{it[kind]?.phase==WorkspacePhase.NEEDS_RESOURCES}}
+                withContext(dispatcher){updates.value=inventory(true)}
+                withTimeout(3000){controller.workspaceState.first{it[kind]?.phase==WorkspacePhase.COMPLETE}}
+                assertEquals("horse",controller.workspaceState.value.translation?.text)
+                assertEquals(1,calls.get())
+                withContext(dispatcher){controller.invalidateInput()}
+                assertTrue(controller.workspaceState.value.operations.isEmpty())
+            }finally{withContext(dispatcher){controller.close()}}
+        }
+    }
+
 }

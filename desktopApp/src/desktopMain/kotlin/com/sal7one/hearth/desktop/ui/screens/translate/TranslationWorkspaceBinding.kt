@@ -148,16 +148,24 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         }
     }
     fun submitTranslation(){
-        if(workspace.active || closing || importBusy || attachment!=null || translationInput.text.isBlank() || setupIssue!=null)return
+        if(workspace.active || closing || importBusy || attachment!=null || translationInput.text.isBlank())return
+        if(setupIssue!=null){
+            if(!cloudTranslation)controller.awaitTranslationResources(original,direction.target,
+                resources.plan.workspaceAvailability(direction.source,direction.target,explicitTranslation))
+            resourcesFor(direction.activeSide,ModelCapability.TRANSLATION)
+            return
+        }
         val task=WorkspaceTask(translationInput.revision,direction,WorkspaceTaskKind.TRANSLATION)
         submittedTask=task
-        controller.invalidateContent()
+        controller.clearTranslation()
         if(!tasks.translate(translationInput.content(direction.source),task,explicitTranslation)){
             submittedTask=null;resourcesFor(direction.activeSide,ModelCapability.TRANSLATION)
         }
     }
     LaunchedEffect(active,translationInput,direction,typedAutomatic,setupIssue,workspace.active,closing,importBusy,attachment,explicitTranslation,submittedTask){
-        if(!active || !typedAutomatic || workspace.active || closing || importBusy || attachment!=null || setupIssue!=null ||
+        val pending=languageState.subject==com.sal7one.hearth.core.workspace.WorkspaceSubject(original,direction.target) &&
+            languageState[WorkspaceTaskKind.TRANSLATION]?.phase==com.sal7one.hearth.core.workspace.WorkspacePhase.NEEDS_RESOURCES
+        if(!active || (!typedAutomatic && !pending) || workspace.active || closing || importBusy || attachment!=null || setupIssue!=null ||
             translationInput.text.isBlank() || submittedTask?.matches(translationInput,typedFirst,typedSecond)==true)return@LaunchedEffect
         delay(350)
         submitTranslation()

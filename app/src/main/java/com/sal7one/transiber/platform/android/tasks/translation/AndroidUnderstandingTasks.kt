@@ -2,7 +2,8 @@ package com.sal7one.transiber.platform.android.tasks.translation
 
 import android.content.Context
 import com.sal7one.hearth.core.registry.*
-import com.sal7one.hearth.core.routing.CapabilityRouter
+import com.sal7one.hearth.core.workspace.WorkspaceResourcePlan
+import com.sal7one.hearth.core.workspace.WorkspaceSubject
 import com.sal7one.hearth.core.tasks.*
 import com.sal7one.hearth.core.engines.EngineLifecycle
 import com.sal7one.common_jni.translation.*
@@ -28,13 +29,13 @@ internal object AndroidUnderstandingTasks {
             runtimeAvailable=LocalModelPolicy.allowed(context) && android.os.Process.is64Bit() && LocalTranslationSession.qwenUnderstandingAvailable())
     }
     fun qwenFile(context:Context)=com.sal7one.transiber.platform.android.resources.translation.LocalTranslationModels(java.io.File(context.filesDir,"translation-models")).file(UnderstandingModelCatalog.qwen)
-    suspend fun explain(context:Context,lookup:LanguageLookup,target:String):LanguageExplanation {
+    suspend fun explain(context:Context,lookup:LanguageLookup,target:String,selectedId:String):LanguageExplanation {
         LocalModelPolicy.requireAllowed(context,"language understanding")
         val prompt=UnderstandingPrompt.create(lookup,target)
         val selected=withContext(Dispatchers.IO){
             val inventory=ResourceManager.get(context).read().inventory
-            CapabilityRouter(inventory).installed(ModelCapability.LANGUAGE_UNDERSTANDING,lookup.original.language,UnderstandingModelCatalog.qwen.id)
-                .firstOrNull{target in it.languages}
+            WorkspaceResourcePlan(inventory,WorkspaceSubject(lookup.original,target),UnderstandingModelCatalog.qwen.id)
+                .understanding.firstOrNull{it.id==selectedId && inventory.ready(it)}
         }?:error("Prepare an installed understanding model for both languages")
         val qwen=UnderstandingModelCatalog.find(selected.id)
         val registration=if(qwen==null)checkNotNull(TranslationModelRegistry.find(selected.id))else null

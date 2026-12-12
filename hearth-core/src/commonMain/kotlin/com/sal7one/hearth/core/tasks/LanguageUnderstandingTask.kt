@@ -24,7 +24,8 @@ data class LanguageLookup(val original:LanguageContent,val kind:LanguageInputKin
     val translation:LanguageContent? = null,val explanation:String? = null,
     val explanationSource:String? = null,val issues:Map<String,String> = emptyMap(),
     val morphology:List<MorphologyHit> = emptyList(),val structuredExplanation:LanguageExplanation?=null,
-    val tokens:List<AnalyzedToken> = emptyList(),val syntax:SyntaxAnalysis?=null)
+    val tokens:List<AnalyzedToken> = emptyList(),val syntax:SyntaxAnalysis?=null,
+    val completedStages:Set<String> = emptySet())
 interface LexiconReader : AutoCloseable {
     suspend fun lookup(language:String,word:String):List<LexicalHit>
     suspend fun candidates(language:String,word:String):List<SpellingCandidate>
@@ -70,7 +71,7 @@ object LanguageUnderstandingTask {
         var result=LanguageLookup(input,LanguageInputPolicy.classify(input.text))
         suspend fun stage(name:String,run:suspend ()->Unit){
             currentCoroutineContext().ensureActive()
-            try {run()} catch(e:CancellationException){throw e} catch(e:Exception){
+            try {run();result=result.copy(completedStages=result.completedStages+name)} catch(e:CancellationException){throw e} catch(e:Exception){
                 result=result.copy(issues=result.issues+(name to (e.message?:name)))
             }
             currentCoroutineContext().ensureActive()
@@ -101,7 +102,7 @@ object LanguageUnderstandingTask {
         if(lexicon!=null && (includeTextAnalysis || explainStructured!=null) && result.kind in setOf(LanguageInputKind.PHRASE,LanguageInputKind.SENTENCE)){
             stage("text-analysis"){result=result.copy(tokens=LexicalTextAnalysis.analyze(input.language,input.text,lexicon))}
         }
-        if(analyzeSyntax!=null && result.kind!=LanguageInputKind.LONG_TEXT)stage("syntax"){result=result.copy(syntax=analyzeSyntax(input))}
+        if(analyzeSyntax!=null && result.kind!=LanguageInputKind.LONG_TEXT)stage("syntax"){result=result.copy(syntax=checkNotNull(analyzeSyntax(input)){"Syntax adapter returned no result"})}
         if(translate!=null)stage("translation"){
             val value=translate(input,target)
             check(value.id==input.id && value.language==target && value.text.isNotBlank())

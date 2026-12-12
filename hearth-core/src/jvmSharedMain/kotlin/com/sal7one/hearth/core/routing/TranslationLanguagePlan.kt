@@ -49,6 +49,19 @@ class TranslationLanguagePlan private constructor(
         source != target && if(preferred==null) ready.find(source,target)!=null else installedFor(source,target,preferred).isNotEmpty()
     fun canDownload(source: String, target: String, preferred:String?=null): Boolean =
         source != target && if(preferred==null) catalog.find(source,target)!=null else direct(source,target).any{it.id==preferred}
+    /** The workspace consumes the same route and cost policy as preparation screens. */
+    fun workspaceAvailability(source:String,target:String,explicit:String?=null,
+        externalReady:Boolean=false):com.sal7one.hearth.core.workspace.WorkspaceAvailability {
+        val ready=source==target || externalReady || canTranslate(source,target,explicit)
+        if(ready)return com.sal7one.hearth.core.workspace.WorkspaceAvailability(com.sal7one.hearth.core.workspace.WorkspaceResourceStatus.READY)
+        // Do not run the cost optimizer on every presentation update. This is a
+        // compatibility preview; preparation still calls missing() for the optimal batch.
+        val candidates=if(explicit!=null)direct(source,target).filter{it.id==explicit}.map{it.id}
+            else catalog.find(source,target).orEmpty().map{it.modelId}
+        val needed=candidates.filter{it !in installedIds}.toSet()
+        return if(needed.isNotEmpty())com.sal7one.hearth.core.workspace.WorkspaceAvailability(com.sal7one.hearth.core.workspace.WorkspaceResourceStatus.NEEDS_RESOURCES,needed)
+            else com.sal7one.hearth.core.workspace.WorkspaceAvailability(com.sal7one.hearth.core.workspace.WorkspaceResourceStatus.UNAVAILABLE)
+    }
     fun missing(source: String, target: String): List<String> = missing(listOf(source to target))
 
     /** Search across all requested directions with a shared set of acquired assets.

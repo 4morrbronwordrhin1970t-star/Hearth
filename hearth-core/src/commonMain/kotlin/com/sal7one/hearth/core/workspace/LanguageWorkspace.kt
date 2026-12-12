@@ -28,13 +28,23 @@ object WorkspaceOperationPolicy {
     }
     fun automatic(subject:WorkspaceSubject)=setOf(WorkspaceTaskKind.LEXICAL_LOOKUP).filter{allowed(subject,it)}.toSet()
 }
-enum class WorkspacePhase { RUNNING, COMPLETE, FAILED, CANCELLED }
+enum class WorkspacePhase { RUNNING, NEEDS_RESOURCES, UNAVAILABLE, COMPLETE, FAILED, CANCELLED }
+enum class WorkspaceResourceStatus { READY, NEEDS_RESOURCES, UNAVAILABLE }
+data class WorkspaceAvailability(val status:WorkspaceResourceStatus,val resourceIds:Set<String> = emptySet(),val assetIds:Set<String> = emptySet()){
+    init{require(status!=WorkspaceResourceStatus.NEEDS_RESOURCES || resourceIds.isNotEmpty())}
+    val ready get()=status==WorkspaceResourceStatus.READY
+}
+class WorkspaceResourceException(val availability:WorkspaceAvailability):IllegalStateException(
+    if(availability.status==WorkspaceResourceStatus.NEEDS_RESOURCES)"Prepare compatible resources" else "No compatible runtime for this operation"
+){init{require(!availability.ready)}}
 data class WorkspaceOperationState(
-    val attempt:Long,val phase:WorkspacePhase,val result:LanguageLookup?=null,val error:String?=null
+    val attempt:Long,val phase:WorkspacePhase,val result:LanguageLookup?=null,val error:String?=null,
+    val preparation:WorkspaceAvailability?=null
 )
 data class LanguageWorkspaceState(
     val subject:WorkspaceSubject?=null,
     val operations:Map<WorkspaceTaskKind,WorkspaceOperationState> = emptyMap(),
+    val resources:WorkspaceResourcePlan?=null,
     internal val serial:Long=0
 ) {
     operator fun get(kind:WorkspaceTaskKind)=operations[kind]
@@ -48,7 +58,8 @@ data class WorkspacePorts(
     val translate:(suspend (LanguageContent,String)->LanguageContent)?=null,
     val openLexicon:(suspend (String)->LexiconReader?)?=null,
     val syntax:(suspend (LanguageContent)->SyntaxAnalysis?)?=null,
-    val explain:(suspend (LanguageLookup)->LanguageExplanation)?=null
+    val explain:(suspend (LanguageLookup)->LanguageExplanation)?=null,
+    val resources:WorkspaceResourcePlan?=null
 )
 
 /** One subject and one result ledger per workspace. Tickets reject stale completions,
@@ -60,6 +71,10 @@ class LanguageWorkspace {
     fun bind(original:LanguageContent,target:String) {
         val subject=WorkspaceSubject(original,target)
         mutable.update { if(it.subject==subject)it else LanguageWorkspaceState(subject,serial=it.serial+1) }
+    }
+    fun updateResources(subject:WorkspaceSubject,plan:WorkspaceResourcePlan) {
+        require(subject==plan.subject)
+        mutable.update { if(it.subject==subject)it.copy(resources=plan) else it }
     }
     fun invalidate() { mutable.update { LanguageWorkspaceState(serial=it.serial+1) } }
     fun clear(kind:WorkspaceTaskKind){mutable.update{it.copy(operations=it.operations-kind,serial=it.serial+1)}}
@@ -80,16 +95,34 @@ class LanguageWorkspace {
             it.attempt==ticket.attempt && it.phase==WorkspacePhase.RUNNING
         }==true
     }
-    private fun finish(ticket:WorkspaceTicket,phase:WorkspacePhase,result:LanguageLookup?=null,error:String?=null):Boolean {
+    private fun finish(ticket:WorkspaceTicket,phase:WorkspacePhase,result:LanguageLookup?=null,error:String?=null,preparation:WorkspaceAvailability?=null):Boolean {
         if(ticket.owner!==this)return false
         while(true){
             val s=mutable.value
             if(s.subject!=ticket.subject || s[ticket.kind]?.let{it.attempt==ticket.attempt && it.phase==WorkspacePhase.RUNNING}!=true)return false
-            val next=s.copy(operations=s.operations+(ticket.kind to WorkspaceOperationState(ticket.attempt,phase,result,error)))
+            val next=s.copy(operations=s.operations+(ticket.kind to WorkspaceOperationState(ticket.attempt,phase,result,error,preparation)))
             if(mutable.compareAndSet(s,next))return true
         }
     }
     fun cancel(ticket:WorkspaceTicket){finish(ticket,WorkspacePhase.CANCELLED)}
+    /** No engine is opened for an unready task. The original intent remains bound to
+     * its subject and may resume only after a verified inventory change. */
+    fun admit(ticket:WorkspaceTicket,availability:WorkspaceAvailability):Boolean {
+        if(!active(ticket))return false
+        return when(availability.status){
+            WorkspaceResourceStatus.READY->true
+            WorkspaceResourceStatus.NEEDS_RESOURCES->{finish(ticket,WorkspacePhase.NEEDS_RESOURCES,preparation=availability);false}
+            WorkspaceResourceStatus.UNAVAILABLE->{finish(ticket,WorkspacePhase.UNAVAILABLE,error="No compatible runtime for this operation",preparation=availability);false}
+        }
+    }
+    fun pendingReady(availability:(WorkspaceTaskKind)->WorkspaceAvailability):Set<WorkspaceTaskKind> =
+        state.value.operations.filter{(kind,stage)->stage.phase==WorkspacePhase.NEEDS_RESOURCES && availability(kind).ready}.keys
+    fun cancelPending(kind:WorkspaceTaskKind){
+        mutable.update{s->
+            val stage=s[kind]
+            if(stage?.phase==WorkspacePhase.NEEDS_RESOURCES)s.copy(operations=s.operations+(kind to stage.copy(phase=WorkspacePhase.CANCELLED,preparation=null)))else s
+        }
+    }
     fun fail(ticket:WorkspaceTicket,message:String){finish(ticket,WorkspacePhase.FAILED,error=message)}
     fun complete(ticket:WorkspaceTicket,result:LanguageLookup):Boolean {
         if(!active(ticket))return false
@@ -97,6 +130,10 @@ class LanguageWorkspace {
         result.translation?.let { require(it==result.original.translated(it.text,ticket.subject.target) && it.text.isNotBlank()) }
         if(ticket.kind==WorkspaceTaskKind.TRANSLATION)require(result.translation!=null)
         if(ticket.kind==WorkspaceTaskKind.LANGUAGE_UNDERSTANDING)require(result.structuredExplanation!=null)
+        // A legitimate empty dictionary result is success. If every attempted
+        // sub-stage failed, keep its diagnostic result but do not report success.
+        if(result.issues.isNotEmpty() && result.completedStages.isEmpty())
+            return finish(ticket,WorkspacePhase.FAILED,result,result.issues.values.joinToString("; "))
         return finish(ticket,WorkspacePhase.COMPLETE,result)
     }
     /** Used only to restore previously persisted, identity-checked draft/history results. */
@@ -119,6 +156,15 @@ class LanguageWorkspace {
         try {
             currentCoroutineContext().ensureActive()
             if(!active(ticket))throw CancellationException("Workspace task superseded")
+            ports.resources?.let{plan->
+                require(plan.subject==ticket.subject){"Resource plan belongs to different workspace content"}
+                if(!active(ticket))throw CancellationException("Workspace task superseded")
+                updateResources(ticket.subject,plan)
+                if(ticket.kind!=WorkspaceTaskKind.TRANSLATION){
+                    val availability=plan.availability(ticket.kind)
+                    if(!availability.ready)throw WorkspaceResourceException(availability)
+                }
+            }
             val result=when(ticket.kind){
                 WorkspaceTaskKind.TRANSLATION -> {
                     val adapter=if(original.language==target) null else checkNotNull(ports.translate){"Translation unavailable"}
@@ -134,7 +180,7 @@ class LanguageWorkspace {
                         val value=LanguageUnderstandingTask.execute(original,target,reader,
                             includeTextAnalysis=analyze,analyzeSyntax=if(analyze)ports.syntax else null)
                         if(analyze && value.tokens.isEmpty() && original.language=="zh" && reader!=null)
-                            value.copy(tokens=LexicalTextAnalysis.analyze(original.language,original.text,reader))
+                            value.copy(tokens=LexicalTextAnalysis.analyze(original.language,original.text,reader),completedStages=value.completedStages+"text-analysis")
                         else value
                     } finally { reader?.close() }
                 }
@@ -157,6 +203,7 @@ class LanguageWorkspace {
             if(!complete(ticket,result))throw CancellationException("Workspace task superseded")
             return result
         } catch(e:CancellationException){cancel(ticket);throw e}
+        catch(e:WorkspaceResourceException){admit(ticket,e.availability);throw e}
         catch(e:Exception){fail(ticket,e.message?:e.toString());throw e}
         catch(e:LinkageError){fail(ticket,e.message?:e.toString());throw e}
     }

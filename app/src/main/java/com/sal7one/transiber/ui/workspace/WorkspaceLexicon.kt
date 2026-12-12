@@ -8,32 +8,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sal7one.hearth.core.tasks.*
-import com.sal7one.transiber.platform.android.resources.ResourceManager
 import com.sal7one.transiber.ui.resources.LexiconResources
 import com.sal7one.transiber.ui.resources.UnderstandingResources
 import com.sal7one.hearth.core.workspace.*
-import com.sal7one.hearth.core.registry.ModelCapability
 
 @Composable
 internal fun WorkspaceLexicon(input:LanguageContent,target:String,workspace:LanguageWorkspaceState,enabled:Boolean,
-    onResourcesChanged:(Boolean)->Unit,onOperation:(WorkspaceTaskKind)->Unit,onCancel:(WorkspaceTaskKind)->Unit,onCorrection:(String)->Unit){
+    onOperation:(WorkspaceTaskKind)->Unit,onCancel:(WorkspaceTaskKind)->Unit,onCorrection:(String)->Unit){
     val kind=LanguageInputPolicy.classify(input.text)
     if(input.text.isBlank() || kind==LanguageInputKind.LONG_TEXT)return
     val lexical=WorkspaceOperationPolicy.allowed(WorkspaceSubject(input,target),WorkspaceTaskKind.LEXICAL_LOOKUP)
     val canAnalyzeText=WorkspaceOperationPolicy.allowed(WorkspaceSubject(input,target),WorkspaceTaskKind.TEXT_ANALYSIS)
     val context=LocalContext.current
-    val manager=remember(context){ResourceManager.get(context)}
-    val state by manager.state.collectAsState()
-    val installed=state.snapshot?.inventory?.let{inv->
-        (inv.installedModels(com.sal7one.hearth.core.registry.ModelCapability.DICTIONARY)+
-            inv.installedModels(com.sal7one.hearth.core.registry.ModelCapability.TEXT_ANALYSIS))
-            .filter{input.language in it.languages && it.adapter.startsWith("sqlite-")}.map{it.id}.distinct()
-    }.orEmpty()
-    val syntaxInstalled=state.snapshot?.inventory?.installedModels(ModelCapability.TEXT_ANALYSIS).orEmpty()
-        .filter{input.language in it.languages && it.adapter=="udpipe-1.4"}.map{it.id}
+    val current=workspace.takeIf{it.subject==WorkspaceSubject(input,target)}
+    val plan=current?.resources
+    val installed=plan?.installedLexical.orEmpty()
+    val syntaxInstalled=plan?.installedSyntax.orEmpty()
+    val understandingInstalled=plan?.installedUnderstanding.orEmpty()
     val zh=context.resources.configuration.locales[0].language=="zh"
     fun t(a:String,b:String)=if(zh)a else b
-    val current=workspace.takeIf{it.subject==WorkspaceSubject(input,target)}
     val lookupStage=current?.get(WorkspaceTaskKind.LEXICAL_LOOKUP)
     val analysisStage=current?.get(WorkspaceTaskKind.TEXT_ANALYSIS)
     val explanationStage=current?.get(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING)
@@ -48,17 +41,8 @@ internal fun WorkspaceLexicon(input:LanguageContent,target:String,workspace:Lang
     var allEntries by remember(input,target){mutableStateOf(false)}
     var resources by remember(input.language){mutableStateOf(false)}
     var showAnalysis by remember(input,target){mutableStateOf(false)}
-    val models=state.snapshot?.inventory?.registry?.supporting(ModelCapability.LANGUAGE_UNDERSTANDING,input.language)
-        .orEmpty().filter{target in it.languages && it.runtimeAvailable}
-    val ready=models.any{state.snapshot?.inventory?.ready(it)==true}
+    val ready=understandingInstalled.isNotEmpty()
     var showUnderstandingResources by remember(input,target){mutableStateOf(false)}
-    // Compose reports editor/resource changes; it never executes a language task.
-    LaunchedEffect(input,target,installed){
-        onResourcesChanged(installed.isNotEmpty())
-    }
-    LaunchedEffect(input,target,installed,syntaxInstalled){
-        if(showAnalysis && (installed.isNotEmpty() || syntaxInstalled.isNotEmpty()))onOperation(WorkspaceTaskKind.TEXT_ANALYSIS)
-    }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
         if(lexical){
             TextButton(onClick={resources=!resources}){Text(if(installed.isEmpty())t("準備詞典資源","Prepare dictionary resources") else t("詞典與文字分析資源","Dictionary and analysis resources"))}
@@ -102,12 +86,13 @@ internal fun WorkspaceLexicon(input:LanguageContent,target:String,workspace:Lang
             r.issues.values.forEach{Text(it,color=MaterialTheme.colorScheme.error)}
         }
         if(canAnalyzeText){
-            TextButton(enabled=enabled && !analysisBusy,onClick={showAnalysis=!showAnalysis;if(showAnalysis && analysisStage==null && (installed.isNotEmpty() || syntaxInstalled.isNotEmpty()))onOperation(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("逐詞分析","Word-by-word analysis"))}
+            TextButton(enabled=enabled && !analysisBusy,onClick={showAnalysis=!showAnalysis;if(showAnalysis && analysisStage?.phase!=WorkspacePhase.COMPLETE)onOperation(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("逐詞分析","Word-by-word analysis"))}
             if(showAnalysis){
                 if(installed.isEmpty())LexiconResources(input.language)
                 if(syntaxInstalled.isEmpty())LexiconResources(input.language,true)
                 if(analysisBusy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={onCancel(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("取消","Cancel"))}}
                 analysisError?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+                if(analysisStage?.phase==WorkspacePhase.NEEDS_RESOURCES)TextButton(onClick={onCancel(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("取消待執行","Cancel pending request"))}
                 if(analysisStage?.phase in setOf(WorkspacePhase.FAILED,WorkspacePhase.CANCELLED))TextButton(enabled=enabled,onClick={onOperation(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("重試分析","Retry analysis"))}
                 analysis?.let{a->
                     a.syntax?.let{parsed->
@@ -144,9 +129,10 @@ internal fun WorkspaceLexicon(input:LanguageContent,target:String,workspace:Lang
             }
         }
         TextButton(enabled=enabled && !explaining,onClick={
-            if(ready)onOperation(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING)else showUnderstandingResources=!showUnderstandingResources
+            onOperation(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING);if(!ready)showUnderstandingResources=true
         }){Text(t("深入理解","Explain meaning"))}
-        if(showUnderstandingResources && !ready)UnderstandingResources(input.language,target)
+        if((showUnderstandingResources || explanationStage?.phase==WorkspacePhase.NEEDS_RESOURCES) && !ready)UnderstandingResources(input.language,target)
+        if(explanationStage?.phase==WorkspacePhase.NEEDS_RESOURCES)TextButton(onClick={onCancel(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING);showUnderstandingResources=false}){Text(t("取消待執行","Cancel pending request"))}
         if(explaining){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={onCancel(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING)}){Text(t("取消","Cancel"))}}
         explainError?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         explanation?.let{e->

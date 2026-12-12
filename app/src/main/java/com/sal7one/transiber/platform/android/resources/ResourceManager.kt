@@ -62,7 +62,7 @@ internal class ResourceManager private constructor(private val context: Context)
     private val manager=FileDownloads(context)
     private val lexicons=LexiconStore(context)
     private val syntax=SyntaxModelStore(context)
-    suspend fun analyzeSyntax(input:com.sal7one.hearth.core.tasks.LanguageContent)=syntax.analyze(input,verifier)
+    suspend fun analyzeSyntax(input:com.sal7one.hearth.core.tasks.LanguageContent,ids:List<String>)=syntax.analyze(input,verifier,ids)
     fun importLexicon(uri:android.net.Uri):String = lexicons.install(uri).also{invalidate()}.language
     suspend fun importUnderstanding(uri:android.net.Uri,id:String) {
         val spec=checkNotNull(com.sal7one.common_jni.translation.UnderstandingModelCatalog.find(id)){"Unknown understanding model"}
@@ -97,13 +97,8 @@ internal class ResourceManager private constructor(private val context: Context)
             }
         } finally {lease.close();invalidate()}
     }
-    fun openLexicon(language:String):com.sal7one.hearth.core.tasks.LexiconReader? {
-        val candidates=lexicons.installed().flatMap{it.descriptors()}
-        val inventory=ResourceInventory(CapabilityRegistry(candidates),candidates.map{it.capability to it.id}.toSet(),emptyMap())
-        val router=com.sal7one.hearth.core.routing.CapabilityRouter(inventory)
-        val ids=(router.installed(ModelCapability.DICTIONARY,language)+router.installed(ModelCapability.TEXT_ANALYSIS,language)).map{it.id}.distinct()
-        return lexicons.open(language,ids)
-    }
+    fun openLexicon(language:String,ids:List<String>):com.sal7one.hearth.core.tasks.LexiconReader? =
+        lexicons.open(language,ids)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val root=File(context.filesDir,"speech-models")
     private val verifier=SetupModelVerifier()

@@ -75,12 +75,20 @@ existing capture/voice/streaming tasks keep their established contracts.
 ## Integration checkpoint
 
 The shared task subject is a snapshot of the editor draft; panel editing and
-draft persistence remain platform UI bindings, never a second owner of computed
-results. Android's existing controller submits translation and enrichment to
-LanguageWorkspace.execute. Its older translation state is a compatibility
-projection; the screen reads the shared operation results and statuses. Desktop
-retains its established PipelineService/TaskService execution path and reports
-terminal translation results to the same ticket ledger from its controller,
-not from Compose. The new desktop enrichment adapters and presentation remain
-to be connected. The workspace architecture is not a claim of completed
-native packaging or desktop language-resource support.
+draft persistence remain platform bindings, never a second owner of computed
+results. Android submits translation and enrichment to LanguageWorkspace.execute.
+Its older translation state is a compatibility projection; the screen reads
+the shared operation results and statuses. Resource updates are observed by the
+controller; the presentation only displays the shared resource projection.
+
+Desktop retains its existing PipelineService/TaskService transport, launched
+inside the common translation execution boundary. Enrichment uses that same
+LanguageWorkspace operation entry with platform ports. The inventory projects
+ready, needs-resources and unavailable states without creating another catalog.
+A deferred intent is cancelled on edit or explicit cancellation. Failed
+sub-stages retain diagnostics: a task with no successfully completed sub-stage
+is FAILED, while a genuine empty lookup is COMPLETE.
+
+Desktop's real enrichment adapters, resource installation, and presentation
+are still to be filled. Compilation and fixture flow tests are not a claim of
+completed native packaging or actual desktop language-resource support.

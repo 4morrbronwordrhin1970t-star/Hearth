@@ -45,7 +45,8 @@ internal object AndroidTranslationTasks {
             }
             return localSnapshot(context,localId)
         }
-        val router=CapabilityRouter(TranslationModelRegistry.inventory(context))
+        val inventory=TranslationModelRegistry.inventory(context)
+        val router=CapabilityRouter(inventory)
         if(!known){
             val models=router.translationModels(true,localId).filter{explicit==null||it.id==explicit}
             check(Routes.Graph(models).languages.any{it!=target && Routes.Graph(models).find(it,target)!=null}){
@@ -53,9 +54,10 @@ internal object AndroidTranslationTasks {
             }
             return localSnapshot(context,localId,models)
         }
-        val plan=checkNotNull(router.resolveTranslation(source,target,explicit,localId)){
-            "Prepare the required translation models for $source → $target"
-        }
+        val plan=router.resolveTranslation(source,target,explicit,localId)
+            ?:throw com.sal7one.hearth.core.workspace.WorkspaceResourceException(
+                com.sal7one.hearth.core.workspace.WorkspaceResourcePlan.localTranslationAvailability(
+                    inventory,source,target,explicit,localId))
         return localSnapshot(context,localId,plan.models).copy(resolvedPath=plan.legs)
     }
 }
