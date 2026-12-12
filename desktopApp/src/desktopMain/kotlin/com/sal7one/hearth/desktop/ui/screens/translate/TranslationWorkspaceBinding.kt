@@ -60,7 +60,7 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         saveUi(mapOf(key to id))
     }
     fun resourcesFor(side:Int,capability:ModelCapability,code:String?=null){resourceCapability=capability;resourceLanguage=code;resourceSide=side}
-    var translationResult by remember {mutableStateOf("")}
+    val languageState by controller.languageState.collectAsState()
     var submittedTask by remember {mutableStateOf<WorkspaceTask?>(null)}
     var completedJob by remember {mutableStateOf("")}
     var importSide by remember {mutableStateOf(0)}
@@ -68,13 +68,13 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         require(value.length<=PanelInput.MAX_LIMIT){"Text exceeds the workspace limit; use file tasks for longer input."}
         controller.stopPlayback()
         if(workspace.active && workspace.workspaceTask?.kind==WorkspaceTaskKind.TRANSLATION)controller.cancel()
-        translationInput=translationInput.edit(side,value);translationResult=""
+        controller.invalidateContent();translationInput=translationInput.edit(side,value)
     }
     fun acceptCapture(task:WorkspaceTask,value:String,code:String,origin:com.sal7one.hearth.core.tasks.ContentOrigin):Boolean {
         val next=task.acceptInput(translationInput,typedFirst,typedSecond,
             com.sal7one.hearth.core.tasks.LanguageContent("workspace-${task.revision}",value,code,origin)) ?: return false
         controller.stopPlayback()
-        translationInput=next;translationResult=""
+        controller.invalidateContent();translationInput=next
         return true
     }
     fun choosePanelLanguage(side:Int,code:String){
@@ -83,14 +83,14 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         if(workspace.active && workspace.workspaceTask?.kind==WorkspaceTaskKind.TRANSLATION)controller.cancel()
         if(side==0)typedFirst=code else typedSecond=code
         translationInput=translationInput.copy(revision=translationInput.revision+1)
-        translationResult=""
+        controller.invalidateContent()
         saveUi(mapOf("workspace-first" to typedFirst,"workspace-second" to typedSecond))
     }
     fun swapPanels(){
         controller.stopPlayback()
         if(workspace.active && workspace.workspaceTask?.kind==WorkspaceTaskKind.TRANSLATION)controller.cancel()
         val old=typedFirst;typedFirst=typedSecond;typedSecond=old
-        translationInput=translationInput.swapPanels();translationResult=""
+        translationInput=translationInput.swapPanels();controller.invalidateContent()
         saveUi(mapOf("workspace-first" to typedFirst,"workspace-second" to typedSecond))
     }
     var quickOfflineTasks by remember { mutableStateOf(false) }
@@ -104,6 +104,11 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
     var importBusy by remember{mutableStateOf(false)}
     // Text requests use the immutable direction of the last edited panel. Caption settings stay independent.
     val direction=WorkspaceDirection(typedFirst,typedSecond,translationInput.activeSide)
+    val original=translationInput.content(direction.source)
+    LaunchedEffect(original,direction.target){controller.bindContent(original,direction.target)}
+    val translationResult=languageState.takeIf{
+        it.subject==com.sal7one.hearth.core.workspace.WorkspaceSubject(original,direction.target)
+    }?.translation?.text.orEmpty()
     val directionPreferences=direction.directions.mapNotNull{(a,b)->preferredModels[modelKey(ModelCapability.TRANSLATION,a,b)]?.let{(a to b) to it}}.toMap()
     val explicitTranslation=preferredModels[modelKey(ModelCapability.TRANSLATION,direction.source,direction.target)]
     val explicitSelection=explicitTranslation?.let(models::verifiedSelection)
@@ -146,12 +151,12 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         if(workspace.active || closing || importBusy || attachment!=null || translationInput.text.isBlank() || setupIssue!=null)return
         val task=WorkspaceTask(translationInput.revision,direction,WorkspaceTaskKind.TRANSLATION)
         submittedTask=task
-        translationResult=""
+        controller.invalidateContent()
         if(!tasks.translate(translationInput.content(direction.source),task,explicitTranslation)){
             submittedTask=null;resourcesFor(direction.activeSide,ModelCapability.TRANSLATION)
         }
     }
-    LaunchedEffect(active,translationInput,direction,typedAutomatic,setupIssue,workspace.active,closing,importBusy,attachment){
+    LaunchedEffect(active,translationInput,direction,typedAutomatic,setupIssue,workspace.active,closing,importBusy,attachment,explicitTranslation,submittedTask){
         if(!active || !typedAutomatic || workspace.active || closing || importBusy || attachment!=null || setupIssue!=null ||
             translationInput.text.isBlank() || submittedTask?.matches(translationInput,typedFirst,typedSecond)==true)return@LaunchedEffect
         delay(350)
@@ -165,8 +170,10 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         if(result.status!=PipelineStatus.COMPLETED || !task.matches(translationInput,typedFirst,typedSecond))return@LaunchedEffect
         when(task.kind){
             WorkspaceTaskKind.TRANSLATION -> {
-                translationResult=if(task.direction.source==task.direction.target)result.transcript else result.translatedText
-                if(conversation)history=(history+ConversationEntry(task.direction,result.transcript,translationResult)).takeLast(200)
+                if(conversation){
+                    val translated=if(task.direction.source==task.direction.target)result.transcript else result.translatedText
+                    history=(history+ConversationEntry(task.direction,result.transcript,translated)).takeLast(200)
+                }
             }
             WorkspaceTaskKind.RECOGNITION -> if(result.transcript.isNotBlank()){
                 if(result.transcript.length>PanelInput.MAX_LIMIT){
@@ -175,6 +182,7 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
                 }else acceptCapture(task,result.transcript,task.direction.source,com.sal7one.hearth.core.tasks.ContentOrigin.MICROPHONE)
             }
             WorkspaceTaskKind.VOICE -> result.audio.lastOrNull()?.let(controller::play)
+            WorkspaceTaskKind.LEXICAL_LOOKUP,WorkspaceTaskKind.TEXT_ANALYSIS,WorkspaceTaskKind.LANGUAGE_UNDERSTANDING -> Unit
         }
     }
     fun speakPanel(side:Int){
@@ -353,13 +361,13 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
             val scopedPreferences=listOf(language to other,other to language).mapNotNull{(a,b)->preferredModels[modelKey(ModelCapability.TRANSLATION,a,b)]?.let{(a to b) to it}}.toMap()
             WorkspaceLanguageResources(language,other,resources,resourceCapability,preferences=scopedPreferences,
                 onAutomatic={prefer(ModelCapability.TRANSLATION,language,other,"");prefer(ModelCapability.TRANSLATION,other,language,"")
-                    translationInput=translationInput.copy(revision=translationInput.revision+1);translationResult=""},
+                    submittedTask=null;controller.clearTranslation()},
                 onChoose={capability,model->
                     if(capability==ModelCapability.TRANSLATION){
                         val route=requireNotNull(model.translation)
                         if(other in route.outputs(language))prefer(capability,language,other,model.id)
                         if(language in route.outputs(other))prefer(capability,other,language,model.id)
-                        translationInput=translationInput.copy(revision=translationInput.revision+1);translationResult=""
+                        submittedTask=null;controller.clearTranslation()
                     }else prefer(capability,language,other,model.id)
                 },onPrepare=::prepare,onClose={resourceSide=null;resourceLanguage=null},
                 onAdvanced={resourceSide=null;resourceLanguage=null;onVoices()},

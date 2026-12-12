@@ -184,7 +184,15 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
     var lastRoute by rememberSaveable {mutableStateOf("")}
     val requestPolicy=remember {TypedTranslationRequestPolicy()}
     val controller=remember {TypedTranslationController(context)};val state by controller.state.collectAsState()
-    val output=state.output.takeIf{requestKey==currentKey && it.isNotBlank()} ?: cachedOutput
+    val workspace by controller.workspaceState.collectAsState()
+    val original=input.content(source)
+    LaunchedEffect(original,target,cachedOutput){controller.bindWorkspace(original,target,cachedOutput)}
+    val currentWorkspace=workspace.takeIf{it.subject==com.sal7one.hearth.core.workspace.WorkspaceSubject(original,target)}
+    val sharedOutput=currentWorkspace?.translation?.text
+    val translationStage=currentWorkspace?.get(com.sal7one.hearth.core.workspace.WorkspaceTaskKind.TRANSLATION)
+    val translationBusy=translationStage?.phase==com.sal7one.hearth.core.workspace.WorkspacePhase.RUNNING
+    val translationError=translationStage?.error ?: state.error
+    val output=sharedOutput?.takeIf{it.isNotBlank()} ?: cachedOutput
     LaunchedEffect(input,source,target,output){
         records.writeDraft(input,direction,output)
     }
@@ -368,18 +376,19 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             TypedTranslationRequestPolicy.Action.KEEP -> Unit
         }
     }
-    LaunchedEffect(state.output,state.busy,requestKey){
-        if(state.busy || state.output.isBlank() || requestKey!=currentKey || requestId.isBlank())return@LaunchedEffect
-        rememberResult(state.output,source,target)
+    LaunchedEffect(sharedOutput,translationBusy,requestKey){
+        val completed=sharedOutput?.takeIf{it.isNotBlank()} ?: return@LaunchedEffect
+        if(translationBusy || requestKey!=currentKey || requestId.isBlank())return@LaunchedEffect
+        rememberResult(completed,source,target)
         val completedId=requestId
         if(preferences.saveHistory && recordedRequest!=completedId){
-            val entry=WorkspaceRecord(id=completedId,kind="translation",original=text,translation=state.output,source=source,target=target)
+            val entry=WorkspaceRecord(id=completedId,kind="translation",original=text,translation=completed,source=source,target=target)
             try{withContext(Dispatchers.IO){records.record(entry)};recordedRequest=completedId}
             catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){importError=e.message ?: e.toString()}
         }
         if(preferences.autoRead && spokenRequest!=completedId){
             spokenRequest=completedId
-            voiceFailureLanguage=target;voice.speak(state.output,target){speakingSide=1-activeSide}
+            voiceFailureLanguage=target;voice.speak(completed,target){speakingSide=1-activeSide}
         }
     }
     DisposableEffect(lifecycle){val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_STOP){voice.stop();microphone.cancel();controller.pause()};if(event==Lifecycle.Event.ON_START)resumeRevision++};lifecycle.lifecycle.addObserver(observer);onDispose {lifecycle.lifecycle.removeObserver(observer);voice.close();microphone.close();controller.close()}}
@@ -429,7 +438,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
         val value=input.value(side,output)
         TranslationWorkspacePanel(
             side=side,language=code,value=value,enabled=enabled,rotated=flipped && side==0,
-            translating=activeSide!=side && state.busy,
+            translating=activeSide!=side && translationBusy,
             recording=micState.listening && micState.activeSpeaker==side,
             microphoneEnabled=!capturePending && (!micState.busy || micState.listening && micState.activeSpeaker==side),
             partial=micState.partial.takeIf{micState.activeSpeaker==side}.orEmpty(),
@@ -454,17 +463,23 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             }){Icon(Icons.Default.SwapVert,uiText(UiR.string.ui_swap_languages_efa6c))}
             IconButton(enabled=enabled,onClick={modeMenu=true}){Icon(Icons.Default.MoreVert,t("其他工作模式","Other modes"))}
         }
-        if(micState.busy || capturePending || state.busy)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        if(micState.busy || capturePending || translationBusy)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(if(micState.busy || capturePending)uiText(when(micState.status){MicrophoneController.Status.READY->UiR.string.phase_ready;MicrophoneController.Status.PREPARING->UiR.string.phase_preparing;MicrophoneController.Status.LISTENING->UiR.string.phase_listening;MicrophoneController.Status.FINISHING->UiR.string.phase_finishing}) else uiText(UiR.string.ui_translating_ae47b),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(micState.busy)TextButton(onClick={microphone.cancel()}){Text(uiText(UiR.string.ui_cancel_77dfd))}
         }
         val lexicalKind=com.sal7one.hearth.core.tasks.LanguageInputPolicy.classify(text)
         val lexicalFirst=lexicalKind in setOf(com.sal7one.hearth.core.tasks.LanguageInputKind.WORD,com.sal7one.hearth.core.tasks.LanguageInputKind.PHRASE)
-        if(lexicalFirst)WorkspaceLexicon(input.content(source),target,output,enabled && !state.busy && !micState.busy,
-            {voice.stop();controller.releaseForCapture()}){acceptInput(activeSide,it)}
+        @Composable fun enrichment(){
+            WorkspaceLexicon(original,target,workspace,enabled && !translationBusy && !micState.busy,
+                onResourcesChanged={ready->controller.refreshAutomaticOperations(original,target,ready)},
+                onOperation={kind->
+                    if(kind!=com.sal7one.hearth.core.workspace.WorkspaceTaskKind.LEXICAL_LOOKUP)voice.stop()
+                    controller.requestOperation(original,target,kind)
+                },onCancel=controller::cancelOperation,onCorrection={acceptInput(activeSide,it)})
+        }
+        if(lexicalFirst)enrichment()
         panel(1)
-        if(!lexicalFirst)WorkspaceLexicon(input.content(source),target,output,enabled && !state.busy && !micState.busy,
-            {voice.stop();controller.releaseForCapture()}){acceptInput(activeSide,it)}
+        if(!lexicalFirst)enrichment()
         if(micDenied && ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)TextButton(onClick={
             context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+context.packageName)))
         }){Text(t("麥克風權限設定","Microphone permission settings"))}
@@ -481,7 +496,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
             t("擷取","Capture") to (captureError ?: micState.error),
             t("匯入","Import") to importError,
             t("朗讀","Read aloud") to voiceError,
-            t("翻譯","Translation") to state.error
+            t("翻譯","Translation") to translationError
         ).forEach{(stage,failure)->
             if(failure!=null)
             HearthCard(Modifier.fillMaxWidth()){
@@ -489,7 +504,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
                 if(stage==t("朗讀","Read aloud"))voiceFailureLanguage?.let{code->
                     TextButton(onClick={voiceSetupLanguage=code}){Text(t("選擇朗讀語音","Choose read-aloud voice"))}
                 }
-                if(stage==t("翻譯","Translation") && state.error!=null && pairReady && text.isNotBlank())TextButton(onClick={update(true)}){Text(t("重試翻譯","Retry translation"))}
+                if(stage==t("翻譯","Translation") && translationError!=null && pairReady && text.isNotBlank())TextButton(onClick={update(true)}){Text(t("重試翻譯","Retry translation"))}
                 if(stage==t("翻譯","Translation") && state.canRetryOnCpu)TextButton(onClick={
                     try{ConversationTranslationSettings.setAcceleration(context,com.sal7one.common_jni.translation.TranslationAcceleration.CPU);requestPolicy.requestImmediateAfter(ConversationTranslationSettings.revision.value);retryRequest++}
                     catch(e:Exception){controller.error(e)}
@@ -620,7 +635,7 @@ internal fun TypedTranslateScreen(onModels: ()->Unit,onConnections: ()->Unit,onV
                         com.sal7one.transiber.ui.resources.LanguageResourceSections(code,other,scopedInventory,defaultModelId,
                             scopedPreferences,preferences.model("TEXT_RECOGNITION",code).orEmpty(),config,localAllowed,onDownloads,
                             onTranslation={a,b,id->
-                                if(code==language(side) || other==language(side)){controller.invalidateInput();input=input.copy(revision=input.revision+1)}
+                                if(a==source && b==target){controller.clear();clearResult();retryRequest++}
                                 TypedTranslationSettings.model(context,"TRANSLATION",a,b,id)
                             },onOcr={TypedTranslationSettings.model(context,"TEXT_RECOGNITION",code,id=it)})
 

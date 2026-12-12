@@ -11,17 +11,16 @@ import com.sal7one.hearth.core.tasks.*
 import com.sal7one.transiber.platform.android.resources.ResourceManager
 import com.sal7one.transiber.ui.resources.LexiconResources
 import com.sal7one.transiber.ui.resources.UnderstandingResources
-import com.sal7one.transiber.platform.android.tasks.translation.AndroidUnderstandingTasks
+import com.sal7one.hearth.core.workspace.*
 import com.sal7one.hearth.core.registry.ModelCapability
-import kotlinx.coroutines.*
 
 @Composable
-internal fun WorkspaceLexicon(input:LanguageContent,target:String,translatedText:String,enabled:Boolean,
-    handoff:suspend ()->Unit,onCorrection:(String)->Unit){
+internal fun WorkspaceLexicon(input:LanguageContent,target:String,workspace:LanguageWorkspaceState,enabled:Boolean,
+    onResourcesChanged:(Boolean)->Unit,onOperation:(WorkspaceTaskKind)->Unit,onCancel:(WorkspaceTaskKind)->Unit,onCorrection:(String)->Unit){
     val kind=LanguageInputPolicy.classify(input.text)
     if(input.text.isBlank() || kind==LanguageInputKind.LONG_TEXT)return
-    val lexical=kind in setOf(LanguageInputKind.WORD,LanguageInputKind.PHRASE)
-    val canAnalyzeText=kind!=LanguageInputKind.WORD || (input.language=="zh" && input.text.length>1)
+    val lexical=WorkspaceOperationPolicy.allowed(WorkspaceSubject(input,target),WorkspaceTaskKind.LEXICAL_LOOKUP)
+    val canAnalyzeText=WorkspaceOperationPolicy.allowed(WorkspaceSubject(input,target),WorkspaceTaskKind.TEXT_ANALYSIS)
     val context=LocalContext.current
     val manager=remember(context){ResourceManager.get(context)}
     val state by manager.state.collectAsState()
@@ -34,67 +33,31 @@ internal fun WorkspaceLexicon(input:LanguageContent,target:String,translatedText
         .filter{input.language in it.languages && it.adapter=="udpipe-1.4"}.map{it.id}
     val zh=context.resources.configuration.locales[0].language=="zh"
     fun t(a:String,b:String)=if(zh)a else b
-    var result by remember(input,target,installed){mutableStateOf<LanguageLookup?>(null)}
-    var error by remember(input,target,installed){mutableStateOf<String?>(null)}
-    var allEntries by remember(input,target,installed){mutableStateOf(false)}
+    val current=workspace.takeIf{it.subject==WorkspaceSubject(input,target)}
+    val lookupStage=current?.get(WorkspaceTaskKind.LEXICAL_LOOKUP)
+    val analysisStage=current?.get(WorkspaceTaskKind.TEXT_ANALYSIS)
+    val explanationStage=current?.get(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING)
+    val result=lookupStage?.result
+    val error=lookupStage?.error
+    val analysis=analysisStage?.result
+    val analysisBusy=analysisStage?.phase==WorkspacePhase.RUNNING
+    val analysisError=analysisStage?.error
+    val explanation=explanationStage?.result?.structuredExplanation
+    val explainError=explanationStage?.error
+    val explaining=explanationStage?.phase==WorkspacePhase.RUNNING
+    var allEntries by remember(input,target){mutableStateOf(false)}
     var resources by remember(input.language){mutableStateOf(false)}
     var showAnalysis by remember(input,target){mutableStateOf(false)}
-    var analysis by remember(input,target,installed){mutableStateOf<LanguageLookup?>(null)}
-    var analysisBusy by remember(input,target,installed){mutableStateOf(false)}
-    var analysisError by remember(input,target,installed){mutableStateOf<String?>(null)}
-    LaunchedEffect(input,target,installed,syntaxInstalled,showAnalysis){
-        if(!showAnalysis || (installed.isEmpty() && syntaxInstalled.isEmpty()))return@LaunchedEffect
-        analysisBusy=true;analysisError=null
-        try{
-            if(syntaxInstalled.isNotEmpty())handoff()
-            analysis=withContext(Dispatchers.IO){
-                suspend fun analyze(reader:LexiconReader?):LanguageLookup {
-                    val task=LanguageUnderstandingTask.execute(input,target,reader,includeTextAnalysis=true,
-                        analyzeSyntax=if(syntaxInstalled.isNotEmpty()) { content->manager.analyzeSyntax(content) } else null)
-                    return if(task.tokens.isEmpty() && input.language=="zh" && reader!=null)
-                        task.copy(tokens=LexicalTextAnalysis.analyze(input.language,input.text,reader))else task
-                }
-                val reader=manager.openLexicon(input.language)
-                if(reader==null)analyze(null)else reader.use{analyze(it)}
-            }
-        }catch(e:CancellationException){throw e}catch(e:Exception){analysisError=e.message?:e.toString()}finally{analysisBusy=false}
-    }
     val models=state.snapshot?.inventory?.registry?.supporting(ModelCapability.LANGUAGE_UNDERSTANDING,input.language)
         .orEmpty().filter{target in it.languages && it.runtimeAvailable}
     val ready=models.any{state.snapshot?.inventory?.ready(it)==true}
     var showUnderstandingResources by remember(input,target){mutableStateOf(false)}
-    var explainRequested by remember(input,target){mutableStateOf(false)}
-    var explanation by remember(input,target){mutableStateOf<LanguageExplanation?>(null)}
-    var explainError by remember(input,target){mutableStateOf<String?>(null)}
-    var explaining by remember(input,target){mutableStateOf(false)}
+    // Compose reports editor/resource changes; it never executes a language task.
     LaunchedEffect(input,target,installed){
-        if(!lexical || installed.isEmpty())return@LaunchedEffect
-        delay(200)
-        try {
-            result=withContext(Dispatchers.IO){manager.openLexicon(input.language)?.use{LanguageUnderstandingTask.execute(input,target,it)}}
-        }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:e.toString()}
+        onResourcesChanged(installed.isNotEmpty())
     }
-    LaunchedEffect(input,target,explainRequested,ready){
-        if(!explainRequested || !ready)return@LaunchedEffect
-        explaining=true;explainError=null
-        try{
-            handoff()
-            val task=withContext(Dispatchers.IO){
-                val translation=translatedText.takeIf{it.isNotBlank()}
-                val run:suspend (LanguageContent,String)->LanguageContent={_,_->input.translated(translatedText,target)}
-                val execute:suspend (LexiconReader?)->LanguageLookup={reader->
-                    LanguageUnderstandingTask.execute(input,target,reader,
-                        translate=if(translation!=null)run else null,
-                        explainStructured={AndroidUnderstandingTasks.explain(context,it,target)},
-                        analyzeSyntax=if(syntaxInstalled.isNotEmpty()) { content->manager.analyzeSyntax(content) } else null)
-                }
-                val reader=manager.openLexicon(input.language)
-                if(reader==null)execute(null)else reader.use{execute(it)}
-            }
-            explanation=task.structuredExplanation
-            explainError=task.issues["understanding"]
-        }catch(e:CancellationException){throw e}catch(e:Exception){explainError=e.message?:e.toString()}
-        finally{explaining=false;explainRequested=false}
+    LaunchedEffect(input,target,installed,syntaxInstalled){
+        if(showAnalysis && (installed.isNotEmpty() || syntaxInstalled.isNotEmpty()))onOperation(WorkspaceTaskKind.TEXT_ANALYSIS)
     }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
         if(lexical){
@@ -139,12 +102,13 @@ internal fun WorkspaceLexicon(input:LanguageContent,target:String,translatedText
             r.issues.values.forEach{Text(it,color=MaterialTheme.colorScheme.error)}
         }
         if(canAnalyzeText){
-            TextButton(enabled=!analysisBusy,onClick={showAnalysis=!showAnalysis}){Text(t("逐詞分析","Word-by-word analysis"))}
+            TextButton(enabled=enabled && !analysisBusy,onClick={showAnalysis=!showAnalysis;if(showAnalysis && analysisStage==null && (installed.isNotEmpty() || syntaxInstalled.isNotEmpty()))onOperation(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("逐詞分析","Word-by-word analysis"))}
             if(showAnalysis){
                 if(installed.isEmpty())LexiconResources(input.language)
                 if(syntaxInstalled.isEmpty())LexiconResources(input.language,true)
-                if(analysisBusy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(analysisBusy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={onCancel(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("取消","Cancel"))}}
                 analysisError?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+                if(analysisStage?.phase in setOf(WorkspacePhase.FAILED,WorkspacePhase.CANCELLED))TextButton(enabled=enabled,onClick={onOperation(WorkspaceTaskKind.TEXT_ANALYSIS)}){Text(t("重試分析","Retry analysis"))}
                 analysis?.let{a->
                     a.syntax?.let{parsed->
                         Text(t("依存句法","Dependency syntax"),style=MaterialTheme.typography.titleMedium)
@@ -180,10 +144,10 @@ internal fun WorkspaceLexicon(input:LanguageContent,target:String,translatedText
             }
         }
         TextButton(enabled=enabled && !explaining,onClick={
-            if(ready){explainRequested=true;explanation=null}else showUnderstandingResources=!showUnderstandingResources
+            if(ready)onOperation(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING)else showUnderstandingResources=!showUnderstandingResources
         }){Text(t("深入理解","Explain meaning"))}
         if(showUnderstandingResources && !ready)UnderstandingResources(input.language,target)
-        if(explaining){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={explainRequested=false}){Text(t("取消","Cancel"))}}
+        if(explaining){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={onCancel(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING)}){Text(t("取消","Cancel"))}}
         explainError?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         explanation?.let{e->
             Text(t("AI 解釋","AI explanation"),style=MaterialTheme.typography.titleMedium)

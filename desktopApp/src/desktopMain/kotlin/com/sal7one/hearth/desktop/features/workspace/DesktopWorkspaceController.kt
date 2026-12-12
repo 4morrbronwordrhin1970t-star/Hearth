@@ -4,6 +4,12 @@ import com.sal7one.hearth.desktop.*
 
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.core.workspace.WorkspaceTask
+import com.sal7one.hearth.core.workspace.WorkspaceTaskKind
+import com.sal7one.hearth.core.workspace.WorkspaceSubject
+import com.sal7one.hearth.core.workspace.WorkspaceTicket
+import com.sal7one.hearth.core.workspace.LanguageWorkspace
+import com.sal7one.hearth.core.tasks.LanguageContent
+import com.sal7one.hearth.core.tasks.LanguageLookup
 import com.sal7one.hearth.desktop.runtime.AudioCaptureDevice
 import com.sal7one.hearth.desktop.runtime.DesktopAudioCapture
 import com.sal7one.hearth.desktop.runtime.DesktopAudioPlayback
@@ -69,6 +75,12 @@ internal class DesktopWorkspaceController(
     private val scope = CoroutineScope(scope.coroutineContext + owner)
     private val mutableState = MutableStateFlow(DesktopUiState())
     val state: StateFlow<DesktopUiState> = mutableState.asStateFlow()
+    private val languageWorkspace=LanguageWorkspace()
+    val languageState=languageWorkspace.state
+    private var translationTicket:WorkspaceTicket?=null
+    fun bindContent(content:LanguageContent,target:String)=languageWorkspace.bind(content,target)
+    fun invalidateContent(){languageWorkspace.invalidate()}
+    fun clearTranslation(){languageWorkspace.clear(WorkspaceTaskKind.TRANSLATION)}
     private var session: PipelineSession? = null
     private var startJob: Job? = null
     private var observation: Job? = null
@@ -119,6 +131,12 @@ internal class DesktopWorkspaceController(
         if (state.value.active) { showError("Finish or cancel the current session first"); return }
         retryRequest = WorkspaceRequest(input, text, audioPath, deviceId, includeVoice,overrideConfig,task,content)
         val requestConfig = try { val selected=overrideConfig ?: config.value; resolveConfig(if (input == WorkspaceInput.TEXT && !includeVoice) selected.copy(voice = null) else selected) } catch (e: Exception) { showError(e.message ?: e.toString()); return }
+        val ticket=if(task?.kind==WorkspaceTaskKind.TRANSLATION && content!=null){
+            if(languageState.value.subject!=WorkspaceSubject(content,task.direction.target)){
+                showError("Workspace content changed");return
+            }
+            languageWorkspace.begin(WorkspaceTaskKind.TRANSLATION).also{translationTicket=it}
+        }else null
         startFailed = false
         val oldObservation=observation
         oldObservation?.cancel(); observation=null
@@ -155,6 +173,21 @@ internal class DesktopWorkspaceController(
                     next.state.collect { snapshot ->
                         if(session!==next)return@collect
                         if (snapshot.terminal) {
+                            if(ticket!=null && languageWorkspace.active(ticket)){
+                                when(snapshot.status){
+                                    PipelineStatus.COMPLETED->{
+                                        val original=ticket.subject.original
+                                        val target=ticket.subject.target
+                                        val output=if(original.language==target)snapshot.transcript else snapshot.translatedText
+                                        if(output.isBlank())languageWorkspace.fail(ticket,"Translation returned empty text")
+                                        else languageWorkspace.complete(ticket,LanguageLookup(original,ticket.subject.kind,
+                                            translation=original.translated(output,target)))
+                                    }
+                                    PipelineStatus.CANCELLED->languageWorkspace.cancel(ticket)
+                                    PipelineStatus.FAILED->languageWorkspace.fail(ticket,snapshot.error?:"Translation failed")
+                                    else->Unit
+                                }
+                            }
                             // Release the specific input, never a later session's capture.
                             ownedCapture?.cancel()
                             if(capture===ownedCapture)capture=null
@@ -173,8 +206,9 @@ internal class DesktopWorkspaceController(
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { showError("Caption integration: ${e.message ?: e}") }
-            } catch (e: CancellationException) { throw e }
+            } catch (e: CancellationException) { ticket?.let(languageWorkspace::cancel);throw e }
             catch (e: Exception) {
+                ticket?.let{languageWorkspace.fail(it,e.message?:e.toString())}
                 startFailed = true
                 capture?.cancel(); capture = null
                 mutableState.update { it.copy(starting = false, microphone = false, systemAudio = false, error = e.message ?: e.toString()) }
@@ -207,6 +241,7 @@ internal class DesktopWorkspaceController(
     fun finishMicrophone() = finishCapture()
 
     fun cancel() = action {
+        translationTicket?.let(languageWorkspace::cancel)
         mutableState.update { it.copy(cancelling = true) }
         try {
             startJob?.cancelAndJoin()
@@ -316,6 +351,7 @@ internal class DesktopWorkspaceController(
     fun clearNotice() { mutableState.update { it.copy(error = null, notice = null) } }
 
     suspend fun close() {
+        languageWorkspace.invalidate()
         owner.cancelAndJoin()
         retryRequest = null
         // Every resource gets its cleanup attempt, including after a transport/native close fails.

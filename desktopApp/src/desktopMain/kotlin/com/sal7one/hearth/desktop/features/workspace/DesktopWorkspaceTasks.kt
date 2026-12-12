@@ -29,6 +29,7 @@ internal class DesktopWorkspaceTasks(
     fun translate(content:LanguageContent,task:WorkspaceTask,explicit:String?):Boolean {
         require(task.kind==WorkspaceTaskKind.TRANSLATION && task.direction.source==content.language)
         val request=translationRequest(controller.config.value,content.language,task.direction.target,explicit) ?: return false
+        controller.bindContent(content,task.direction.target)
         controller.start(WorkspaceInput.TEXT,content.text,"",null,includeVoice=false,overrideConfig=request,task=task,content=content)
         return true
     }
