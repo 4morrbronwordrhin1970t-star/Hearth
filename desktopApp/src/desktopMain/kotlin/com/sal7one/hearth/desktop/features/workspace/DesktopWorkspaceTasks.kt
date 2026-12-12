@@ -3,6 +3,7 @@ package com.sal7one.hearth.desktop.features.workspace
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.core.registry.ModelCapability
 import com.sal7one.hearth.core.tasks.LanguageContent
+import com.sal7one.hearth.core.tasks.DocumentTranslationOptions
 import com.sal7one.hearth.core.workspace.WorkspaceTask
 import com.sal7one.hearth.core.workspace.WorkspaceTaskKind
 import com.sal7one.hearth.core.workspace.WorkspaceSubject
@@ -42,11 +43,11 @@ internal class DesktopWorkspaceTasks(
         return models.languageResources(preferred,controller.capabilities).translation(request,explicit)
     }
 
-    fun translate(content:LanguageContent,task:WorkspaceTask,explicit:String?):Boolean {
+    fun translate(content:LanguageContent,task:WorkspaceTask,explicit:String?,document:DocumentTranslationOptions=DocumentTranslationOptions()):Boolean {
         require(task.kind==WorkspaceTaskKind.TRANSLATION && task.direction.source==content.language)
         val request=translationRequest(controller.config.value,content.language,task.direction.target,explicit) ?: return false
         controller.bindContent(content,task.direction.target)
-        controller.start(WorkspaceInput.TEXT,content.text,"",null,includeVoice=false,overrideConfig=request,task=task,content=content)
+        controller.start(WorkspaceInput.TEXT,content.text,"",null,includeVoice=false,overrideConfig=request,task=task,content=content,documentOptions=document)
         return true
     }
 

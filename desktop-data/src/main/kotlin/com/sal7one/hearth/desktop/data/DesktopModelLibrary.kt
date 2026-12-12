@@ -21,6 +21,7 @@ import java.io.RandomAccessFile
 import java.util.zip.ZipInputStream
 import java.util.zip.GZIPInputStream
 import com.sal7one.hearth.core.registry.LanguageResourceCatalog
+import com.sal7one.hearth.core.registry.SyntaxResourceCatalog
 import com.sal7one.hearth.core.resources.LanguageDatabaseReader
 import com.sal7one.hearth.core.resources.CombinedLanguageReader
 import com.sal7one.hearth.core.tasks.LexiconReader
@@ -81,7 +82,7 @@ data class ModelInstallProgress(val phase: ModelInstallPhase, val completed: Lon
 
 /** Downloads only pinned catalog artifacts. Requests contain no provider headers or credentials. */
 class DesktopModelLibrary internal constructor(val directory: Path, catalog: List<DesktopModelCard>, private val transferEngine: DesktopArtifactTransfer = DesktopArtifactTransfer()) {
-    constructor(directory: Path) : this(directory, (readCatalog()+DesktopSetupPackages.catalog()+desktopLanguageCards()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
+    constructor(directory: Path) : this(directory, (readCatalog()+DesktopSetupPackages.catalog()+desktopLanguageCards()+desktopSyntaxCards()+desktopUnderstandingCards()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
     private val builtInCatalog = catalog
     private val localCards = ConcurrentHashMap<String, DesktopModelCard>()
     private val moduleImportLock = Mutex()
@@ -231,6 +232,11 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
         .followRedirects(HttpClient.Redirect.NEVER).build()
 
     /** Full content verification is repeated at launch; filename/existence alone never marks a model ready. */
+    fun requireSyntaxLicense(id:String){
+        if(SyntaxResourceCatalog.find(id)!=null)require(id in downloads.state.value.acceptedSyntaxLicenses){
+            "Review and accept the pinned UDPipe model license in Text analysis resources first"
+        }
+    }
     suspend fun refresh(priorityIds: Set<String> = emptySet(), checked: suspend (String) -> Unit = {}): Unit = withContext(Dispatchers.IO) {
         // Saved active routes become usable without waiting for unrelated multi-GB
         // models. Every installed artifact still receives its full pinned audit.
@@ -239,7 +245,7 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
             installers.getValue(card.id).withLock {
                 val root = modelDirectory(card)
                 val result = if (Files.isDirectory(root)) {
-                    try { verifyFiles(card, root); DesktopModelStatus(true, runtimePath(card, root)) }
+                    try { requireSyntaxLicense(card.id);verifyFiles(card, root); DesktopModelStatus(true, runtimePath(card, root)) }
                     catch (failure: Exception) { currentCoroutineContext().ensureActive(); DesktopModelStatus(false, null, failure.message) }
                 } else DesktopModelStatus(false, null)
                 mutableInstallations.update { it + (card.id to result) }
@@ -254,6 +260,7 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
         waiting: (Boolean) -> Unit = {}): EngineSelection = installers.getValue(find(id).id).withLock {
         withContext(Dispatchers.IO) {
             val card = find(id)
+            requireSyntaxLicense(id)
             val root = modelDirectory(card)
             Files.createDirectories(root)
             require(!Files.isSymbolicLink(root)) { "Model install directory must not be a symbolic link" }
@@ -333,6 +340,7 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
     }
     suspend fun verify(id: String, path: Path, activity: (ModelInstallProgress) -> Unit = {}): EngineSelection = installers.getValue(find(id).id).withLock { withContext(Dispatchers.IO) { verification.withPermit {
         val card = find(id)
+        requireSyntaxLicense(id)
         val single = card.artifacts.size == 1 && card.archive == null && card.rangePackage == null
         val root = if (single) path.toAbsolutePath().parent else path.toAbsolutePath()
         if (card.localModule != null) {

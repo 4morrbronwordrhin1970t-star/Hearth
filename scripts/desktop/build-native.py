@@ -187,7 +187,7 @@ def snapshot():
     paths = [ROOT / "scripts/desktop/build-native.py", ROOT / "scripts/desktop/windows_stages.py"]
     cuda_stager = ROOT / "scripts/desktop/stage-cuda-runtime.py"
     if cuda_stager.is_file(): paths.append(cuda_stager)
-    for folder in ["scripts/desktop/native", "desktop-runtime/src/main/cpp", "common-jni/src/main/cpp/ocr"]:
+    for folder in ["scripts/desktop/native", "desktop-runtime/src/main/cpp", "common-jni/src/main/cpp/ocr", "common-jni/src/main/cpp/syntax"]:
         paths.extend(p for p in (ROOT / folder).rglob("*") if p.is_file())
     for name in ["common-jni/src/main/cpp/translation/text_model.h", "common-jni/src/main/cpp/translation/translation_jni.cpp",
                  "common-jni/src/main/cpp/common/lease_registry.h",
@@ -678,7 +678,7 @@ def magpie_install(output, nemo_root, build_dir, jobs, windows=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=["all", "whisper", "translation", "supertonic", "ocr", "onnx", "ct2", "moss", "omnivoice", "magpie", "chatterbox", "backend", "vosk", "ming"], default="all")
+    parser.add_argument("--stage", choices=["all", "syntax", "whisper", "translation", "supertonic", "ocr", "onnx", "ct2", "moss", "omnivoice", "magpie", "chatterbox", "backend", "vosk", "ming"], default="all")
     parser.add_argument("--speech-backends", help="Comma-separated speech backends to stage: transcribepsy, nemotron and, on Windows x64, nemotron-cuda. "
                         "Default: every backend this host can build; nemotron-cuda only when fetch-cuda-toolkit.py has fetched its build tools")
     parser.add_argument("--llama-root", type=Path, default=ROOT / "build/translation-runtime/llama.cpp")
@@ -709,7 +709,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     previous_manifest = json.loads((output / "manifest.json").read_text()) if (output / "manifest.json").is_file() else {}
     args.build_dir.mkdir(parents=True, exist_ok=True)
-    stages = ["whisper", "translation", "supertonic", "ocr"] if args.stage == "all" else [args.stage]
+    stages = ["whisper", "translation", "supertonic", "ocr", "syntax"] if args.stage == "all" else [args.stage]
     windows = target == "windows-x64"
     supported = EXTENDED_STAGES if target == "macos-arm64" else WINDOWS_EXTENDED_STAGES if windows else []
     if args.stage == "all":
@@ -748,6 +748,11 @@ def main():
     if (args.cuda_toolkit or args.cuda_architectures) and not args.cuda:
         parser.error("CUDA toolkit/architecture options require --cuda")
     before = snapshot()
+    if "syntax" in stages:
+        vendor = ROOT / "common-jni/src/main/cpp/syntax/vendor"
+        pin = json.loads((vendor / "UPSTREAM.json").read_text())
+        for name, expected in pin["files"].items():
+            if sha(vendor / name) != expected: raise RuntimeError("UDPipe vendor pin mismatch: "+name)
     subprocess.run([sys.executable, str(ROOT / "scripts/whisper/source-pin.py"),
                     str(ROOT / "common-jni/src/main/cpp/whisper/upstream"),
                     str(ROOT / "common-jni/src/main/cpp/whisper/whisper_runtime_api.h")], check=True)
@@ -1055,6 +1060,9 @@ def main():
         (output / "Sherpa-Dependencies-NOTICES.txt").write_text("\n".join(aggregate), encoding="utf-8", newline="\n")
     shutil.copyfile(ROOT / "common-jni/src/main/cpp/whisper/upstream/LICENSE", output / "Whisper-LICENSE.txt")
     if "translation" in stages: shutil.copyfile(args.llama_root / "LICENSE", output / "llama-LICENSE.txt")
+    if "syntax" in stages:
+        shutil.copyfile(vendor / "LICENSE", output / "UDPipe-LICENSE.txt")
+        shutil.copyfile(vendor / "UPSTREAM.json", output / "UDPipe-UPSTREAM.json")
     shutil.copyfile(ROOT / "hearth-tts-supertonic/src/main/assets/licenses/voice/Supertonic-MIT.txt", output / "Supertonic-LICENSE.txt")
     if before != snapshot(): raise RuntimeError("Desktop native sources changed during compilation; rebuild the complete bundle")
     cuda_receipt = previous_manifest.get("cudaRuntime")
@@ -1076,6 +1084,7 @@ def main():
     upstreams = dict(previous_manifest.get("upstreams", {}))
     if "whisper" in stages: upstreams["whisperSourceTreeSha256"] = WHISPER_PIN
     if "translation" in stages: upstreams["llamaRevision"] = LLAMA_PIN
+    if "syntax" in stages: upstreams["udpipe"] = pin
     if any(stage in stages for stage in ("supertonic", "ocr", "onnx", "moss", "chatterbox")): upstreams["onnxRuntime"] = "1.20.1"
     if "onnx" in stages:
         upstreams.update({

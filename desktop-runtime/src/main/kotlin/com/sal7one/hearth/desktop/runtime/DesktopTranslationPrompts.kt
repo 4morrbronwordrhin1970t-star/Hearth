@@ -1,15 +1,21 @@
 package com.sal7one.hearth.desktop.runtime
 
 import java.util.Locale
+import com.sal7one.hearth.core.tasks.TranslationContext
+import com.sal7one.hearth.core.tasks.HyMt2DocumentPrompt
 
 /** Publisher prompt envelopes mirror the Android catalog; chat-control tokens stay in native code. */
 internal object DesktopTranslationPrompts {
-    fun prompt(text: String, source: String, target: String, family: String): String {
-        fun name(code: String) = when (code) {
+    private fun name(code:String)=when(code){
             "zh" -> "Chinese"; "yue" -> "Cantonese"; "fil" -> "Filipino"
             "auto" -> error("This local translation model needs an explicit source language")
             else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifBlank { code }
-        }
+    }
+    fun contextual(text:String,source:String,target:String,family:String,context:TranslationContext):String{
+        val ordinary=prompt(text,source,target,family)
+        return if(family=="hy-mt2")HyMt2DocumentPrompt.create(text,name(target),context,ordinary) else ordinary
+    }
+    fun prompt(text: String, source: String, target: String, family: String): String {
         val to = name(target)
         return when (family) {
             "eurollm" -> { val from = name(source); "Translate the following $from source text to $to:\n$from: ${text.trim()}\n$to:" }

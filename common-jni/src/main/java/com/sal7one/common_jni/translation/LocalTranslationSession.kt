@@ -117,11 +117,7 @@ class LocalTranslationSession private constructor(
                 runtime.translate(current,prompt.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8).trim()
                     .also{check(it.isNotBlank()){"Local translation returned empty text"}}
             }catch(e:RuntimeException){
-                val message=e.message.orEmpty()
-                if(message=="Caption exceeds the local translation context (2048 tokens)" ||
-                    Regex("Local inference exceeded [0-9]+ output tokens; incomplete text was not published").matches(message))
-                    throw com.sal7one.hearth.core.tasks.DocumentTokenBudgetExceeded(message,e)
-                throw e
+                throw com.sal7one.hearth.core.tasks.HyMt2DocumentPrompt.budgetFailure(e)
             }
         }
     override fun cancel() { handle.get().takeIf { it != 0L }?.let(runtime::cancel) }

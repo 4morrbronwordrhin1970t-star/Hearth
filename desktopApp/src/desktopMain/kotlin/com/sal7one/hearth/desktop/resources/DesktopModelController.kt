@@ -49,6 +49,8 @@ internal class DesktopModelController(
     private val settings: DesktopSettingsStore? = null,
     private val downloadModel: (suspend (String, (ModelInstallProgress) -> Unit) -> EngineSelection)? = null,
     private val verifyModel: (suspend (String, Path) -> EngineSelection)? = null,
+    private val understandingAvailable:()->Boolean={false},
+    private val explainModel:(suspend (EngineSelection,com.sal7one.hearth.core.tasks.LanguageLookup,String)->com.sal7one.hearth.core.tasks.LanguageExplanation)?=null,
 ) {
     private val journal = library.downloads
     private val mutableState = MutableStateFlow(ModelLibraryView(
@@ -270,8 +272,10 @@ internal class DesktopModelController(
             }+state.value.issues.filterKeys{it !in state.value.transfers}.mapValues{(id,issue)->
                 com.sal7one.hearth.core.resources.AssetState(id,com.sal7one.hearth.core.resources.AssetPhase.FAILED,error=issue)
             },com.sal7one.hearth.desktop.runtime.DesktopMangaOcr.runtimeIssue()==null,
-            state.value.verifiedProviders,System.getProperty("os.name").startsWith("Windows",ignoreCase=true))
+            state.value.verifiedProviders,System.getProperty("os.name").startsWith("Windows",ignoreCase=true),
+            com.sal7one.common_jni.syntax.DesktopUdpipe.available,understandingAvailable() && explainModel!=null)
 
+    fun acceptSyntaxLicense(id:String){journal.acceptSyntaxLicense(id)}
     fun languagePorts(plan:com.sal7one.hearth.core.workspace.WorkspaceResourcePlan):com.sal7one.hearth.core.workspace.WorkspacePorts {
         val ids=plan.installedLexical
         return com.sal7one.hearth.core.workspace.WorkspacePorts(
@@ -279,7 +283,17 @@ internal class DesktopModelController(
             openLexicon=if(ids.isNotEmpty()){language->
                 val selections=ids.map{id->checkNotNull(verifiedSelection(id)){"Language resource is no longer verified: $id"}}
                 library.openLanguageResources(language,selections)
-            }else null
+            }else null,
+            syntax=plan.syntax.firstOrNull{it.id in plan.installedSyntax}?.let{model->{content->
+                library.requireSyntaxLicense(model.id)
+                val selection=checkNotNull(verifiedSelection(model.id)){"Syntax resource is no longer verified"}
+                val pack=checkNotNull(com.sal7one.hearth.core.registry.SyntaxResourceCatalog.find(model.id))
+                com.sal7one.common_jni.syntax.DesktopUdpipe.analyze(pack,Path.of(selection.modelPath),content)
+            }},
+            explain=plan.understanding.firstOrNull{it.id in plan.installedUnderstanding}?.let{model->{lookup->
+                val selection=checkNotNull(verifiedSelection(model.id)){"Understanding resource is no longer verified"}
+                checkNotNull(explainModel)(selection,lookup,plan.subject.target)
+            }}
         )
     }
 
@@ -309,6 +323,7 @@ internal class DesktopModelController(
 
     /** Verification and activation remain separate; imports take precedence after an explicit pick. */
     fun verifiedSelection(id: String): EngineSelection? {
+        if(runCatching{library.requireSyntaxLicense(id)}.isFailure)return null
         val view=state.value
         val selected=view.verifiedImports[id] ?: library.installedSelection(id) ?: return null
         val key=runCatching {modelCopyKey(id,selected.modelPath)}.getOrNull() ?: return null

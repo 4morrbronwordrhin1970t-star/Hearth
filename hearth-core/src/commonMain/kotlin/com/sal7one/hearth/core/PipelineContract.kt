@@ -50,7 +50,8 @@ data class PcmFrame(val bytes: ByteArray) {
     init { require(bytes.isNotEmpty() && bytes.size % 2 == 0 && bytes.size <= 64_000) { "Invalid PCM16 frame size" } }
 }
 sealed interface PipelineInput {
-    data class Text(val text: String, val content:com.sal7one.hearth.core.tasks.LanguageContent?) : PipelineInput {
+    data class Text(val text: String, val content:com.sal7one.hearth.core.tasks.LanguageContent?,
+        val documentOptions:com.sal7one.hearth.core.tasks.DocumentTranslationOptions?=null) : PipelineInput {
         constructor(text:String):this(text,null)
         init { require(content==null || content.final && content.text==text) }
     }
@@ -109,6 +110,12 @@ interface PipelineEngines {
     fun capabilities(): List<EngineDescriptor>
     suspend fun recognize(input: PipelineInput, selection: EngineSelection, sourceLanguage: String, emit: suspend (SpeechSegment) -> Unit)
     suspend fun translate(text: String, selection: EngineSelection, sourceLanguage: String, targetLanguage: String): String
+    /** Default non-contextual adapter still preserves document structure. */
+    suspend fun translateDocument(input:com.sal7one.hearth.core.tasks.LanguageContent,selection:EngineSelection,target:String,
+        options:com.sal7one.hearth.core.tasks.DocumentTranslationOptions):com.sal7one.hearth.core.tasks.LanguageContent {
+        require(!options.customized){"Document style and glossary require a direct HY-MT2 route"}
+        return com.sal7one.hearth.core.tasks.DocumentTranslation.translate(input,target){part,_->translate(part,selection,input.language,target)}
+    }
     suspend fun synthesize(text: String, selection: EngineSelection, language: String, voiceId: String): GeneratedAudio
 }
 fun interface CredentialResolver { suspend fun resolve(credentialId: String): String? }

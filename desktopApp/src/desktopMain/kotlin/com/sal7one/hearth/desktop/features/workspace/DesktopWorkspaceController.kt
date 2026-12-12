@@ -9,6 +9,7 @@ import com.sal7one.hearth.core.workspace.WorkspaceSubject
 import com.sal7one.hearth.core.workspace.WorkspaceTicket
 import com.sal7one.hearth.core.workspace.LanguageWorkspace
 import com.sal7one.hearth.core.tasks.LanguageContent
+import com.sal7one.hearth.core.tasks.DocumentTranslationOptions
 import com.sal7one.hearth.core.workspace.WorkspacePorts
 import com.sal7one.hearth.core.workspace.WorkspaceResourcePlan
 import com.sal7one.hearth.core.workspace.WorkspaceOperationPolicy
@@ -29,7 +30,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 internal data class IntegrationView(val baseUrl: String, val overlayUrl: String)
-private data class WorkspaceRequest(val input: WorkspaceInput, val text: String, val audioPath: String, val deviceId: String?, val includeVoice: Boolean = true,val overrideConfig:PipelineConfig?=null,val task:WorkspaceTask?=null,val content:com.sal7one.hearth.core.tasks.LanguageContent?=null)
+private data class WorkspaceRequest(val input: WorkspaceInput, val text: String, val audioPath: String, val deviceId: String?, val includeVoice: Boolean = true,val overrideConfig:PipelineConfig?=null,val task:WorkspaceTask?=null,val content:com.sal7one.hearth.core.tasks.LanguageContent?=null,val documentOptions:DocumentTranslationOptions?=null)
 internal data class DesktopUiState(
     val snapshot: PipelineSnapshot? = null,
     val starting: Boolean = false,
@@ -199,11 +200,12 @@ internal class DesktopWorkspaceController(
         mutableState.update { it.copy(notice = "Credential removed") }
     }
 
-    fun start(input: WorkspaceInput, text: String, audioPath: String, deviceId: String?, includeVoice: Boolean = true, overrideConfig:PipelineConfig?=null, task:WorkspaceTask?=null, content:com.sal7one.hearth.core.tasks.LanguageContent?=null) {
+    fun start(input: WorkspaceInput, text: String, audioPath: String, deviceId: String?, includeVoice: Boolean = true, overrideConfig:PipelineConfig?=null, task:WorkspaceTask?=null, content:com.sal7one.hearth.core.tasks.LanguageContent?=null,documentOptions:DocumentTranslationOptions?=null) {
         if (!owner.isActive) return
         if (state.value.importingSetup) { showError("Wait for setup verification to finish"); return }
         if (state.value.active) { showError("Finish or cancel the current session first"); return }
-        retryRequest = WorkspaceRequest(input, text, audioPath, deviceId, includeVoice,overrideConfig,task,content)
+        val document=documentOptions?.let{it.copy(terminology=it.terminology.toMap())}
+        retryRequest = WorkspaceRequest(input, text, audioPath, deviceId, includeVoice,overrideConfig,task,content,document)
         val requestConfig = try { val selected=overrideConfig ?: config.value; resolveConfig(if (input == WorkspaceInput.TEXT && !includeVoice) selected.copy(voice = null) else selected) } catch (e: Exception) { showError(e.message ?: e.toString()); return }
         val ticket=if(task?.kind==WorkspaceTaskKind.TRANSLATION && content!=null){
             if(languageState.value.subject!=WorkspaceSubject(content,task.direction.target)){
@@ -223,7 +225,7 @@ internal class DesktopWorkspaceController(
                 val requestInput = when (input) {
                     WorkspaceInput.TEXT -> {
                         require(text.isNotBlank()) { "Enter some text first" }
-                        PipelineInput.Text(text,content)
+                        PipelineInput.Text(text,content,document)
                     }
                     WorkspaceInput.AUDIO_FILE -> {
                         require(audioPath.isNotBlank()) { "Choose an audio or video file first" }
@@ -314,7 +316,7 @@ internal class DesktopWorkspaceController(
             return
         }
         // start constructs a fresh capture/flow for microphones; never reuse a consumed stream.
-        start(request.input, request.text, request.audioPath, request.deviceId, request.includeVoice,request.overrideConfig,request.task,request.content)
+        start(request.input, request.text, request.audioPath, request.deviceId, request.includeVoice,request.overrideConfig,request.task,request.content,request.documentOptions)
     }
 
     fun finishCapture() = action {

@@ -7,6 +7,7 @@ internal object LocalTranslationNative {
     const val PROTOCOL_VERSION = 5
     init { DesktopNativeLibraries.load("transiber_translation") }
     external fun promptProtocolVersion(): Int
+    external fun understandingProtocolVersion(): Int
     external fun create(path: ByteArray, promptMode: Int, threads: Int, gpuLayers: Int): Long
     external fun createWithBackend(path: ByteArray, promptMode: Int, threads: Int, backend: Int, deviceIndex: Int): Long
     external fun metalAvailable(): Boolean

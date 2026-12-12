@@ -11,9 +11,9 @@ class DesktopLanguageResources(
     capabilities:List<EngineDescriptor>, private val preferred:EngineSelection?,
     transfers:Map<String,AssetState> = emptyMap(),ocrAvailable:Boolean=true,
     verifiedProviders:Map<String,com.sal7one.hearth.core.modules.OfflineExtensionProtocol.Descriptor> = emptyMap(),
-    providerRuntimeAvailable:Boolean=true,
+    providerRuntimeAvailable:Boolean=true,syntaxRuntimeAvailable:Boolean=false,understandingRuntimeAvailable:Boolean=false,
 ) {
-    val inventory=DesktopCapabilityInventory.build(catalog,verified,capabilities,transfers,ocrAvailable,verifiedProviders,providerRuntimeAvailable)
+    val inventory=DesktopCapabilityInventory.build(catalog,verified,capabilities,transfers,ocrAvailable,verifiedProviders,providerRuntimeAvailable,syntaxRuntimeAvailable,understandingRuntimeAvailable)
     private val router=CapabilityRouter(inventory)
     private val cards=catalog.associateBy{it.id}
     val installed=router.translationModels(true,preferred?.modelId)

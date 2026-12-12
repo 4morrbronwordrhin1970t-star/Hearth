@@ -37,7 +37,8 @@ data class DesktopTransferMeasurement(val modelId: String, val component: String
 }
 data class DesktopDownloadSnapshot(val options: DesktopDownloadOptions = DesktopDownloadOptions(),
     val queue: List<DesktopQueueEntry> = emptyList(), val imports: Map<String, String> = emptyMap(),
-    val measurements: List<DesktopTransferMeasurement> = emptyList(), val issue: String? = null)
+    val measurements: List<DesktopTransferMeasurement> = emptyList(), val issue: String? = null,
+    val acceptedSyntaxLicenses:Set<String> = emptySet())
 
 /** Operational journal. Complete atomic replacements prevent a killed process from truncating the queue. */
 class DesktopDownloadStore(private val directory: Path) {
@@ -53,6 +54,10 @@ class DesktopDownloadStore(private val directory: Path) {
     @Synchronized fun remove(id: String) = change { it.copy(queue = it.queue.filterNot { entry -> entry.id == id }) }
     @Synchronized fun imported(id: String, path: Path) = change { it.copy(imports = it.imports + (id to path.toAbsolutePath().normalize().toString())) }
     @Synchronized fun forgetImport(id: String) = change { it.copy(imports = it.imports - id) }
+    @Synchronized fun acceptSyntaxLicense(id:String) = change {
+        require(com.sal7one.hearth.core.registry.SyntaxResourceCatalog.find(id)!=null)
+        it.copy(acceptedSyntaxLicenses=it.acceptedSyntaxLicenses+id)
+    }
     @Synchronized fun measured(value: DesktopTransferMeasurement) = change { it.copy(measurements = (it.measurements + value).takeLast(5000)) }
 
     /** Human-readable measurements include verified transfers only, never a fabricated benchmark score. */
@@ -104,7 +109,7 @@ class DesktopDownloadStore(private val directory: Path) {
                     m.getValue("elapsed").jsonPrimitive.long, m.getValue("resumed").jsonPrimitive.long,
                     m.getValue("connections").jsonPrimitive.int, m.getValue("at").jsonPrimitive.long)
             }
-            DesktopDownloadSnapshot(options, queue, imports, measurements)
+            DesktopDownloadSnapshot(options, queue, imports, measurements, acceptedSyntaxLicenses=root["acceptedSyntaxLicenses"]?.jsonArray.orEmpty().map{it.jsonPrimitive.content}.filter{com.sal7one.hearth.core.registry.SyntaxResourceCatalog.find(it)!=null}.toSet())
         } catch (e: Exception) {
             // Keep the original for recovery; do not silently erase a damaged journal.
             DesktopDownloadSnapshot(issue = "Download journal could not be read: ${e.message}")
@@ -119,6 +124,7 @@ class DesktopDownloadStore(private val directory: Path) {
         putJsonArray("queue") { snapshot.queue.forEach { q -> add(buildJsonObject {
             put("id", q.id); put("phase", q.phase.name); put("bytes", q.bytes); put("total", q.total); q.issue?.let { put("issue", it) }
         }) } }
+        putJsonArray("acceptedSyntaxLicenses"){snapshot.acceptedSyntaxLicenses.sorted().forEach{add(JsonPrimitive(it))}}
         putJsonObject("imports") { snapshot.imports.forEach { (id, path) -> put(id, path) } }
         putJsonArray("measurements") { snapshot.measurements.forEach { m -> add(buildJsonObject {
             put("id", m.modelId); put("component", m.component); put("backend", m.backend); put("bytes", m.bytes)

@@ -42,12 +42,27 @@ object DesktopCapabilityInventory {
     fun build(catalog:List<DesktopModelCard>,verified:Map<String,EngineSelection>,capabilities:List<EngineDescriptor>,
               transfers:Map<String,AssetState> = emptyMap(),ocrAvailable:Boolean=true,
               verifiedProviders:Map<String,com.sal7one.hearth.core.modules.OfflineExtensionProtocol.Descriptor> = emptyMap(),
-              providerRuntimeAvailable:Boolean=true):ResourceInventory {
+              providerRuntimeAvailable:Boolean=true,syntaxRuntimeAvailable:Boolean=false,understandingRuntimeAvailable:Boolean=false):ResourceInventory {
         val engines=capabilities.associateBy{it.id}
         val cards=catalog.associateBy{it.id}
         val ready=linkedSetOf<Pair<ModelCapability,String>>()
         val result=linkedMapOf<Pair<ModelCapability,String>,ModelDescriptor>()
         for(card in catalog){
+            if(card.id==UnderstandingResource.id){
+                val model=UnderstandingResource.descriptor(understandingRuntimeAvailable)
+                val key=model.capability to model.id
+                if(verified[card.id]?.let{it.engineId==model.adapter && it.modelId==card.id && it.modelPath.isNotBlank()}==true)ready+=key
+                result[key]=model
+                continue
+            }
+            if(card.family=="language-syntax"){
+                val pack=checkNotNull(SyntaxResourceCatalog.find(card.id))
+                val model=pack.descriptor(syntaxRuntimeAvailable)
+                val key=model.capability to model.id
+                if(verified[card.id]?.let{it.engineId==model.adapter && it.modelId==card.id && it.modelPath.isNotBlank()}==true)ready+=key
+                result[key]=model
+                continue
+            }
             if(card.family=="language-data"){
                 val pack=checkNotNull(LanguageResourceCatalog.find(card.id))
                 val installed=verified[card.id]?.let{it.engineId==card.engineId && it.modelId==card.id && it.modelPath.isNotBlank()}==true

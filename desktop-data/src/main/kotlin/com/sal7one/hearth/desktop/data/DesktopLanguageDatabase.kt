@@ -83,3 +83,15 @@ internal fun desktopLanguageCards()=LanguageResourceCatalog.packs.map{pack->
         archive=DesktopModelArchive("gzip","",pack.installedBytes,
             listOf(DesktopModelArchiveFile(pack.installedSha256+".sqlite",pack.installedBytes,pack.installedSha256))))
 }
+
+internal fun desktopSyntaxCards()=com.sal7one.hearth.core.registry.SyntaxResourceCatalog.packs.map{pack->
+    DesktopModelCard(pack.id,"UDPipe · "+pack.treebank,"language-syntax",null,"udpipe-1.4",
+        setOf(pack.language),pack.url,pack.license,"Pinned syntax model · "+pack.revision,emptyMap(),
+        listOf(DesktopModelArtifact(pack.sha256+".udpipe",pack.url,pack.bytes,pack.sha256)))
+}
+
+internal fun desktopUnderstandingCards()=with(com.sal7one.hearth.core.registry.UnderstandingResource){
+    listOf(DesktopModelCard(id,label,family,null,adapter,languages,modelCard,license,
+        "Pinned instruction model for language understanding only",emptyMap(),
+        listOf(DesktopModelArtifact(id+".gguf",url,bytes,sha256))))
+}

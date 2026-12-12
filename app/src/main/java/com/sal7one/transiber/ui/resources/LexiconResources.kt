@@ -34,8 +34,8 @@ internal fun LexiconResources(language:String,analysis:Boolean=false) {
         }
     }
     val syntaxStore=remember(context){SyntaxModelStore(context)}
-    var pendingSyntax by remember{mutableStateOf<SyntaxResourceCatalog.Pack?>(null)}
-    var importingSyntax by remember{mutableStateOf<SyntaxResourceCatalog.Pack?>(null)}
+    var pendingSyntax by remember{mutableStateOf<com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack?>(null)}
+    var importingSyntax by remember{mutableStateOf<com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack?>(null)}
     var syntaxRevision by remember{mutableIntStateOf(0)}
     val syntaxPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val pack=importingSyntax;importingSyntax=null

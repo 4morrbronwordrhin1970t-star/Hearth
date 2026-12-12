@@ -54,11 +54,15 @@ class HearthPipeline(
                 require(it.isNotEmpty()){"No installed translation route for ${config.sourceLanguage} → ${config.targetLanguage}"}
             }
         }
+        val frozenInput=when(val input=request.input){
+            is PipelineInput.Text->input.copy(documentOptions=input.documentOptions?.let{it.copy(terminology=it.terminology.toMap())})
+            else->input
+        }
         val session = OwnedSession("job-${Random.nextLong().toULong().toString(16)}")
         session.job = queue.create(scope,session::cancelledIfNotTerminal) {
             try {
                 session.update { it.copy(status = PipelineStatus.RUNNING) }
-                execute(request.input, config, session,frozenRoutes)
+                execute(frozenInput, config, session,frozenRoutes)
                 session.update { it.copy(status = PipelineStatus.COMPLETED, stage = null) }
             } catch (cancelled: CancellationException) {
                 session.update { it.copy(status = PipelineStatus.CANCELLED, stage = null) }
@@ -114,13 +118,23 @@ class HearthPipeline(
                     target=config.targetLanguage.takeIf{config.translation!=null},
                     translation=config.translation?.let { route ->
                         val translate:suspend (LanguageContent,String)->LanguageContent={ part,target ->
-                            if(candidates.isEmpty())TaskService.translate(part,target,route.engineId){text,from,to->
-                                engines.translate(text,route,from,to)
-                            }else TaskService.translatePath(part,target,
-                                if(part.language==target)emptyList() else checkNotNull(frozenRoutes[part.language]){"No frozen route for ${part.language} → $target"}){step,leg->
-                                TaskService.translate(leg,step.target,step.modelId){text,from,to->
-                                    engines.translate(text,candidates.getValue(step.modelId),from,to)
+                            val document=(input as? PipelineInput.Text)?.documentOptions
+                            suspend fun leg(value:LanguageContent,selection:EngineSelection,to:String):LanguageContent =
+                                if(document!=null)engines.translateDocument(value,selection,to,document)
+                                else TaskService.translate(value,to,selection.modelId.ifBlank{selection.engineId}){text,from,language->
+                                    engines.translate(text,selection,from,language)
                                 }
+                            if(candidates.isEmpty()){
+                                if(document?.customized==true)require(route.options["family"]=="hy-mt2" && route.engineId=="llama-translation-local"){
+                                    "Document style and glossary require a direct HY-MT2 route"
+                                }
+                                leg(part,route,target)
+                            }else{
+                                val path=if(part.language==target)emptyList() else checkNotNull(frozenRoutes[part.language]){"No frozen route for ${part.language} → $target"}
+                                if(document?.customized==true)require(path.size==1 && candidates.getValue(path.single().modelId).let{
+                                    it.options["family"]=="hy-mt2" && it.engineId=="llama-translation-local"
+                                }){"Document style and glossary require a direct HY-MT2 route"}
+                                TaskService.translatePath(part,target,path){step,value->leg(value,candidates.getValue(step.modelId),step.target)}
                             }
                         }
                         translate

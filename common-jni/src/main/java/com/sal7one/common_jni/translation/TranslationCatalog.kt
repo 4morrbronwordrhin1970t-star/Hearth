@@ -106,19 +106,10 @@ data class TranslationModelSpec(
     fun contextualPrompt(text:String,source:String,target:String,context:com.sal7one.hearth.core.tasks.TranslationContext):String {
         val ordinary=prompt(text,source,target)
         if(family!="hy-mt2")return ordinary
-        if(context.previousSource.isBlank() && context.previousTranslation.isBlank() &&
-            context.style==com.sal7one.hearth.core.tasks.TranslationStyle.DEFAULT && context.terminology.isEmpty())return ordinary
-        val to=TranslationLanguages.label(TranslationLanguages.normalize(target))
-        return buildString {
-            if(context.previousSource.isNotBlank())append("[Background Information]\nPrevious source: ").append(context.previousSource).append("\nPrevious translation: ").append(context.previousTranslation).append("\n\n")
-            if(context.terminology.isNotEmpty()){
-                append("Terminology:\n")
-                context.terminology.forEach{(from,to)->append(from.take(80)).append(" = ").append(to.take(80)).append('\n')}
-            }
-            if(context.style!=com.sal7one.hearth.core.tasks.TranslationStyle.DEFAULT)append("Use a ").append(context.style.name.lowercase()).append(" style.\n")
-            append("Translate only the source text into ").append(to).append(", using the background for consistency. Return only the translation.\n[Source Text]\n").append(text)
-        }
+        return com.sal7one.hearth.core.tasks.HyMt2DocumentPrompt.create(text,
+            TranslationLanguages.label(TranslationLanguages.normalize(target)),context,ordinary)
     }
+
     fun prompt(text: String, source: String, target: String): String {
         require(text.isNotBlank() && text.length <= 2000) { "Local translation accepts 1–2000 caption characters per line" }
         require(supports(source, target)) { "$label does not support $source → $target" }

@@ -89,6 +89,18 @@ A deferred intent is cancelled on edit or explicit cancellation. Failed
 sub-stages retain diagnostics: a task with no successfully completed sub-stage
 is FAILED, while a genuine empty lookup is COMPLETE.
 
-Desktop's real enrichment adapters, resource installation, and presentation
-are still to be filled. Compilation and fixture flow tests are not a claim of
-completed native packaging or actual desktop language-resource support.
+The desktop and Android lexical data adapters now share one database schema,
+catalog and lookup implementation. The desktop UDPipe runtime uses the pinned
+Android JNI sources and the common CoNLL-U parser, verified against all ten
+actual models via the desktop workspace controller. Desktop installation uses
+the existing model library, with explicit per-pin license acceptance.
+
+Qwen understanding is a separate capability, sharing the GGUF lifecycle rather
+than becoming a translation provider. The common pin, JSON output contract,
+desktop adapter and JNI object have been compiled; actual Qwen weights and the
+fully linked updated llama runtime are still required for inference acceptance.
+Document translation uses the same paragraph-preserving policy, context envelope,
+native-token-limit retry and direct-HY-MT2 preference contract across platforms.
+The actual desktop controller/pipeline is tested with a deterministic fixture;
+real HY-MT2 inference and Windows/macOS packaging remain unverified.
+These are implementation checkpoints, not completion of the delivery gates.

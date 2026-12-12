@@ -16,23 +16,19 @@ import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal fun SyntaxResourceCatalog.Pack.asset()=DownloadAsset(id,url,bytes,sha256,bytes)
+internal fun com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack.asset()=DownloadAsset(id,url,bytes,sha256,bytes)
 internal class SyntaxModelStore(private val context:Context){
     private val root=File(context.filesDir,"syntax-models")
     private val prefs get()=UserPreferences.store(context,"syntax-license")
-    fun accepted(pack:SyntaxResourceCatalog.Pack)=prefs.getBoolean(pack.id,false)
-    fun accept(pack:SyntaxResourceCatalog.Pack){check(prefs.edit().putBoolean(pack.id,true).commit())}
-    fun file(pack:SyntaxResourceCatalog.Pack)=File(root,pack.sha256+".udpipe")
+    fun accepted(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack)=prefs.getBoolean(pack.id,false)
+    fun accept(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack){check(prefs.edit().putBoolean(pack.id,true).commit())}
+    fun file(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack)=File(root,pack.sha256+".udpipe")
     fun available()=UdpipeSyntax.available && LocalModelPolicy.allowed(context)
-    fun descriptor(pack:SyntaxResourceCatalog.Pack)=ModelDescriptor(pack.id,"UDPipe · "+pack.treebank,ModelCapability.TEXT_ANALYSIS,
-        setOf(pack.language),"udpipe-1.4",setOf(pack.id),
-        provenance=ModelProvenance(pack.url,pack.license,pack.revision,listOf(pack.asset().pin()),
-            installation=ModelInstallContract("udpipe-1.4",files=listOf(ModelFileRequirement(file(pack).name,pack.bytes,pack.sha256)))),
-        runtimeAvailable=available())
-    fun ready(pack:SyntaxResourceCatalog.Pack,verifier:SetupModelVerifier):Boolean=
+    fun descriptor(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack)=pack.descriptor(available())
+    fun ready(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack,verifier:SetupModelVerifier):Boolean=
         available() && accepted(pack) && runCatching{file(pack).length()==pack.bytes && verifier.inspect(file(pack),pack.sha256).sizeBytes==pack.bytes}.getOrDefault(false)
-    fun requireAccepted(pack:SyntaxResourceCatalog.Pack){require(accepted(pack)){"Review and accept this UDPipe model's license in Text analysis resources first"}}
-    suspend fun install(pack:SyntaxResourceCatalog.Pack,uri:Uri):String{
+    fun requireAccepted(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack){require(accepted(pack)){"Review and accept this UDPipe model's license in Text analysis resources first"}}
+    suspend fun install(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack,uri:Uri):String{
         require(available()){"UDPipe runtime unavailable"}
         requireAccepted(pack)
         val job=currentCoroutineContext()
@@ -48,7 +44,7 @@ internal class SyntaxModelStore(private val context:Context){
             return pack.id
         }finally{dir.deleteRecursively()}
     }
-    fun remove(pack:SyntaxResourceCatalog.Pack):Boolean =
+    fun remove(pack:com.sal7one.hearth.core.registry.SyntaxResourceCatalog.Pack):Boolean =
         Files.deleteIfExists(file(pack).toPath())
     suspend fun analyze(input:LanguageContent,verifier:SetupModelVerifier,ids:List<String>):SyntaxAnalysis? {
         val pack=SyntaxResourceCatalog.packs.firstOrNull{it.id in ids && it.language==input.language && ready(it,verifier)}?:return null

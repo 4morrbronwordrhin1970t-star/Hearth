@@ -7,6 +7,8 @@ import com.sal7one.common_jni.translation.Ct2Native
 import com.sal7one.common_jni.translation.LocalTranslationNative
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.core.engines.EngineLifecycle
+import com.sal7one.hearth.core.registry.UnderstandingResource
+import com.sal7one.hearth.core.resources.UnderstandingOutput
 import com.sal7one.hearth.core.tasks.*
 import kotlinx.coroutines.runBlocking
 import com.sal7one.hearth.desktop.media.DesktopMediaDecoder
@@ -400,10 +402,55 @@ class DesktopEngines(
         }
     }
 
-    override suspend fun translate(text: String, selection: EngineSelection, sourceLanguage: String, targetLanguage: String): String {
+    val understandingAvailable:Boolean by lazy {
+        runCatching{LocalTranslationNative.promptProtocolVersion()==LocalTranslationNative.PROTOCOL_VERSION &&
+            LocalTranslationNative.understandingProtocolVersion()==1}.getOrDefault(false)
+    }
+
+    /** Use the existing GGUF lifecycle and cancellation lane, not a second resident
+     * llama service. Mode 4 is never reachable via translate(). */
+    suspend fun explain(selection:EngineSelection,lookup:LanguageLookup,target:String):LanguageExplanation {
+        check(!closed.get() && understandingAvailable){"Qwen understanding runtime unavailable"}
+        require(selection.engineId==UnderstandingResource.adapter && selection.modelId==UnderstandingResource.id &&
+            selection.options["sha256"]==UnderstandingResource.sha256){"Select the pinned Qwen understanding model"}
+        require(lookup.original.language in UnderstandingResource.languages && target in UnderstandingResource.languages)
+        val prompt=UnderstandingPrompt.create(lookup,target).toByteArray(Charsets.UTF_8)
+        require(prompt.size<=6000)
+        val key=withContext(Dispatchers.IO){
+            val path=Path.of(selection.modelPath).toAbsolutePath().normalize()
+            require(Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS) && Files.size(path)==UnderstandingResource.bytes)
+            TranslationKey.Gguf(path,4,DesktopCompute("cpu",0,0),threads(selection),selection,Files.size(path),Files.getLastModifiedTime(path))
+        }
+        return translationOwner.use(key,discardOnFailure=true){engine->
+            val native=engine as TranslationEngine.Gguf
+            val owner=currentCoroutineContext()
+            val raw=joinedBlocking({native.cancel()}){
+                owner.ensureActive()
+                LocalTranslationNative.translate(native.handle,prompt).toString(Charsets.UTF_8)
+            }
+            UnderstandingOutput.parse(raw,UnderstandingResource.label)
+        }
+    }
+
+    override suspend fun translate(text:String,selection:EngineSelection,sourceLanguage:String,targetLanguage:String):String =
+        translateInternal(text,selection,sourceLanguage,targetLanguage,null)
+
+    override suspend fun translateDocument(input:LanguageContent,selection:EngineSelection,target:String,options:DocumentTranslationOptions):LanguageContent {
+        if(input.language==target || input.text.isBlank())return input.translated(input.text,target)
+        return input.translated(translateInternal(input.text,selection,input.language,target,options),target)
+    }
+    private suspend fun translateInternal(text: String, selection: EngineSelection, sourceLanguage: String, targetLanguage: String,
+        document:DocumentTranslationOptions?): String {
         check(!closed.get()) { "Desktop engines are closed" }
+        require(selection.modelId!=UnderstandingResource.id && selection.engineId!=UnderstandingResource.adapter){"Understanding models cannot run translation tasks"}
         require(text.isNotBlank() && text.length <= TextChunks.MAX_TEXT_CHARACTERS) { "Translation accepts 1–32000 characters" }
-        if (selection.engineId == "openai-translation") return cloud.translate(text, selection, sourceLanguage, targetLanguage)
+        val hy=selection.engineId=="llama-translation-local" && selection.options["family"]=="hy-mt2"
+        require(document?.customized!=true || hy){"Document style and glossary require a direct HY-MT2 route"}
+        val input=LanguageContent("translation",text,sourceLanguage,ContentOrigin.PROVIDER)
+        if(selection.engineId=="openai-translation"){
+            if(document==null)return cloud.translate(text,selection,sourceLanguage,targetLanguage)
+            return DocumentTranslation.translate(input,targetLanguage,maximumCharacters=4000,maximumUtf8Bytes=8000){part,_->cloud.translate(part,selection,sourceLanguage,targetLanguage)}.text
+        }
         if (selection.engineId == "marian-local") requireCpuAcceleration(selection)
         else require(selection.engineId == "llama-translation-local") { "Unknown translation engine: ${selection.engineId}" }
         val key=withContext(Dispatchers.IO){
@@ -426,8 +473,7 @@ class DesktopEngines(
                 && (model.pairs==null||targetLanguage in model.outputs(sourceLanguage))){"Model does not declare $sourceLanguage → $targetLanguage"}
         }
         return translationOwner.use(key,discardOnFailure=true){engine->
-            TaskService.translate(LanguageContent("translation",text,sourceLanguage,ContentOrigin.PROVIDER),targetLanguage,selection.modelId,
-                maximumCharacters=500,separator="\n"){part,from,to->
+            suspend fun infer(part:String,from:String,to:String,context:TranslationContext?=null):String =
                 when(engine){
                     is TranslationEngine.Ct2->{
                         val owner=currentCoroutineContext()
@@ -435,13 +481,22 @@ class DesktopEngines(
                     }
                     is TranslationEngine.Gguf->{
                         val mode=(key as TranslationKey.Gguf).mode
-                        val instruction=DesktopTranslationPrompts.prompt(part,from,to,
-                            selection.options["family"] ?: when(mode){1->"milmmt-46";2->"eurollm";3->"riva-translate";else->"hy-mt1.5"})
+                        val family=selection.options["family"] ?: when(mode){1->"milmmt-46";2->"eurollm";3->"riva-translate";else->"hy-mt1.5"}
+                        val instruction=if(context!=null)DesktopTranslationPrompts.contextual(part,from,to,family,context)
+                            else DesktopTranslationPrompts.prompt(part,from,to,family)
                         val owner=currentCoroutineContext()
-                        joinedBlocking({engine.cancel()}){owner.ensureActive();LocalTranslationNative.translate(engine.handle,instruction.toByteArray()).toString(Charsets.UTF_8).trim()}
+                        try{
+                            joinedBlocking({engine.cancel()}){owner.ensureActive();LocalTranslationNative.translate(engine.handle,instruction.toByteArray()).toString(Charsets.UTF_8).trim()}
+                        }catch(e:RuntimeException){
+                            if(context!=null && hy)throw HyMt2DocumentPrompt.budgetFailure(e)
+                            throw e
+                        }
                     }
                 }
+            if(document!=null)DocumentTranslation.translate(input,targetLanguage,style=document.style,terminology=document.terminology){part,context->
+                infer(part,sourceLanguage,targetLanguage,context)
             }.text
+            else TaskService.translate(input,targetLanguage,selection.modelId,maximumCharacters=500,separator="\n"){part,from,to->infer(part,from,to)}.text
         }
     }
 

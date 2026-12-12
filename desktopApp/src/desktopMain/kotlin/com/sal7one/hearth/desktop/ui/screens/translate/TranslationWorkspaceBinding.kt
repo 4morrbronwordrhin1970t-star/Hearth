@@ -14,6 +14,8 @@ import com.sal7one.hearth.desktop.ui.theme.HearthType
 import com.sal7one.hearth.desktop.platform.files.chooseFile
 import java.nio.file.Path
 import com.sal7one.hearth.core.*
+import com.sal7one.hearth.core.tasks.DocumentTranslationOptions
+import com.sal7one.hearth.core.tasks.TranslationStyle
 import com.sal7one.hearth.core.workspace.WorkspaceInput as PanelInput
 import com.sal7one.hearth.core.workspace.WorkspaceDirection
 import com.sal7one.hearth.core.workspace.WorkspaceTask
@@ -46,6 +48,9 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
     var typedFirst by remember { mutableStateOf(initialUi["workspace-first"] ?: controller.config.value.sourceLanguage.takeUnless{it=="auto"} ?: "en") }
     var typedSecond by remember { mutableStateOf(initialUi["workspace-second"] ?: controller.config.value.targetLanguage.takeUnless{it=="auto"} ?: "fr") }
     var typedAutomatic by remember {mutableStateOf(initialUi["workspace-automatic"]!="false")}
+    var documentStyle by remember{mutableStateOf(runCatching{TranslationStyle.valueOf(initialUi["workspace-document-style"].orEmpty())}.getOrDefault(TranslationStyle.DEFAULT))}
+    var documentGlossary by remember{mutableStateOf(initialUi["workspace-document-glossary"].orEmpty())}
+    var documentPreferences by remember{mutableStateOf(false)}
     var flipped by remember{mutableStateOf(false)}
     var history by remember{mutableStateOf(emptyList<ConversationEntry>())}
     var resourceSide by remember{mutableStateOf<Int?>(null)}
@@ -159,10 +164,12 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
             resourcesFor(direction.activeSide,ModelCapability.TRANSLATION)
             return
         }
+        val document=try{if(conversation)DocumentTranslationOptions()else DocumentTranslationOptions.parse(documentStyle,documentGlossary)}
+            catch(e:IllegalArgumentException){failure(e.message.orEmpty());documentPreferences=true;return}
         val task=WorkspaceTask(translationInput.revision,direction,WorkspaceTaskKind.TRANSLATION)
         submittedTask=task
         controller.clearTranslation()
-        if(!tasks.translate(translationInput.content(direction.source),task,explicitTranslation)){
+        if(!tasks.translate(translationInput.content(direction.source),task,explicitTranslation,document)){
             submittedTask=null;resourcesFor(direction.activeSide,ModelCapability.TRANSLATION)
         }
     }
@@ -326,6 +333,7 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
                     recordingSide=workspace.workspaceTask?.takeIf{it.kind==WorkspaceTaskKind.RECOGNITION && workspace.microphone}?.direction?.activeSide,
                     editable=!importBusy && attachment==null && (!workspace.active || workspace.workspaceTask?.kind==WorkspaceTaskKind.TRANSLATION),
                     setup={
+                        if(!conversation)HearthButton("Document preferences",{documentPreferences=true},tone=ButtonTone.Ghost,size=ButtonSize.Small,enabled=!workspace.active)
                         if(!conversation)WorkspaceLanguageResults(
                             original,direction.target,languageState,
                             enabled=!importBusy && attachment==null && !closing,
@@ -375,10 +383,17 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
                     ),
                 )
     },importDialog={
+        if(documentPreferences){
+            DocumentPreferencesDialog(documentStyle,documentGlossary,onClose={documentPreferences=false},onApply={style,glossary->
+                documentStyle=style;documentGlossary=glossary
+                saveUi(mapOf("workspace-document-style" to style.name,"workspace-document-glossary" to glossary))
+                submittedTask=null;controller.clearTranslation();documentPreferences=false
+            })
+        }
         resourceSide?.let{side->
             val language=resourceLanguage ?: direction.language(side);val other=direction.language(1-side)
             val scopedPreferences=listOf(language to other,other to language).mapNotNull{(a,b)->preferredModels[modelKey(ModelCapability.TRANSLATION,a,b)]?.let{(a to b) to it}}.toMap()
-            WorkspaceLanguageResources(language,other,resources,resourceCapability,preferences=scopedPreferences,
+            WorkspaceLanguageResources(language,other,resources,resourceCapability,preferences=scopedPreferences,onAcceptSyntax=models::acceptSyntaxLicense,
                 onAutomatic={prefer(ModelCapability.TRANSLATION,language,other,"");prefer(ModelCapability.TRANSLATION,other,language,"")
                     submittedTask=null;controller.clearTranslation()},
                 onChoose={capability,model->

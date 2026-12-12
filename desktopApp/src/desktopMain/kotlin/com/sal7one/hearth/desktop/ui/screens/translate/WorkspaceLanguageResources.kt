@@ -23,12 +23,13 @@ import kotlinx.coroutines.*
 internal fun WorkspaceLanguageResources(language:String,other:String,resources:DesktopLanguageResources,
     initialCapability:ModelCapability,onChoose:(ModelCapability,ModelDescriptor)->Unit,
     onPrepare:(List<String>)->Unit,onClose:()->Unit,onAdvanced:()->Unit,
-    selected:(ModelCapability)->String?,preferences:Map<Pair<String,String>,String> = emptyMap(),onAutomatic:()->Unit={} ){
+    selected:(ModelCapability)->String?,onAcceptSyntax:(String)->Unit={},preferences:Map<Pair<String,String>,String> = emptyMap(),onAutomatic:()->Unit={} ){
     var capability by remember(language,initialCapability){mutableStateOf(initialCapability)}
     var needed by remember(resources,language,other,preferences){mutableStateOf<List<String>?>(null)}
     LaunchedEffect(resources,language,other,preferences){needed=withContext(Dispatchers.Default){resources.downloadIds(listOf(language to other,other to language),preferences)}}
     val router=remember(resources){CapabilityRouter(resources.inventory)}
     val colors=HearthTheme.colors
+    var review by remember{mutableStateOf<ModelDescriptor?>(null)}
     DialogWindow(onCloseRequest=onClose,title=languageLabel(language),state=rememberDialogState(width=650.dp,height=620.dp)){
         Surface(Modifier.fillMaxSize(),color=colors.bg){
             Column(Modifier.fillMaxSize().padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -83,13 +84,21 @@ internal fun WorkspaceLanguageResources(language:String,other:String,resources:D
                                 }
                                 val autoResource=capability in setOf(ModelCapability.DICTIONARY,ModelCapability.TEXT_ANALYSIS,ModelCapability.LANGUAGE_UNDERSTANDING)
                                 HearthButton(if(installed)if(autoResource)"Installed" else if(selected(capability)==model.id)"Selected" else "Use" else if(active)"Preparing" else "Download",{
-                                    if(installed)onChoose(capability,model) else {if(!autoResource)onChoose(capability,model);onPrepare(missing)}
+                                    if(installed)onChoose(capability,model) else {if(model.adapter=="udpipe-1.4")review=model else {if(!autoResource)onChoose(capability,model);onPrepare(missing)}}
                                 },tone=ButtonTone.Secondary,size=ButtonSize.Small,
                                     enabled=if(installed)!autoResource && selected(capability)!=model.id else missing.isNotEmpty())
                             }
                         }
                     }
                     if(capability==ModelCapability.SPEECH_OUTPUT)HearthButton("System voice settings",onAdvanced,tone=ButtonTone.Ghost)
+                }
+                review?.let{model->
+                    val pack=checkNotNull(SyntaxResourceCatalog.find(model.id))
+                    AlertDialog(onDismissRequest={review=null},
+                        title={Text("Review UDPipe model license")},
+                        text={Text(pack.license+"\n"+pack.licenseUrl+"\nModel data is for noncommercial use, subject to its treebank conditions.")},
+                        confirmButton={TextButton(onClick={review=null;onAcceptSyntax(model.id);onPrepare(model.assets.toList())}){Text("Accept and prepare")}},
+                        dismissButton={TextButton(onClick={review=null}){Text("Cancel")}})
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                     HearthButton("Done",onClose)
