@@ -54,7 +54,7 @@ compose.desktop {
             packageVersion = providers.gradleProperty("hearthDesktopVersion").orElse("1.0.8").get()
             description = "Independent speech recognition, translation and voice pipelines"
             vendor = "Hearth"
-            modules("java.desktop", "java.net.http", "jdk.httpserver", "jdk.crypto.ec", "java.logging", "java.prefs", "jdk.unsupported")
+            modules("java.desktop", "java.sql", "java.net.http", "jdk.httpserver", "jdk.crypto.ec", "java.logging", "java.prefs", "jdk.unsupported")
             macOS {
                 iconFile.set(project.file("packaging/icons/hearth.icns"))
                 bundleID = "com.sal7one.hearth.desktop"

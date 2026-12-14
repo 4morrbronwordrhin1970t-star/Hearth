@@ -107,10 +107,23 @@ class LocalTranslationAccelerationTest {
         assertEquals("execution metadata unavailable", error.message)
         assertEquals(1, runtime.created); assertEquals(1, runtime.destroyed)
     }
+    @Test fun previousRuntimeKeepsChosenAccelerationWithoutTokenMeasurement()=runBlocking {
+        val (file, spec) = model()
+        val hy=TranslationCatalog.find("hy-mt2-q4").copy(bytes=spec.bytes,sha256=spec.sha256)
+        val runtime=Runtime()
+        LocalTranslationSession.openWithRuntime(file,hy,TranslationAcceleration.VULKAN){runtime}.use{session->
+            assertFalse(session.supportsDocumentTokenMeasurement)
+            assertTrue(session.executionInfo.contains("native token measurement unavailable"))
+            val text=TextTranslationChunks.translateDocument(session,"A word.",TranslationDirection("en","zh"))
+            assertEquals("translated",text)
+            assertEquals(1,runtime.created)
+        }
+        assertEquals(1,runtime.destroyed)
+    }
     @Test fun actualBackendIsRetainedAndEmptyInferenceRemainsAnError() = runBlocking {
         val (file, spec) = model(); val runtime = Runtime()
         val session = LocalTranslationSession.openWithRuntime(file, spec, TranslationAcceleration.VULKAN) { runtime }
-        assertEquals(runtime.info, session.executionInfo)
+        assertTrue(session.executionInfo.startsWith(runtime.info))
         runtime.output = " "
         try { session.translate("hello", TranslationDirection("en", "ar")); fail("Empty output must fail") }
         catch (e: IllegalStateException) { assertEquals("Local translation returned empty text", e.message) }

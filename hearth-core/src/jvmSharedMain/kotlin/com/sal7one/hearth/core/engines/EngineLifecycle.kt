@@ -71,6 +71,9 @@ class EngineLifecycle<K : Any, E : Any>(
     }
     /** An idle cache may drop weights without retiring the owning service. */
     suspend fun discard()=withContext(io+NonCancellable){calls.withLock{discardLocked()}}
+    suspend fun discardIf(key:K)=withContext(io+NonCancellable){
+        calls.withLock{if(synchronized(lock){resident?.first==key})discardLocked()}
+    }
     fun cancel() {
         synchronized(lock) {
             if (retired) return

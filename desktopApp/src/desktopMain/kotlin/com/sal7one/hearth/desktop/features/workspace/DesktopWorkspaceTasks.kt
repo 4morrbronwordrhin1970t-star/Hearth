@@ -29,7 +29,14 @@ internal class DesktopWorkspaceTasks(
         val subject=WorkspaceSubject(content,target)
         if(controller.languageState.value.subject!=subject)return
         val plan=WorkspaceResourcePlan(inventory,subject)
-        controller.requestContentOperation(kind,plan.availability(kind),models.languagePorts(plan))
+        controller.requestContentOperation(kind,plan.availability(kind,controller.languageState.value.key(kind).range),models.languagePorts(plan))
+    }
+
+    fun requestParadigm(content:LanguageContent,target:String,lemma:String,inventory:ResourceInventory,page:Int=0){
+        val subject=WorkspaceSubject(content,target)
+        if(controller.languageState.value.subject!=subject)return
+        val plan=WorkspaceResourcePlan(inventory,subject)
+        controller.requestParadigm(lemma,plan.availability(WorkspaceTaskKind.MORPHOLOGY,controller.languageState.value.passage),models.languagePorts(plan),page)
     }
 
     fun translationRequest(config:PipelineConfig,source:String,target:String,explicit:String?):PipelineConfig? {

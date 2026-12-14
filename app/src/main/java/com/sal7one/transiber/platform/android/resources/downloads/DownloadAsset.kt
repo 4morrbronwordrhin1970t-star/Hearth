@@ -9,3 +9,6 @@ internal data class DownloadAsset(val id: String, val url: String, val bytes: Lo
         sourceBytes,ranges)
 }
 
+/** The same pinned starter transfer is used for registration and download. */
+internal fun starterDownloadAsset(part:com.sal7one.hearth.core.modules.StarterModels.Part)=
+    DownloadAsset(part.downloadId,part.url,part.bytes,part.sha256,part.bytes*2)

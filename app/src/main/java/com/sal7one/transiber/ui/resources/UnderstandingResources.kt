@@ -14,6 +14,7 @@ import kotlinx.coroutines.*
 @Composable
 internal fun UnderstandingResources(language:String,other:String?=null) {
     val context=LocalContext.current
+    val uriHandler=androidx.compose.ui.platform.LocalUriHandler.current
     val manager=remember(context){ResourceManager.get(context)}
     val state by manager.state.collectAsState()
     val scope=rememberCoroutineScope()
@@ -37,7 +38,9 @@ internal fun UnderstandingResources(language:String,other:String?=null) {
     if(models.isEmpty())Text(t("目前沒有相容的理解模型","No compatible understanding model"),style=MaterialTheme.typography.bodySmall)
     for(model in models){
         Text(model.label,style=MaterialTheme.typography.titleSmall)
-        Text(if(model.adapter=="llama-instruct-qwen3")t("獨立語言理解模型 · 2.50 GB · CPU","Dedicated understanding model · 2.50 GB · CPU")else t("與翻譯共用同一模型檔案","Shares model files with translation"),style=MaterialTheme.typography.bodySmall)
+        val size=model.provenance.pins.distinctBy{it.sha256}.sumOf{it.bytes}
+        val usage=if(model.adapter=="llama-instruct-qwen3")"CPU" else t("與翻譯共用","Shared with translation")
+        Text(if(size>0)usage+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f MiB",size/1048576.0) else usage,style=MaterialTheme.typography.bodySmall)
         if(!model.runtimeAvailable)Text(t("目前原生執行環境不相容","Native runtime unavailable"),style=MaterialTheme.typography.bodySmall)
         val installed=inventory?.ready(model)==true
         val dedicated=model.adapter=="llama-instruct-qwen3"
@@ -55,6 +58,13 @@ internal fun UnderstandingResources(language:String,other:String?=null) {
             }
         }){Text(t("準備理解模型","Prepare understanding model"))}
         if(dedicated && !installed)TextButton(enabled=!busy,onClick={importing=model.id;picker.launch(arrayOf("*/*"))}){Text(t("匯入固定版本 GGUF","Import pinned GGUF"))}
+        if(dedicated && !installed){
+            TextButton(enabled=!busy,onClick={
+                try{uriHandler.openUri(com.sal7one.hearth.core.registry.UnderstandingResource.url)}
+                catch(e:Exception){message=e.message?:e.toString()}
+            }){Text(t("從官方來源下載","Download from publisher"))}
+            Text(listOfNotNull(model.provenance.license,model.provenance.revision).joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+        }
     }
     removing?.let{key->
         AlertDialog(onDismissRequest={removing=null},title={Text(t("移除理解模型？","Remove understanding model?"))},

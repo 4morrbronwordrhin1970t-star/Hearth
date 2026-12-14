@@ -131,30 +131,53 @@ internal fun SettingsScreen(
             if (matches == 0) Text(text(UiR.string.settings_directory_no_results),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if(compact){
-            SettingsSection{
-                SettingsHeading(t("一般","General"),t("應用程式與日常使用","App and everyday usage"))
-                SettingsLink(t("介面語言","Interface language"),"",onInterfaceLanguage)
-                SettingsLink(t("外觀","Appearance"),"",onAppearance)
-                SettingsLink(t("使用偏好","Usage preferences"),t("自動翻譯、朗讀、對話及文字上限","Automatic translation, voice, conversation and text limits"),onUsage)
-            }
-            if(localAllowed || ByokPolicy.FEATURE_BYOK)SettingsSection{
-                SettingsHeading(t("語言與資源","Languages and resources"),t("依語言與能力管理","Manage by language and capability"))
-                if(localAllowed){
-                    SettingsLink(t("語言資源庫","Language resources"),"",onModelLibrary)
-                    SettingsLink(t("下載管理","Downloads"),"",onDownloads)
+            if(localAllowed){
+                val manager=remember(context){com.sal7one.transiber.platform.android.resources.ResourceManager.get(context)}
+                val state by manager.state.collectAsState()
+                val snapshot=state.snapshot
+                val ready=remember(snapshot?.inventory){snapshot?.inventory?.let{inventory->
+                    inventory.registry.models.filter(inventory::ready).map{it.id}.distinct().size
+                }}
+                val queue=remember(snapshot?.downloads){snapshot?.downloads?.let{com.sal7one.transiber.platform.android.resources.downloads.downloadQueueGroups(it)}}
+                SettingsSection{
+                    SettingsHeading(t("語言與模型","Languages and models"),"")
+                    SettingsLink(t("語言資源庫","Language resources"),ready?.let{
+                        t("已安裝 ","Installed ")+it+t(" 項 · 按語言管理"," · Browse by language")
+                    }?:t("詞典、翻譯、語音與圖片辨識","Dictionaries, translation, speech and OCR"),onModelLibrary)
+                    if(ByokPolicy.FEATURE_BYOK)entries.filter{it in setOf(SettingsDirectoryEntry.SPEECH,SettingsDirectoryEntry.TRANSLATION,SettingsDirectoryEntry.VOICES)}
+                        .forEach{entry->val (title,detail)=settingsDirectoryLabels(entry);SettingsLink(title,detail){open(entry)}}
                 }
-                if(ByokPolicy.FEATURE_BYOK)entries.filter{it in setOf(SettingsDirectoryEntry.SPEECH,SettingsDirectoryEntry.TRANSLATION,SettingsDirectoryEntry.VOICES)}
+                SettingsSection{
+                    SettingsHeading(t("下載","Downloads"),"")
+                    val active=queue.orEmpty().count{it.active}
+                    val attention=queue.orEmpty().count{it.priority==1}
+                    SettingsLink(t("下載管理","Download queue"),when{
+                        queue==null->""
+                        queue.isEmpty()->t("尚無下載","No downloads")
+                        else->active.toString()+t(" 進行中 · "," active · ")+attention+t(" 待處理"," need attention")
+                    },onDownloads)
+                    val transferring=queue.orEmpty().filter{it.stage==com.sal7one.transiber.platform.android.resources.downloads.DownloadStage.TRANSFERRING}
+                    if(transferring.isNotEmpty()){
+                        val total=transferring.sumOf{it.total}
+                        val done=transferring.sumOf{it.transferred}
+                        if(total>0 && transferring.all{it.representatives.all{row->row.total>0}})
+                            LinearProgressIndicator(progress={(done.toFloat()/total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    state.error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
+                }
+            }else if(ByokPolicy.FEATURE_BYOK)SettingsSection{
+                entries.filter{it in setOf(SettingsDirectoryEntry.SPEECH,SettingsDirectoryEntry.TRANSLATION,SettingsDirectoryEntry.VOICES)}
                     .forEach{entry->val (title,detail)=settingsDirectoryLabels(entry);SettingsLink(title,detail){open(entry)}}
             }
             SettingsSection{
-                SettingsHeading(t("工作模式","Work modes"),t("各模式的預設行為","Defaults for individual modes"))
-                SettingsLink(t("即時字幕設定","Live captions settings"),"",onAdvanced)
-                SettingsLink(t("螢幕翻譯設定","Screen translation settings"),"",onScreenSettings)
-                SettingsLink(t("對話偏好","Conversation preferences"),"",onUsage)
-            }
-            SettingsSection{
-                SettingsHeading(t("資料與進階","Data and advanced"),t("記錄、空間及其他工具","History, storage and other tools"))
-                SettingsLink(t("歷史記錄","History"),t("翻譯、對話、字幕及檔案任務","Translations, conversations, captions and file tasks"),onAllHistory)
+                SettingsHeading(t("應用程式","Application"),"")
+                SettingsLink(t("介面語言","Interface language"),"",onInterfaceLanguage)
+                SettingsLink(t("外觀","Appearance"),"",onAppearance)
+                SettingsLink(t("使用偏好","Usage preferences"),t("自動翻譯、朗讀與對話","Automatic translation, speech and conversation"),onUsage)
+                SettingsLink(t("即時字幕設定","Live captions"),"",onAdvanced)
+                SettingsLink(t("螢幕翻譯設定","Screen translation"),"",onScreenSettings)
+                SettingsLink(t("歷史記錄","History"),"",onAllHistory)
                 SettingsLink(t("資料與儲存空間","Data and storage"),"",onStorage)
                 SettingsLink(t("進階設定","Advanced settings"),"",onExpert)
                 SettingsLink(t("說明與診斷","Help and diagnostics"),"",onHelp)

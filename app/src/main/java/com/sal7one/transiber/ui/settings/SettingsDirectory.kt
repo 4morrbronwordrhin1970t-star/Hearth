@@ -6,7 +6,7 @@ import java.util.Locale
 /** Search is a directory only: opening settings must never change the saved engine. */
 internal enum class SettingsDirectoryEntry(val keywords: String) {
     BENCHMARK("benchmark benchmarks bench speed latency quality performance gpu cpu compare test models بنشمارك اختبار مقارنة أداء سرعة نماذج 测试 基准 模型 性能"),
-    MODEL_LIBRARY("models model library import install remove translation speech voice OCR نماذج استيراد 模型 導入 模型库"),
+    MODEL_LIBRARY("models model library import install remove translation speech voice OCR dictionary IPA pronunciation phonetics spelling grammar syntax morphology language resources understanding Qwen3 UDPipe GGUF HY-MT2 音標 音标 拼音 注音 粵拼 粤拼 辞典 詞典 词典 拼寫 拼写 詞形 词形 語法 语法 句法 理解 語言資源 语言资源 语言包 語言包 匯入 导入 安装 安裝 移除 刪除 删除 نماذج استيراد 模型 導入 模型库"),
     DOWNLOADS("downloads downloader download files storage تنزيل تحميل 下载 下載"),
     BUNDLES("bundles presets setup workflow configuration حزم إعداد إعدادات 配置 预设"),
     SPEECH("stt asr speech recognition transcription language microphone cloud local صوت نسخ التعرف كلام 语音 识别"),

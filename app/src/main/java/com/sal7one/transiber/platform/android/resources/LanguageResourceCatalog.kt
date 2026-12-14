@@ -8,4 +8,4 @@ internal object LanguageResourceCatalog {
     val packs get()=Shared.packs
     fun find(id:String)=Shared.find(id)
 }
-internal val Shared.Pack.asset get()=DownloadAsset(id,url,bytes,sha256,installedBytes)
+internal val Shared.Pack.asset get()=if(downloadable)DownloadAsset(id,url,bytes,sha256,installedBytes)else null

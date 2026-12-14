@@ -11,6 +11,8 @@ parser.add_argument('--android',type=Path,required=True)
 parser.add_argument('--desktop',type=Path,required=True)
 parser.add_argument('--out',type=Path,required=True)
 args=parser.parse_args()
+import subprocess,sys
+subprocess.run([sys.executable,str(Path(__file__).with_name('sync-workspace.py'))],check=True)
 
 # Each entry names the actual production caller, the owner of its invoked method,
 # and the method itself. JVM synthetic default bridges are accepted, not guessed edges.
@@ -19,7 +21,9 @@ contracts={
         "android":[("MainActivity","TypedTranslateScreen","TypedTranslateScreen"),
             ("TypedTranslateScreen","TranslationWorkspacePanel","TranslationWorkspacePanel"),
             ("TypedTranslateScreen","TypedTranslationController","submit"),("TypedTranslationController","AndroidTranslationTasks","resolveTask"),("AndroidTranslationTasks","CapabilityRouter","resolveTranslation"),
-            ("TypedTranslationController","TaskService","execute"),
+            # The controller delegates operation ownership to the shared workspace.
+            ("TypedTranslationController","LanguageWorkspace","execute"),
+            ("LanguageWorkspace","TranslationTask","execute"),("TranslationTask","TaskService","execute"),
             ("TypedTranslationController","TranslationTaskOwner","translateContent"),
             ("TranslationTaskOwner","EngineLifecycle","use"),
             ("TypedTranslateScreen","WorkspaceInput","swapPanels")],
@@ -72,7 +76,16 @@ contracts={
             ("DesktopOfflineProviders","EngineLifecycle","use"),("TranslationWorkspaceBinding","WorkspaceTask","acceptInput")],
         "test":"WorkspaceArchitectureAcceptanceTest.fileRecognitionUsesExplicitProviderAndTaskService; OcrPageTranslationTest"},
     "檔案輸入及組合任務":{
-        "android":[("TypedTranslateScreen","AndroidOfflineProviders","recognizeFile"),
+        "android":[# File input is owned by the file-task owner, including the selected provider.
+            ("TypedTranslateScreen","WorkspaceFileTaskOwner","begin"),
+            ("TypedTranslateScreen","OfflineExtensionsPanel","OfflineExtensionsPanel"),
+            ("WorkspaceFileTaskOwner","AndroidOfflineProviders","installed"),
+            ("WorkspaceFileTaskOwner","OfflineTaskSession","loadNative"),
+            ("WorkspaceFileTaskOwner","OfflineTaskSession","run"),
+            ("OfflineTaskSession","OfflineTaskService","run"),
+            ("OfflineTaskService","OfflineTaskContract","getInvoke"),
+            ("AndroidOfflineProviders","ImageRecognitionSession","recognize"),
+            ("AndroidOfflineProviders","TaskService","recognize"),
             ("AndroidOfflineProviders","WorkspaceSpeechRoutes","resolveLocalModel"),
             ("AndroidOfflineProviders","OfflineTaskService","recognizeFile"),
             ("OfflineTaskService","TaskService","execute"),("TypedTranslateScreen","WorkspaceTask","acceptInput")],
@@ -105,7 +118,11 @@ contracts={
             ("DesktopLanguageResources","TranslationLanguagePlan","fromInventory")],
         "test":"SharedCoreTest.languageDiscoveryDoesNotDependOnWeights; SharedCoreTest.explicitCapabilityChoiceNeverFallsBack; LanguagePlanCostTest"},
     "資源準備／批次下載":{
-        "android":[("CompactResourceLibrary","ResourceManager","enqueueModels"),
+        "android":[# Preparation and reviewed confirmation precede the same shared enqueue.
+            ("CompactResourceLibrary","ResourceManager","prepareModels"),
+            ("CompactResourceLibrary","ResourceManager","enqueuePreparedModels"),
+            ("ResourceManager","ResourceManager","prepareModels"),
+            ("ResourceManager","ResourceManager","checkSpace"),
             ("LanguagePreparation","TranslationLanguagePlan","missing"),("ResourceManager","ResourceCoordinator","plan"),
             ("ResourceManager","ResourceCoordinator","enqueue")],
         "desktop":[("DesktopModelController","DesktopLanguageResources","batch"),
@@ -130,7 +147,9 @@ contracts={
         "desktop":[("HearthDesktopRoot","DesktopWorkspaceController","exportTranscript"),("HearthDesktopRoot","DesktopWorkspaceController","getSnapshot")],
         "test":"ConversationTranscriptTest；歷史與診斷的來源接口保留"},
     "外部檔案提供者與整合":{
-        "android":[("OfflineExtensionsPanel","OfflineTaskSession","run"),("OfflineTaskSession","OfflineTaskService","run"),
+        "android":[# The owner captures the execution identity before starting the session.
+            ("OfflineExtensionsPanel","WorkspaceFileTaskOwner","run"),
+            ("WorkspaceFileTaskOwner","OfflineTaskSession","run"),("OfflineTaskSession","OfflineTaskService","run"),
             ("OfflineTaskService","TaskService","execute")],
         "desktop":[("DesktopWorkspaceController","DesktopIntegrationServer","start"),
             ("DesktopWorkspaceController","DesktopIntegrationServer","observe"),

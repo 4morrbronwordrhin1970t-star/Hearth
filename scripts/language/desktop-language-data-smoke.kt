@@ -93,6 +93,22 @@ fun main(args:Array<String>)=runBlocking {
         val file=root.resolve("models").resolve(pack.id).resolve(pack.installedSha256+".sqlite")
         java.io.RandomAccessFile(file.toFile(),"rw").use{it.seek(0);it.writeByte(0)}
         check(runCatching{library.openLanguageResources("fr",selected.values.toList())}.isFailure)
-        println("Pinned install, shared lookup/morphology/analysis/spelling, modified-file rejection: PASS")
+        // The same publisher archive is importable offline; removing it must
+        // affect only the managed resource, not the original downloaded file.
+        val originalFile=cached.map{it.resolve(pack.filename)}.first(Files::isRegularFile)
+        library.removeLanguageResource(pack.id)
+        check(library.installedSelection(pack.id)==null)
+        check(!Files.exists(file))
+        check(Files.size(originalFile)==pack.bytes)
+        val imported=library.importLanguageArchive(pack.id,originalFile)
+        check(library.installedSelection(pack.id)==imported)
+        library.openLanguageResources("fr",listOf(imported))!!.use{reader->
+            check(reader.lookup("fr","cheval").isNotEmpty())
+        }
+        library.downloads.imported(pack.id,originalFile)
+        library.removeLanguageResource(pack.id)
+        check(pack.id !in library.downloads.state.value.imports)
+        check(Files.exists(originalFile))
+        println("Pinned install, shared lookup/morphology/analysis/spelling, modified-file rejection, local import, removal and external-file preservation: PASS")
     }finally{root.toFile().deleteRecursively()}
 }

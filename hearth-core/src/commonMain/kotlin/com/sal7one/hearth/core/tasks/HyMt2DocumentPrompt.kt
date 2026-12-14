@@ -21,7 +21,7 @@ object HyMt2DocumentPrompt {
     /** Retry only on the native token/output limit, never unrelated engine errors. */
     fun budgetFailure(error:RuntimeException):RuntimeException {
         val message=error.message.orEmpty()
-        if(message=="Caption exceeds the local translation context (2048 tokens)" ||
+        if(Regex("Caption exceeds the local translation context \\([0-9]+ tokens\\)").matches(message) ||
             Regex("Local inference exceeded [0-9]+ output tokens; incomplete text was not published").matches(message))
             return DocumentTokenBudgetExceeded(message,error)
         return error

@@ -10,6 +10,11 @@ internal class ProductFlowOwners(app:Application):AndroidViewModel(app){
     val files by lazy { WorkspaceFileTaskOwner(app) }
     val camera by lazy { CameraCaptureState(app) }
     val sharedCamera by lazy { CameraCaptureState(app) }
+    private val translationOwner=lazy {
+        com.sal7one.transiber.features.workspace.TypedTranslationController(app,languageWorkspace=true)
+            .also{it.setEnrichmentActive(false)}
+    }
+    val translation get()=translationOwner.value
     private var currentConversation:ConversationController?=null
     private var currentKey:Int?=null
     fun conversation(key:Int,pair:Pair<String,String>?):ConversationController {
@@ -21,5 +26,5 @@ internal class ProductFlowOwners(app:Application):AndroidViewModel(app){
         return checkNotNull(currentConversation)
     }
     fun closeConversation(){currentConversation?.close();currentConversation=null;currentKey=null}
-    override fun onCleared(){closeConversation();files.close();camera.close();sharedCamera.close();super.onCleared()}
+    override fun onCleared(){if(translationOwner.isInitialized())translationOwner.value.close();closeConversation();files.close();camera.close();sharedCamera.close();super.onCleared()}
 }

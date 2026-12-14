@@ -13,38 +13,46 @@ def fetch_gzip(url, path, budget, encoded=True, validate_gzip=True):
     part=path.with_suffix(".part")
     marker=path.with_suffix(".http.json")
     deadline=time.monotonic()+budget
+    def publish():
+        if validate_gzip:
+            with gzip.open(part,"rb") as stream:
+                while stream.read(1024*1024):pass
+        part.replace(path)
+        return path
     if path.exists():
         return path
     while time.monotonic()<deadline:
         offset=part.stat().st_size if part.exists() else 0
         previous=json.loads(marker.read_text()) if marker.exists() else {}
+        if previous and previous.get("url") != url:
+            raise ValueError("Different source URL for partial transfer")
         if offset and not previous.get("etag"):
             raise ValueError("Missing source identity; do not append unverified bytes")
+        if offset:
+            total=previous.get("total")
+            if type(total) is not int or not offset<=total<=100*1024*1024:
+                raise ValueError("Invalid saved transfer length")
+            if offset==total:return publish()
         headers={"Accept-Encoding":"gzip" if encoded else "identity","Range":f"bytes={offset}-{offset+1048575}"}
         if offset:headers["If-Range"]=previous["etag"]
-        with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=8) as response:
+        with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=18) as response:
             etag=response.headers.get("ETag")
             if response.status!=206 or (encoded and response.headers.get("Content-Encoding")!="gzip") or not etag:
                 raise ValueError("Server did not return a pinned gzip range")
             match=re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)",response.headers.get("Content-Range",""))
             if not match:raise ValueError("Missing content range")
             first,last,total=map(int,match.groups())
-            if first!=offset or total>100*1024*1024 or (previous and (previous["etag"]!=etag or previous["total"]!=total)):
+            if first!=offset or not first<=last<total or last-first>=1048576 or total>100*1024*1024 or (previous and (previous["etag"]!=etag or previous["total"]!=total)):
                 raise ValueError("Remote representation changed or size out of bounds")
             marker.write_text(json.dumps({"url":url,"etag":etag,"total":total}))
             with part.open("ab") as out:
                 while time.monotonic()<deadline:
-                    chunk=response.read(min(65536,last+1-out.tell()))
-                    if not chunk:break
+                    chunk=response.read1(min(65536,last+1-out.tell()))
+                    if not chunk:raise OSError("Truncated source range")
                     out.write(chunk)
                     if out.tell()==last+1:break
             if part.stat().st_size==total:
-                # Read the complete gzip including CRC before atomic publication.
-                if validate_gzip:
-                    with gzip.open(part,"rb") as stream:
-                        while stream.read(1024*1024):pass
-                part.rename(path)
-                return path
+                return publish()
     return None
 
 def process(code, dest, budget):

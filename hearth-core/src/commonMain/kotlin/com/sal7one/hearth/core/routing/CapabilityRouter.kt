@@ -10,8 +10,8 @@ import com.sal7one.hearth.core.resources.ResourceInventory
 class CapabilityRouter(private val inventory: ResourceInventory) {
     fun candidates(capability:ModelCapability,language:String,preferred:String?=null,
                    cost:(ModelDescriptor)->Long={0}):List<ModelDescriptor> =
-        inventory.registry.supporting(capability,language).filter{it.runtimeAvailable}
-            .sortedWith(compareBy<ModelDescriptor>{!inventory.ready(it)}.thenBy{it.id!=preferred}.thenBy(cost).thenBy{it.id})
+        inventory.registry.supporting(capability,language).filter{it.runtimeAvailable && inventory.resolution(it).available}
+            .sortedWith(compareBy<ModelDescriptor>{!inventory.ready(it)}.thenBy{it.id!=preferred}.thenBy{old->inventory.registry.replacements(old).any(inventory::ready)}.thenBy(cost).thenBy{it.id})
     fun installed(capability:ModelCapability,language:String,preferred:String?=null,
                   cost:(ModelDescriptor)->Long={0}):List<ModelDescriptor> =
         candidates(capability,language,preferred,cost).filter(inventory::ready)
@@ -19,12 +19,14 @@ class CapabilityRouter(private val inventory: ResourceInventory) {
                 rank:Comparator<ModelDescriptor> = compareBy{it.id}):ModelDescriptor? {
         val compatible=installed(capability,language)
         return if(selected!=null)compatible.firstOrNull{it.id==selected}
-            else compatible.minWithOrNull(rank)
+            else compatible.filterNot{old->inventory.registry.replacements(old).any(inventory::ready)}.minWithOrNull(rank)
     }
     fun translationModels(installedOnly:Boolean,preferred:String?=null):List<OfflineTranslationRoutes.Model> =
         inventory.registry.models(ModelCapability.TRANSLATION)
-            .filter{it.runtimeAvailable && (inventory.ready(it) || !installedOnly && it.assets.isNotEmpty())}
-            .sortedBy{it.id!=preferred}.mapNotNull{it.translation}
+            .filter{it.runtimeAvailable && inventory.resolution(it).available && (inventory.ready(it) || !installedOnly && it.assets.isNotEmpty())}
+            .sortedWith(compareBy<ModelDescriptor>{it.id!=preferred}.thenBy{old->
+                inventory.registry.replacements(old).any(inventory::ready)
+            }).mapNotNull{it.translation}
     data class TranslationPlan(val source:String,val target:String,val legs:List<OfflineTranslationRoutes.Step>,
                                val models:List<OfflineTranslationRoutes.Model>)
     fun resolveTranslation(source:String,target:String,selected:String?=null,preferred:String?=null):TranslationPlan? {

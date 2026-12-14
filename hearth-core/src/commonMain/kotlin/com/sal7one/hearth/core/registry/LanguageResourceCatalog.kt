@@ -6,15 +6,21 @@ object LanguageResourceCatalog {
     private const val BASE="https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v1"
     data class Pack(val id:String,val filename:String,val language:String,val format:String,val glossLanguage:String,
         val source:String,val revision:String,val license:String,val entries:Int,val bytes:Long,val sha256:String,
-        val installedBytes:Long,val installedSha256:String,val baseUrl:String=BASE){
+        val installedBytes:Long,val installedSha256:String,val baseUrl:String=BASE,val hasSpellingIndex:Boolean=false,val requires:List<ResourceRequirement> = emptyList(),val replaces:Set<String> = emptySet()){
         val morphology get()=format=="hearth.morphology"
-        val url get()="$baseUrl/$filename"
+        // Local archives use the same installed identity and hashes, but must
+        // never masquerade as a remotely available download.
+        val downloadable get()=baseUrl.isNotBlank()
+        val url get()=if(downloadable)"$baseUrl/$filename" else ""
         val pin get()=ResourcePin(id,url,bytes,sha256,revision)
-        val capabilities get()=if(morphology)listOf(ModelCapability.TEXT_ANALYSIS) else listOf(ModelCapability.DICTIONARY,ModelCapability.TEXT_ANALYSIS)
+        val capabilities get()=languageDataCapabilities(morphology) +
+            if(morphology && spellingIndex) listOf(ModelCapability.SPELLING) else emptyList()
+        // Supplemental packages explicitly declare optional indexes; ordinary morphology is not a wordlist.
+        val spellingIndex get()=hasSpellingIndex
         val label get()=language+" · "+(if(morphology)"Morphology" else "Dictionary ($glossLanguage)")+" · "+entries
         fun descriptors()=capabilities.map{cap->ModelDescriptor(id,label,cap,setOf(language),
-            if(morphology)"sqlite-morphology" else "sqlite-lexicon",setOf(id),
-            provenance=ModelProvenance(source,license,revision,listOf(pin),installation=ModelInstallContract(
+            if(morphology)"sqlite-morphology" else "sqlite-lexicon",if(downloadable)setOf(id)else emptySet(),
+            provenance=ModelProvenance(source,license,revision,if(downloadable)listOf(pin)else emptyList(),installation=ModelInstallContract(
                 if(morphology)"sqlite-morphology" else "sqlite-lexicon",
                 files=listOf(ModelFileRequirement("$installedSha256.sqlite",installedBytes,installedSha256)))))}
     }
@@ -40,12 +46,16 @@ object LanguageResourceCatalog {
         Pack("lexicon-0fce78219be98a6adc2c14c15a7bbb48f44b2f479cd85032163db65331c6db17","zh-zh-20261102.sqlite.gz","zh","hearth.lexicon","zh","https://kaikki.org/zhwiktionary/%E6%B1%89%E8%AF%AD/kaikki.org-dictionary-%E6%B1%89%E8%AF%AD.jsonl","2026-11-02","CC BY-SA 4.0; GFDL",2906,3196702L,"c7da985f27244a4044e44b2c0506d85ba287c44ce0930c2f91bde392f63e4246",22900736L,"0fce78219be98a6adc2c14c15a7bbb48f44b2f479cd85032163db65331c6db17")
 ,
         Pack("lexicon-52a00a430b9bcefdbc37f423f48a0369ee14aceb1878fad8afc9fb6c40964cf5","en-zh-traditional-20261102.sqlite.gz","en","hearth.lexicon","zh","https://kaikki.org/zhwiktionary/%E8%8B%B1%E8%AA%9E/kaikki.org-dictionary-%E8%8B%B1%E8%AA%9E.jsonl","2026-11-02","CC BY-SA 4.0; GFDL",80538,26766788L,"5e94c4d129ab0c5f7993519ac664eaa27017e7ab263ed9a6e3b27e73247bca63",78651392L,"52a00a430b9bcefdbc37f423f48a0369ee14aceb1878fad8afc9fb6c40964cf5","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2"),
-        Pack("lexicon-084c009245d59ebdd0943be1891eb35e5a15145a31a63616795812589ea258c4","fr-lexique383.sqlite.gz","fr","hearth.morphology","und","https://www.lexique.org/databases/Lexique383/Lexique383.tsv","3.83","CC BY-SA 4.0",142686,11642230L,"7282b126bac1faef13292778d2c0883c9c85c642932bdaff97bdcd8d9a63c8d1",46194688L,"084c009245d59ebdd0943be1891eb35e5a15145a31a63616795812589ea258c4","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2"),
+        Pack("lexicon-084c009245d59ebdd0943be1891eb35e5a15145a31a63616795812589ea258c4","fr-lexique383.sqlite.gz","fr","hearth.morphology","und","https://www.lexique.org/databases/Lexique383/Lexique383.tsv","3.83","CC BY-SA 4.0",142686,11642230L,"7282b126bac1faef13292778d2c0883c9c85c642932bdaff97bdcd8d9a63c8d1",46194688L,"084c009245d59ebdd0943be1891eb35e5a15145a31a63616795812589ea258c4","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2",hasSpellingIndex=true),
         Pack("lexicon-368578623d74de2b395d67e5b2ddc1417a2d28bd548b05a92d13b98a5bbc8724","fr-zh-traditional-20261102.sqlite.gz","fr","hearth.lexicon","zh","https://kaikki.org/zhwiktionary/%E6%B3%95%E8%AA%9E/kaikki.org-dictionary-%E6%B3%95%E8%AA%9E.jsonl","2026-11-02","CC BY-SA 4.0; GFDL",85772,24806491L,"2fcc7246a7b7d994474d3d506ee85a420d3013167712bc9a506387cbca0e60b5",93016064L,"368578623d74de2b395d67e5b2ddc1417a2d28bd548b05a92d13b98a5bbc8724","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2"),
         Pack("lexicon-78296a0fd563b57088c65df11b277597d3bf4200f9e6e2c4bc1d3ef8fe9f29ff","it-zh-traditional-20261102.sqlite.gz","it","hearth.lexicon","zh","https://kaikki.org/zhwiktionary/%E6%84%8F%E5%A4%A7%E5%88%A9%E8%AA%9E/kaikki.org-dictionary-%E6%84%8F%E5%A4%A7%E5%88%A9%E8%AA%9E.jsonl","2026-11-02","CC BY-SA 4.0; GFDL",173685,45541093L,"a89bd9eda85c65dc836f4fd60e53aaedc536ce3041c46fa408dfd43351c00899",158687232L,"78296a0fd563b57088c65df11b277597d3bf4200f9e6e2c4bc1d3ef8fe9f29ff","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2"),
         Pack("lexicon-5a4a9cf3ab33f816fe8d1abf6235a2f41c3bfd5d0ef4f1192bb2e5742d6e33b7","la-unimorph-unmarked-050924c9.sqlite.gz","la","hearth.morphology","und","https://github.com/unimorph/lat/tree/050924c9f013e6aba4d7c87be243a1d79b6c5b10","050924c9f013e6aba4d7c87be243a1d79b6c5b10","CC BY-SA 3.0",803174,8344310L,"c07b376ba4a7f2554c8048aceacf5b4a9328e300d9cb1a2157ee62f7a868b96a",68845568L,"5a4a9cf3ab33f816fe8d1abf6235a2f41c3bfd5d0ef4f1192bb2e5742d6e33b7","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2"),
         Pack("lexicon-0f2085992764dead8b33bc579f428662daae8af8c6b876eaee670913a7198280","ro-zh-traditional-20261102.sqlite.gz","ro","hearth.lexicon","zh","https://kaikki.org/zhwiktionary/%E7%BE%85%E9%A6%AC%E5%B0%BC%E4%BA%9E%E8%AA%9E/kaikki.org-dictionary-%E7%BE%85%E9%A6%AC%E5%B0%BC%E4%BA%9E%E8%AA%9E.jsonl","2026-11-02","CC BY-SA 4.0; GFDL",8633,2947505L,"c9b8df22bf797d164f3e0c5ce497a75161fc2d1f26dff6e17253691b3eba05e4",8912896L,"0f2085992764dead8b33bc579f428662daae8af8c6b876eaee670913a7198280","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2"),
         Pack("lexicon-026e50fe35e4b7ddff68fa020c5feb6198beb934aded2f465a005467ae6c63b3","zh-cedict-20261211.sqlite.gz","zh","hearth.lexicon","en","https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz","2026-12-11","CC BY-SA 4.0",125571,33590306L,"0449b022533ed59bff20a9a31adfb0db616fc66bf3b626e9af61332babebde10",87752704L,"026e50fe35e4b7ddff68fa020c5feb6198beb934aded2f465a005467ae6c63b3","https://github.com/4morrbronwordrhin1970t-star/Hearth/releases/download/language-resources-20261211-v2")
-    )
+    ) + LocalLanguageResourceCatalog.packs
+    val requirements:Map<ResourceIdentity,List<ResourceRequirement>> get()=packs.filter{it.requires.isNotEmpty()}
+        .flatMap{pack->pack.capabilities.map{ResourceIdentity(it,pack.id) to pack.requires}}.toMap()
+    val supersedes:Map<ResourceIdentity,Set<ResourceIdentity>> get()=packs.filter{it.replaces.isNotEmpty()}
+        .flatMap{pack->pack.capabilities.map{cap->ResourceIdentity(cap,pack.id) to pack.replaces.map{ResourceIdentity(cap,it)}.toSet()}}.toMap()
     fun find(id:String)=packs.firstOrNull{it.id==id}
 }

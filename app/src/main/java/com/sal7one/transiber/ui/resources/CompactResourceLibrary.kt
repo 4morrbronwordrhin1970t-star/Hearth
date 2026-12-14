@@ -25,6 +25,10 @@ import com.sal7one.transiber.ui.workspace.rememberTypedTranslationPreferences
 import com.sal7one.hearth.core.routing.TranslationLanguagePlan
 import com.sal7one.transiber.platform.android.resources.ResourceManager
 import com.sal7one.hearth.core.registry.ModelCapability
+import com.sal7one.hearth.core.resources.LanguagePreparationRequest
+import com.sal7one.hearth.core.resources.PreparationStatus
+import com.sal7one.hearth.core.resources.ResourceCoordinator
+import com.sal7one.hearth.core.resources.ResourceTransfer
 import com.sal7one.hearth.core.registry.LanguageBrowseOrder
 import com.sal7one.transiber.ui.continuous.captions.rememberLanguageFavorites
 import com.sal7one.transiber.ui.continuous.captions.LanguageFavoriteButton
@@ -64,6 +68,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.Role
 
 
+private val libraryCategories=listOf(ModelCapability.TRANSLATION,ModelCapability.SPEECH_RECOGNITION,
+    ModelCapability.TEXT_RECOGNITION,ModelCapability.SPEECH_OUTPUT,ModelCapability.DICTIONARY,
+    ModelCapability.SYNTAX,ModelCapability.LANGUAGE_UNDERSTANDING,ModelCapability.SPELLING,ModelCapability.MORPHOLOGY)
+
 internal data class CompactResource(val id:String,val label:String,val category:Int,val languages:Set<String>,val parts:Set<String>,val ready:Boolean,val languageRow:Boolean=false,val members:Set<String> = emptySet(),val oneWay:Boolean=false)
 
 @Composable
@@ -92,7 +100,8 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
     var busy by remember{mutableStateOf(false)}
     var loaded by remember{mutableStateOf(false)}
     var confirm by remember{mutableStateOf(false)}
-    var confirmedModels by remember{mutableStateOf(emptyList<CompactResource>())}
+    var confirmedPlan by remember{mutableStateOf<ResourceManager.PreparedModels?>(null)}
+    var acceptedBatchLicenses by remember{mutableStateOf(emptySet<String>())}
     var confirmationSummary by remember{mutableStateOf("")}
     var details by remember{mutableStateOf<String?>(null)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -103,8 +112,8 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
     LaunchedEffect(inventoryState){
         error=inventoryState.error
         inventoryState.snapshot?.let { data ->
-            resources=data.inventory.registry.models.filter{it.runtimeAvailable}.map{model->
-                CompactResource(model.id,model.label,model.capability.ordinal,model.languages,model.assets,data.inventory.ready(model))
+            resources=data.inventory.registry.models.filter{it.runtimeAvailable && it.capability in libraryCategories}.map{model->
+                CompactResource(model.id,model.label,libraryCategories.indexOf(model.capability),model.languages,model.assets,data.inventory.ready(model))
             }
             if(translationPlan?.installed!=data.translationInstalled || translationPlan?.available!=data.translationAvailable || readyParts!=data.presentAssets)
                 translationPlan=TranslationLanguageSetup.plan(data.translationAvailable,data.translationInstalled,data.presentAssets)
@@ -112,7 +121,7 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
             loaded=true
         }
     }
-    LaunchedEffect(resources,translationPlan,baseLanguage){
+    LaunchedEffect(resources,translationPlan,baseLanguage,pair.target,inventoryState.snapshot?.inventory){
         languageLoading=true
         languageRows=withContext(Dispatchers.Default){
             val planner=translationPlan
@@ -128,23 +137,33 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
                     out+=CompactResource(lang,lang,0,setOf(lang),members.flatMap{it.parts}.toSet(),ready,true,ids,pairs.size==1)
                 }
             }
-            for(kind in 1 until ModelCapability.entries.size){
+            for(kind in 1 until libraryCategories.size){
                 val models=resources.filter{it.category==kind}
                 models.flatMap{it.languages}.toSet().forEach{lang->
-                    val options=models.filter{lang in it.languages}
-                    val best=options.minWithOrNull(compareBy<CompactResource>{!it.ready}.thenBy{it.parts.sumOf{id->DownloadAssets.find(id)?.bytes ?: 0L}})
-                    if(best!=null)out+=CompactResource(lang,lang,kind,setOf(lang),best.parts,best.ready,true,setOf(best.id))
+                    ensureActive()
+                    val snapshot=inventoryState.snapshot?:return@forEach
+                    val reference=if(lang==baseLanguage)pair.target else baseLanguage
+                    val request=LanguagePreparationRequest(lang,reference,setOf(libraryCategories[kind]))
+                    val plan=resourceManager.prepareLanguage(request,snapshot)
+                    val choice=plan.choices.single()
+                    if(choice.status!=PreparationStatus.UNAVAILABLE){
+                        val local=resourceManager.bundledIds(plan)
+                        out+=CompactResource(lang,lang,kind,setOf(lang),choice.missingAssets+local,
+                            choice.status==PreparationStatus.READY,true,choice.models.map{it.id}.toSet())
+                    }
                 }
             }
             out
         }
         languageLoading=false
     }
-    fun pending(r:CompactResource)=r.parts.filter{it !in readyParts && DownloadAssets.find(it)!=null && records.none{row->row.modelId==it && row.active}}.toSet()
+    fun included(id:String)=resourceManager.bundledLanguageFile(id)!=null
+    fun pending(r:CompactResource)=r.parts.filter{it !in readyParts && (included(it) ||
+        DownloadAssets.find(it)!=null && records.none{row->row.modelId==it && row.active})}.toSet()
     // The ordinary library is one row per language. Batch planning is a separate
     // explicit mode and never downloads every capability simply by choosing a language.
-    val allLanguages=remember(resources,translationPlan){
-        (resources.flatMap{it.languages}+translationPlan?.languages.orEmpty()).toSet()
+    val allLanguages=remember(inventoryState.snapshot,translationPlan){
+        (inventoryState.snapshot?.inventory?.registry?.languages?.entries.orEmpty().map{it.code}+translationPlan?.languages.orEmpty()).toSet()
             .filterNot{it in setOf("auto","model","und","mul","multilingual","")}.map{code->
                 CompactResource(code,code,-1,setOf(code),emptySet(),false,true)
             }
@@ -155,7 +174,7 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
         favorites.codes,{it.id},{uiText.languageName(it.id)})
     fun key(r:CompactResource)="${if(r.languageRow) "lang" else "model"}:${r.category}:${r.id}"
     val eligible=shown.filter{batchMode && !it.ready && pending(it).isNotEmpty()}.map(::key).toSet()
-    val selected=(resources+languageRows).filter{key(it) in chosen && !it.ready}
+    val selected=languageRows.filter{key(it) in chosen && !it.ready}
     var selectedModels by remember(selected,resources,translationPlan,baseLanguage){mutableStateOf(emptyList<CompactResource>())}
     var planningBatch by remember(selected,resources,translationPlan,baseLanguage){mutableStateOf(true)}
     LaunchedEffect(selected,resources,translationPlan,baseLanguage){
@@ -178,18 +197,27 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
         }
         planningBatch=false
     }
-    val parts=selectedModels.flatMap{pending(it)}.toSet()
-    val bytes=parts.sumOf{DownloadAssets.find(it)?.bytes ?: 0L}
+    var batchPreview by remember(selectedModels,inventoryState.snapshot){mutableStateOf<ResourceManager.PreparedModels?>(null)}
+    LaunchedEffect(selectedModels,inventoryState.snapshot){
+        val snapshot=inventoryState.snapshot
+        if(snapshot!=null){
+            try{batchPreview=withContext(Dispatchers.Default){resourceManager.prepareModels(
+                selectedModels.map{ResourceManager.ModelKey(libraryCategories[it.category],it.id)},snapshot)}}
+            catch(e:CancellationException){throw e}catch(e:Exception){error=e.message}
+        }
+    }
+    val parts=batchPreview?.batch?.transfers.orEmpty().map{it.id}.toSet()
+    val local=batchPreview?.included.orEmpty()
+    val bytes=batchPreview?.batch?.remainingBytes ?: 0L
     val free=remember(records){DownloadStorage.available(context)}
-    fun enqueue(items:List<CompactResource>){
+    fun enqueue(plan:ResourceManager.PreparedModels,accepted:Set<String>){
         scope.launch{
             busy=true;error=null;message=null
             try{
                 withContext(Dispatchers.IO){
-                    resourceManager.enqueueModels(items.map{ResourceManager.ModelKey(ModelCapability.entries[it.category],it.id)})
-
+                    resourceManager.enqueuePreparedModels(plan,accepted)
                 }
-                chosen=emptySet();message=t("已加入下載佇列","Added to download queue")
+                chosen=emptySet();message=if(plan.batch.transfers.isEmpty())t("安裝完成","Installed") else t("已加入下載佇列","Added to download queue")
             }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message ?: e.toString()}finally{busy=false}
         }
     }
@@ -201,7 +229,7 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
             TextButton(onClick=onExpert){Text(t("進階","Advanced"))}
         }
         if(batchMode)ScrollableTabRow(category,edgePadding=0.dp,containerColor=androidx.compose.ui.graphics.Color.Transparent){
-            listOf(t("翻譯","Translation"),t("辨識","Speech"),"OCR",t("朗讀","Voice"),t("詞典","Dictionary"),t("文字分析","Text analysis"),t("理解","Understanding")).forEachIndexed{i,label->Tab(category==i,{if(category!=i){category=i;chosen=emptySet();details=null}},text={Text(label)})}
+            listOf(t("翻譯","Translation"),t("辨識","Speech"),"OCR",t("朗讀","Voice"),t("詞典","Dictionary"),t("句法","Syntax"),t("理解","Understanding"),t("拼寫","Spelling"),t("詞形","Word forms")).forEachIndexed{i,label->Tab(category==i,{if(category!=i){category=i;details=null}},text={Text(label)})}
         }
         if(batchMode && category==0)Row(verticalAlignment=Alignment.CenterVertically){
             Text(t("翻譯配對","Translation pair"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
@@ -230,7 +258,7 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
                 val group=LanguageBrowseOrder.group(r.id,favorites.codes)
                 val index=shown.indexOf(r)
                 if(index==0 || LanguageBrowseOrder.group(shown[index-1].id,favorites.codes)!=group)Text(
-                    when(group){1->t("收藏","Favorites");2->t("常用語言（按使用人數）","Widely spoken");else->t("其他語言","Other languages")},
+                    when(group){1->t("收藏","Favorites");2->t("常用語言","Common languages");else->t("其他語言","Other languages")},
                     Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp).then(
                     if(batchMode)Modifier.toggleable(id in chosen,enabled=id in eligible && !busy,role=Role.Checkbox,onValueChange={v->chosen=if(v)chosen+id else chosen-id})
@@ -239,12 +267,20 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
                     Column(Modifier.weight(1f)){
                         Text(uiText.languageName(r.id),style=MaterialTheme.typography.titleSmall)
                         if(!batchMode){
-                            val languageModels=resources.filter{r.id in it.languages}
-                            val kinds=languageModels.map{it.category}.distinct().size
-                            val readyKinds=languageModels.filter{it.ready}.map{it.category}.distinct().size
+                            val inventory=inventoryState.snapshot?.inventory
+                            val languageModels=inventory?.registry?.models.orEmpty().filter{r.id in it.languages && it.capability!=ModelCapability.TEXT_ANALYSIS && it.runtimeAvailable}
+                            val kinds=languageModels.map{it.capability}.distinct().size
+                            val readyKinds=languageModels.filter{inventory?.ready(it)==true}.map{it.capability}.distinct().size
                             Text(t("$kinds 種能力 · $readyKinds 種已備妥","$kinds capabilities · $readyKinds ready"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }else if(r.ready || active) ModelStatusLabel(if(r.ready)if(r.oneWay)t("單向已安裝","One direction installed") else t("已安裝","Installed") else t("下載中","Downloading"),selected=r.ready)
-                        else Text("${missing.sumOf{DownloadAssets.find(it)?.bytes ?: 0L}/1048576} MiB"+if(r.languageRow)if(r.oneWay)t(" · 單向"," · One direction")else "" else " · ${r.languages.size} "+t("種語言","languages"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text(listOfNotNull(
+                            missing.count(::included).takeIf{it>0}?.let{t("內建 ","Included ")+it},
+                            missing.filterNot(::included).takeIf{it.isNotEmpty()}?.let{ids->
+                                val remaining=ids.sumOf{asset->((DownloadAssets.find(asset)?.bytes?:0L)-
+                                    (inventoryState.snapshot?.inventory?.assets?.get(asset)?.bytes?:0L)).coerceAtLeast(0L)}
+                                "%.1f MiB".format(remaining/1048576.0)
+                            },if(r.oneWay)t("單向","One direction")else null).joinToString(" · "),
+                            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     LanguageFavoriteButton(r.id,favorites)
                     IconButton(onClick={details=if(details==id)null else id}){Icon(if(details==id)Icons.Default.ExpandLess else Icons.Default.ExpandMore,t("詳情","Details"))}
@@ -265,7 +301,7 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
                             com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.allowed(context),onDownloads,
                             onTranslation={a,b,model->TypedTranslationSettings.model(context,"TRANSLATION",a,b,model)},
                             onOcr={TypedTranslationSettings.model(context,"TEXT_RECOGNITION",language,id=it)},
-                            initialSection=if(batchMode)listOf("translation","speech","image","voice","dictionary","analysis","understanding")[r.category] else null)
+                            initialSection=if(batchMode)listOf("translation","speech","image","voice","dictionary","analysis","understanding","spelling","morphology")[r.category] else null)
                     }else LinearProgressIndicator(Modifier.fillMaxWidth())
 
                 }
@@ -275,7 +311,7 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
         }
         if(batchMode)Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){Text(t("已選 ${selected.size} 項","Selected ${selected.size}"),style=MaterialTheme.typography.labelMedium);Text("${bytes/1048576} MiB",style=MaterialTheme.typography.titleMedium)}
-            Button(enabled=!busy && !planningBatch && parts.isNotEmpty(),onClick={confirmedModels=selectedModels;confirmationSummary=t("${selected.size} 項 · ${parts.size} 個待下載檔案 · ${bytes/1048576} MiB（共用檔案只計一次） · 可用 ${free/1048576} MiB","${selected.size} selections · ${parts.size} files · ${bytes/1048576} MiB (shared files counted once) · ${free/1048576} MiB free");confirm=true}){Text(t("下載所選","Download selected"))}
+            Button(enabled=!busy && !planningBatch && !languageLoading && (parts.isNotEmpty() || local.isNotEmpty()),onClick={confirmedPlan=batchPreview;acceptedBatchLicenses=emptySet();confirmationSummary=t("${selected.size} 項 · 內建 ${local.size} · ${parts.size} 個待下載檔案 · ${bytes/1048576} MiB（共用檔案只計一次） · 可用 ${free/1048576} MiB","${selected.size} selections · ${local.size} included · ${parts.size} downloads · ${bytes/1048576} MiB (shared files counted once) · ${free/1048576} MiB free");confirm=true}){Text(t("準備所選","Prepare selected"))}
         }
     }
     if(chooseBase)androidx.compose.ui.window.Dialog(onDismissRequest={chooseBase=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
@@ -287,10 +323,27 @@ internal fun CompactResourceLibrary(onExpert:()->Unit,onDownloads:()->Unit){
             },{chooseBase=false})
         }
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(t("下載所選資源","Download resources"))},text={
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(t("準備所選資源","Prepare resources"))},text={
         Column(Modifier.heightIn(max=320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(confirmationSummary)
-            confirmedModels.forEach{model->Text(model.label,style=MaterialTheme.typography.bodyMedium)}
+            confirmedPlan?.let{plan->
+                Text(t("安裝空間：","Installation space: ")+"${(plan.batch.installationBytes+plan.included.sumOf(resourceManager::bundledBytes))/1048576} MiB")
+                plan.resolved.forEach{key->
+                    val label=inventoryState.snapshot?.inventory?.registry?.find(key.capability,key.id)?.label?:key.id
+                    Text(label,style=MaterialTheme.typography.bodyMedium)
+                }
+                for(review in plan.licenses){
+                    HorizontalDivider()
+                    Text(review.label+" · "+review.license)
+                    val licenseUri=androidx.compose.ui.platform.LocalUriHandler.current
+                    TextButton(onClick={try{licenseUri.openUri(review.url)}catch(e:Exception){error=e.message}}){Text(t("查看授權","Read license"))}
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(review.id in acceptedBatchLicenses,{yes->acceptedBatchLicenses=if(yes)acceptedBatchLicenses+review.id else acceptedBatchLicenses-review.id})
+                        Text(t("接受授權條款","Accept license terms"))
+                    }
+                }
+            }
         }
-    },confirmButton={TextButton(onClick={confirm=false;enqueue(confirmedModels)}){Text(t("下載","Download"))}},dismissButton={TextButton(onClick={confirm=false}){Text(t("取消","Cancel"))}})
+    },confirmButton={TextButton(enabled=confirmedPlan?.licenses?.all{it.id in acceptedBatchLicenses}==true,onClick={
+        val plan=checkNotNull(confirmedPlan);confirm=false;enqueue(plan,acceptedBatchLicenses)}){Text(t("確認安裝","Confirm installation"))}},dismissButton={TextButton(onClick={confirm=false}){Text(t("取消","Cancel"))}})
 }

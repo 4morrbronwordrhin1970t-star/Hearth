@@ -1,5 +1,7 @@
 package com.sal7one.hearth.core.tasks
 
+import com.sal7one.hearth.core.tasks.dictionary.DictionaryTask
+import com.sal7one.hearth.core.tasks.morphology.MorphologyTask
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -13,20 +15,17 @@ data class AnalyzedToken(
 
 /** Lexicon-based word segmentation and possible morphological analyses, not a dependency parser. */
 object LexicalTextAnalysis {
-    fun unmarkedLatin(value:String)=buildString{
-        for(c in value)append(when(c){
-            'ā'->'a';'ē'->'e';'ī'->'i';'ō'->'o';'ū'->'u';'ȳ'->'y';
-            'Ā'->'A';'Ē'->'E';'Ī'->'I';'Ō'->'O';'Ū'->'U';'Ȳ'->'Y';'\u0304'->continue
-            else->c
-        })
-    }
-    fun variants(language:String,word:String)=if(language=="la")listOf(word,unmarkedLatin(word)).distinct()else listOf(word)
-    fun sameLemma(language:String,a:String,b:String)=variants(language,a).any{x->variants(language,b).any{x.equals(it,true)}}
+    fun unmarkedLatin(value:String)=TextNormalization.unmarkedLatin(value)
+    fun variants(language:String,word:String)=TextNormalization.variants(language,word)
+    fun sameLemma(language:String,a:String,b:String)=TextNormalization.sameLemma(language,a,b)
     private fun han(c:Char)=c in '\u3400'..'\u4dbf' || c in '\u4e00'..'\u9fff' || c in '\uf900'..'\ufaff'
     private fun joiner(c:Char)=c=='\'' || c=='’' || c=='-'
-    suspend fun analyze(language:String,text:String,reader:LexiconReader,limit:Int=40):List<AnalyzedToken>{
-        require(limit in 1..100 && text.length<=UnderstandingPrompt.MAX_INPUT)
+    suspend fun analyze(language:String,text:String,reader:LexiconReader,limit:Int=500):List<AnalyzedToken> =
+        analyzeAvailable(language,text,reader,LexicalComponents(),limit)
+    suspend fun analyzeAvailable(language:String,text:String,reader:LexiconReader,components:LexicalComponents,limit:Int=500):List<AnalyzedToken>{
+        require(limit in 1..500 && text.length<=UnderstandingPrompt.MAX_INPUT)
         val result=mutableListOf<AnalyzedToken>()
+        val cache=mutableMapOf<String,Pair<List<LexicalHit>,List<MorphologyHit>>>()
         var cursor=0
         while(cursor<text.length && result.size<limit){
             currentCoroutineContext().ensureActive()
@@ -37,7 +36,7 @@ object LexicalTextAnalysis {
                 while(end<text.length && end-start<8 && han(text[end]))end++
                 cursor=start+1
                 for(candidate in end downTo start+2){
-                    if(reader.hasWord(language,text.substring(start,candidate))){cursor=candidate;break}
+                    if(components.dictionary && reader.hasWord(language,text.substring(start,candidate))){cursor=candidate;break}
                 }
             }else if(ch.isLetterOrDigit()){
                 cursor++
@@ -51,12 +50,17 @@ object LexicalTextAnalysis {
             }else{cursor++;continue}
             val word=text.substring(start,cursor)
             if(word.length>80)continue
-            val direct=variants(language,word).flatMap{reader.lookup(language,it)}.distinctBy{it.entry.id to it.entry.source}
-            val analyses=(reader.analyze(language,word)+direct.flatMap{hit->
-                val roots=hit.entry.senses.flatMap{it.formOf}.distinct()
-                roots.map{lemma->MorphologyHit(word,lemma,hit.entry.senses.filter{lemma in it.formOf}.flatMap{it.tags}.distinct(),hit.entry.source)}
-            }).distinct()
-            result+=AnalyzedToken(word,start,cursor,analyses.take(20),direct.take(8))
+            val (hits,analyses)=cache[word]?:run{
+                val direct=if(components.dictionary)DictionaryTask.direct(language,word,reader)else emptyList()
+                val forms=if(components.morphology)MorphologyTask.execute(language,word,reader,direct)else emptyList()
+                val evidence=(if(components.dictionary)DictionaryTask.withLemmas(language,word,reader,direct,forms)else direct) to forms
+                cache[word]=evidence;evidence
+            }
+            // Retain all distinct attested readings, including later editions.
+            val pronounced=hits.filter{it.entry.pronunciations.isNotEmpty()}
+                .distinctBy{listOf(it.entry.word,it.entry.pos,it.entry.source,it.pronunciationFor(word))}
+            val entries=(hits.take(8)+pronounced).distinctBy{it.entry.id to it.entry.source}
+            result+=AnalyzedToken(word,start,cursor,analyses.take(20),entries)
         }
         return result
     }

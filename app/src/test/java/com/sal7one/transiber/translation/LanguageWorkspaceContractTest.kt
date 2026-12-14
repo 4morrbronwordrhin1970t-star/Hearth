@@ -97,6 +97,31 @@ class LanguageWorkspaceContractTest {
         assertTrue(runCatching{document.begin(LANGUAGE_UNDERSTANDING)}.isFailure)
         assertTrue(document.active(document.begin(TRANSLATION)))
     }
+    @Test fun documentPassageKeepsFullTranslationAndResultsByRange()=runBlocking{
+        val original=content("First sentence. Second sentence.")
+        val w=LanguageWorkspace();w.bind(original,"zh")
+        assertEquals(LanguageInputKind.LONG_TEXT,w.state.value.subject?.kind)
+        w.execute(w.begin(TRANSLATION),WorkspacePorts(translate={c,t->c.translated("全文翻譯",t)}))
+        val passages=WorkspacePassages.split(original.text)
+        assertEquals(listOf("First sentence.","Second sentence."),passages.map{it.text(original.text)})
+        assertTrue(runCatching{w.begin(TEXT_ANALYSIS)}.isFailure)
+        w.selectPassage(passages[0])
+        val old=w.begin(LANGUAGE_UNDERSTANDING)
+        w.selectPassage(passages[1])
+        assertTrue(w.active(old))
+        w.execute(old,WorkspacePorts(explain={LanguageExplanation("First passage",source="fixture")}))
+        w.execute(w.begin(LANGUAGE_UNDERSTANDING),WorkspacePorts(explain={e->
+            assertEquals("Second sentence.",e.original.text)
+            assertNull(e.translation)
+            LanguageExplanation("Second passage",source="fixture")
+        }))
+        assertEquals("全文翻譯",w.state.value.translation?.text)
+        assertEquals("Second sentence.",w.state.value[LANGUAGE_UNDERSTANDING]?.result?.original?.text)
+        assertEquals(passages[1],w.state.value.passage)
+        w.selectPassage(passages[0])
+        assertEquals("First passage",w.state.value[LANGUAGE_UNDERSTANDING]?.result?.structuredExplanation?.meaning)
+        assertEquals("全文翻譯",w.state.value.translation?.text)
+    }
     @Test fun ticketCannotPublishIntoAnotherWorkspace(){
         val first=workspace();val second=workspace()
         val ticket=first.begin(TRANSLATION);val current=second.begin(TRANSLATION)

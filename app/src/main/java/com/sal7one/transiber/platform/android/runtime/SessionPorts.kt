@@ -4,12 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.sal7one.transiber.platform.android.storage.captions.CaptionSource
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
-import java.util.concurrent.ConcurrentHashMap
 
 /** Android component contracts. Services publish state; callers send explicit IPC commands. */
 internal object AppEntryPort {
@@ -81,12 +79,6 @@ internal object ReadingSessionPort {
         withTimeout(30_000){running.first{!it}}
     }
     fun recover(context:Context){context.startService(intent(context).setAction("recover"))}
-}
-
-internal object DownloadSessionPort {
-    @Volatile var running=false
-    val jobs=ConcurrentHashMap<Long,Job>()
-    fun intent(context:Context)=Intent().setClassName(context,"com.sal7one.transiber.downloads.DownloadService")
 }
 
 internal object BenchmarkSessionPort {

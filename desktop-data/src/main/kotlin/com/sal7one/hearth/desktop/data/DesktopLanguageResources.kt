@@ -32,9 +32,13 @@ class DesktopLanguageResources(
     val languages=inventory.registry.languages(ModelCapability.TRANSLATION)
     private val graph=router.translationGraph(preferred?.modelId)
     fun downloadIds(pairs:List<Pair<String,String>>,preferences:Map<Pair<String,String>,String> = emptyMap()):List<String> = plan.missing(pairs,preferences).flatMap{assets(it)}.distinct()
+    fun prepareLanguage(request:LanguagePreparationRequest):LanguagePreparationPlan =
+        ResourceCoordinator.prepareLanguage(inventory,request){id->cards[id]?.let{ResourceTransfer(id,it.bytes,it.installedBytes)}}
     fun bytes(ids:List<String>)=ids.distinct().sumOf{cards.getValue(it).bytes}
     fun batch(ids:List<String>,active:Set<String>,downloaded:Map<String,Long>):ResourceBatch {
-        val items=(ids+active).distinct().filter{it in cards}.map{id->cards.getValue(id).let{ResourceTransfer(id,it.bytes,it.installedBytes)}}
+        val requested=inventory.registry.models.filter{it.id in ids && it.runtimeAvailable}.map{it.identity}
+        val dependencies=ResourceCoordinator.preparationModels(inventory,requested).flatMap{it.assets}
+        val items=(ids+dependencies+active).distinct().filter{it in cards}.map{id->cards.getValue(id).let{ResourceTransfer(id,it.bytes,it.installedBytes)}}
         val present=inventory.assets.values.filter{it.phase==AssetPhase.PRESENT}.map{it.id}.toSet()
         return ResourceCoordinator.plan(items,present,active,downloaded)
     }

@@ -1,9 +1,8 @@
 package com.sal7one.transiber.platform.android.resources.downloads
 
-import com.sal7one.transiber.platform.android.resources.asset
 
 import com.sal7one.common_jni.translation.TranslationCatalog
-import com.sal7one.transiber.platform.android.resources.asset
+import com.sal7one.transiber.platform.android.resources.formats.AndroidLanguageResourceFormats
 import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownloads
 import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
 import com.sal7one.transiber.platform.android.resources.ocr.OcrCatalog
@@ -14,11 +13,9 @@ import com.sal7one.transiber.platform.android.resources.translation.Ct2Package
 internal object DownloadAssets {
     const val MAGPIE_TOKENIZER = "voice-magpie-tokenizer"
     fun find(id: String): DownloadAsset? {
-        com.sal7one.transiber.platform.android.resources.SyntaxResourceCatalog.find(id)?.let{return it.asset()}
-        com.sal7one.transiber.platform.android.resources.LanguageResourceCatalog.find(id)?.let{return it.asset}
-        com.sal7one.common_jni.translation.UnderstandingModelCatalog.find(id)?.let{return DownloadAsset(id,it.url,it.bytes,it.sha256,it.bytes)}
+        AndroidLanguageResourceFormats.find(id)?.let{return it.asset}
         val starter = com.sal7one.hearth.core.modules.StarterModels
-        starter.download(id)?.let { return DownloadAsset(id,it.url,it.bytes,it.sha256,it.bytes * 2) }
+        starter.download(id)?.let { return starterDownloadAsset(it) }
         if (id == starter.VOICE_APK_ID) return DownloadAsset(id,starter.VOICE_APK_URL,starter.VOICE_APK_BYTES,starter.VOICE_APK_SHA256,starter.VOICE_APK_BYTES)
         if (id == MAGPIE_TOKENIZER) return com.sal7one.hearth.tts.magpie.MagpieCatalog.let { catalog ->
             DownloadAsset(id, "${catalog.source}/resolve/${catalog.revision}/magpie_tts_multilingual_357m.nemo",

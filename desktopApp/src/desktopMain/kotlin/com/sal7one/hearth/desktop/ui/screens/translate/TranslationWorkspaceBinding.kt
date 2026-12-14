@@ -20,6 +20,10 @@ import com.sal7one.hearth.core.workspace.WorkspaceInput as PanelInput
 import com.sal7one.hearth.core.workspace.WorkspaceDirection
 import com.sal7one.hearth.core.workspace.WorkspaceTask
 import com.sal7one.hearth.core.workspace.WorkspaceTaskKind
+import com.sal7one.hearth.core.workspace.WorkspaceOperationOptions
+import com.sal7one.hearth.core.workspace.WorkspaceSubject
+import com.sal7one.hearth.core.workspace.WorkspaceAvailability
+import com.sal7one.hearth.core.workspace.WorkspaceResourceStatus
 import com.sal7one.hearth.desktop.resources.DesktopModelController
 import com.sal7one.hearth.desktop.features.workspace.DesktopWorkspaceController
 import com.sal7one.hearth.desktop.features.workspace.DesktopUiState
@@ -56,6 +60,7 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
     var resourceSide by remember{mutableStateOf<Int?>(null)}
     var resourceLanguage by remember{mutableStateOf<String?>(null)}
     var resourceCapability by remember{mutableStateOf(ModelCapability.TRANSLATION)}
+    var resourceBundle by remember{mutableStateOf(false)}
     var preferredModels by remember{mutableStateOf(initialUi.filter{it.key.startsWith("workspace-model-") && it.value.isNotBlank()})}
     fun modelKey(capability:ModelCapability,language:String,other:String="") =
         com.sal7one.hearth.core.workspace.workspaceModelKey(capability.name,language,other)
@@ -64,7 +69,7 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
         preferredModels=if(id.isBlank())preferredModels-key else preferredModels+(key to id)
         saveUi(mapOf(key to id))
     }
-    fun resourcesFor(side:Int,capability:ModelCapability,code:String?=null){resourceCapability=capability;resourceLanguage=code;resourceSide=side}
+    fun resourcesFor(side:Int,capability:ModelCapability,code:String?=null,bundle:Boolean=false){resourceCapability=capability;resourceLanguage=code;resourceBundle=bundle;resourceSide=side}
     val languageState by controller.languageState.collectAsState()
     var submittedTask by remember {mutableStateOf<WorkspaceTask?>(null)}
     var completedJob by remember {mutableStateOf("")}
@@ -146,6 +151,21 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
             ?: com.sal7one.hearth.desktop.ui.language.pipelineLanguages(typedConfig,controller.capabilities,models.library.catalog,true).issue
         else -> null // all route legs in this snapshot have already passed the installation audit
     }
+    val selectionDocument=remember(documentStyle,documentGlossary){
+        runCatching{DocumentTranslationOptions.parse(documentStyle,documentGlossary)}.getOrNull()
+    }
+    val selectionOptions=WorkspaceOperationOptions(selectionDocument?:DocumentTranslationOptions(),
+        if(explicitTranslation==null)config.translation?.engineId else null,explicitTranslation?:config.translation?.modelId)
+    val selectionAvailability=when{
+        setupIssue==null->WorkspaceAvailability(WorkspaceResourceStatus.READY)
+        cloudTranslation->WorkspaceAvailability(WorkspaceResourceStatus.UNAVAILABLE)
+        else->resources.plan.workspaceAvailability(direction.source,direction.target,explicitTranslation)
+    }
+    val selectionSubject=WorkspaceSubject(original,direction.target)
+    LaunchedEffect(active,closing,conversation,selectionSubject,selectionAvailability,selectionOptions,typedConfig,workspace.active){
+        if(active && !closing && !conversation && !workspace.active && selectionDocument!=null)
+            controller.selectionTranslation(selectionSubject,selectionOptions,selectionAvailability,typedConfig,resume=true)
+    }
     val translate=translateState(typedConfig ?: textConfig,workspace,controller.capabilities,models.library.catalog,installations).copy(
         translationEnabled=true,translated=translationResult,readinessIssue=setupIssue,
         languages=PipelineLanguageState(typedFirst,typedSecond,panelOptions,panelOptions,true),error=workspace.error ?: workspace.snapshot?.error?.takeIf{workspace.workspaceTask?.matches(translationInput,typedFirst,typedSecond)==true})
@@ -201,7 +221,8 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
                 }else acceptCapture(task,result.transcript,task.direction.source,com.sal7one.hearth.core.tasks.ContentOrigin.MICROPHONE)
             }
             WorkspaceTaskKind.VOICE -> result.audio.lastOrNull()?.let(controller::play)
-            WorkspaceTaskKind.LEXICAL_LOOKUP,WorkspaceTaskKind.TEXT_ANALYSIS,WorkspaceTaskKind.LANGUAGE_UNDERSTANDING -> Unit
+            WorkspaceTaskKind.LEXICAL_LOOKUP,WorkspaceTaskKind.TEXT_ANALYSIS,WorkspaceTaskKind.LANGUAGE_UNDERSTANDING,
+            WorkspaceTaskKind.DICTIONARY,WorkspaceTaskKind.SPELLING,WorkspaceTaskKind.MORPHOLOGY,WorkspaceTaskKind.SYNTAX -> Unit
         }
     }
     fun speakPanel(side:Int){
@@ -328,6 +349,17 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
                             }
                         }
                     },
+                    onAnalyzeSelection={range->
+                        if(!conversation && !workspace.active && !closing && !importBusy &&
+                            controller.languageState.value.subject==com.sal7one.hearth.core.workspace.WorkspaceSubject(original,direction.target)){
+                            val chosen=range.text(original.text)
+                            controller.selectPassage(range)
+                            com.sal7one.hearth.core.workspace.WorkspaceSelection.recommended(chosen)?.let{kind->
+                                if(com.sal7one.hearth.core.workspace.WorkspaceSelection.shouldRequest(controller.languageState.value,kind))
+                                    tasks.requestLanguageOperation(original,direction.target,kind,resources.inventory)
+                            }
+                        }
+                    },
                     onPanelEdit=::editPanel,automatic=typedAutomatic,
                     speakingSide=workspace.workspaceTask?.takeIf{it.kind==WorkspaceTaskKind.VOICE && workspace.playingAudio}?.direction?.activeSide,
                     recordingSide=workspace.workspaceTask?.takeIf{it.kind==WorkspaceTaskKind.RECOGNITION && workspace.microphone}?.direction?.activeSide,
@@ -337,10 +369,21 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
                         if(!conversation)WorkspaceLanguageResults(
                             original,direction.target,languageState,
                             enabled=!importBusy && attachment==null && !closing,
+                            selectionOptions=selectionOptions,onTranslateSelection={
+                                if(selectionDocument==null)documentPreferences=true
+                                else{
+                                    controller.selectionTranslation(selectionSubject,selectionOptions,selectionAvailability,typedConfig)
+                                    if(setupIssue!=null)resourcesFor(direction.activeSide,ModelCapability.TRANSLATION)
+                                }
+                            },onCancelSelection={controller.cancelSelectionTranslation(selectionOptions)},
                             onOperation={kind->tasks.requestLanguageOperation(original,direction.target,kind,resources.inventory)},
                             onCancel=controller::cancelContentOperation,
-                            onResources={capability->resourcesFor(direction.activeSide,capability)},
-                            onCorrection={editPanel(direction.activeSide,it)})
+                            onResources={capability->resourcesFor(direction.activeSide,capability,bundle=true)},
+                            onCorrection={replacement->
+                                val range=languageState.passage
+                                editPanel(direction.activeSide,if(range==null)replacement else original.text.replaceRange(range.start,range.end,replacement))
+                            },onPassage=controller::selectPassage,onClearPassage=controller::clearPassage,
+                            onParadigm={lemma,page->tasks.requestParadigm(original,direction.target,lemma,resources.inventory,page)},onCancelParadigm=controller::cancelParadigm,onRead={readPanel(direction.activeSide,it)})
                         if(attachmentWaiting){
                             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                                 Text("Prepare recognition for ${attachment?.fileName}",modifier=Modifier.weight(1f),style=HearthType.small)
@@ -394,6 +437,17 @@ internal fun rememberTranslationWorkspace(controller:DesktopWorkspaceController,
             val language=resourceLanguage ?: direction.language(side);val other=direction.language(1-side)
             val scopedPreferences=listOf(language to other,other to language).mapNotNull{(a,b)->preferredModels[modelKey(ModelCapability.TRANSLATION,a,b)]?.let{(a to b) to it}}.toMap()
             WorkspaceLanguageResources(language,other,resources,resourceCapability,preferences=scopedPreferences,onAcceptSyntax=models::acceptSyntaxLicense,
+                initialBundle=resourceBundle,acceptedSyntax=models.library.downloads.state.value.acceptedSyntaxLicenses,
+                onPrepareBundle={approved,licenses->scope.launch{
+                    try{withContext(Dispatchers.IO){
+                        licenses.forEach(models::acceptSyntaxLicense)
+                        models.prepareLanguage(resources,approved)
+                    }}catch(e:CancellationException){throw e}catch(e:Exception){failure(e.message?:e.toString())}
+                }},
+                onImportResource={model->
+                    val extensions=when(model.adapter){"udpipe-1.4"->listOf("udpipe");"llama-instruct-qwen3"->listOf("gguf");else->listOf("gz")}
+                    chooseFile(null,"Import "+model.label,extensions)?.let{models.importLanguageResource(model.id,it)}
+                },onRemoveResource={id->models.removeLanguageResource(id,controller::exclusiveLanguageResources)},
                 onAutomatic={prefer(ModelCapability.TRANSLATION,language,other,"");prefer(ModelCapability.TRANSLATION,other,language,"")
                     submittedTask=null;controller.clearTranslation()},
                 onChoose={capability,model->

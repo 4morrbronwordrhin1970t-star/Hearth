@@ -30,6 +30,7 @@ object DesktopCapabilityInventory {
                 sourceBytes=it.sourceBytes,ranges=it.ranges)
         })
         return ModelProvenance(card.source.takeIf{it.isNotBlank()},card.license.takeIf{it.isNotBlank()},
+            revision=pins.mapNotNull{it.revision}.distinct().sorted().joinToString("+").takeIf{it.isNotBlank()},
             pins=pins,compatiblePlatforms=card.platforms.orEmpty(),
             installation=ModelInstallContract(card.localModule?.adapter ?: card.engineId,
                 manifestName=if(card.localModule!=null)"hearth-translation.json" else if(card.engineId=="setup-package")"hearth-plugin.json" else null,
@@ -48,28 +49,12 @@ object DesktopCapabilityInventory {
         val ready=linkedSetOf<Pair<ModelCapability,String>>()
         val result=linkedMapOf<Pair<ModelCapability,String>,ModelDescriptor>()
         for(card in catalog){
-            if(card.id==UnderstandingResource.id){
-                val model=UnderstandingResource.descriptor(understandingRuntimeAvailable)
-                val key=model.capability to model.id
-                if(verified[card.id]?.let{it.engineId==model.adapter && it.modelId==card.id && it.modelPath.isNotBlank()}==true)ready+=key
-                result[key]=model
-                continue
-            }
-            if(card.family=="language-syntax"){
-                val pack=checkNotNull(SyntaxResourceCatalog.find(card.id))
-                val model=pack.descriptor(syntaxRuntimeAvailable)
-                val key=model.capability to model.id
-                if(verified[card.id]?.let{it.engineId==model.adapter && it.modelId==card.id && it.modelPath.isNotBlank()}==true)ready+=key
-                result[key]=model
-                continue
-            }
-            if(card.family=="language-data"){
-                val pack=checkNotNull(LanguageResourceCatalog.find(card.id))
-                val installed=verified[card.id]?.let{it.engineId==card.engineId && it.modelId==card.id && it.modelPath.isNotBlank()}==true
-                for(model in pack.descriptors()){
+            val binding=DesktopLanguageResourceFormats.find(card.id)
+            if(binding!=null){
+                for(model in binding.descriptors(syntaxRuntimeAvailable,understandingRuntimeAvailable)){
                     val key=model.capability to model.id
-                    if(installed)ready+=key
-                    result[key]=model.copy(runtimeAvailable=DesktopLanguageDatabase.available())
+                    if(verified[card.id]?.let{it.engineId==model.adapter && it.modelId==card.id && it.modelPath.isNotBlank()}==true)ready+=key
+                    result[key]=model
                 }
                 continue
             }
@@ -118,6 +103,6 @@ object DesktopCapabilityInventory {
             if(id in installedAssets)AssetState(id,AssetPhase.PRESENT,cards[id]?.bytes?:0,cards[id]?.bytes?:0)
             else transfers[id] ?: AssetState(id,AssetPhase.ABSENT,total=cards[id]?.bytes?:0)
         }
-        return ResourceInventory(CapabilityRegistry(descriptors),ready,states)
+        return ResourceInventory(CapabilityRegistry(descriptors,LanguageResourceCatalog.requirements,CatalogResourceVersions.relations(descriptors)),ready,states)
     }
 }

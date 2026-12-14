@@ -12,7 +12,7 @@ internal object AndroidWorkspaceAdapters {
     fun inventories(context:Context)=ResourceManager.get(context.applicationContext).state.mapNotNull{
         it.snapshot?.inventory?.takeIf{_->it.error==null}
     }
-    suspend fun ports(context:Context,subject:WorkspaceSubject):WorkspacePorts {
+    suspend fun ports(context:Context,subject:WorkspaceSubject,owner:AndroidUnderstandingTasks.Owner):WorkspacePorts {
         val manager=ResourceManager.get(context.applicationContext)
         val plan=WorkspaceResourcePlan(manager.read().inventory,subject,UnderstandingModelCatalog.qwen.id)
         val lexical=plan.installedLexical.toList()
@@ -22,7 +22,11 @@ internal object AndroidWorkspaceAdapters {
             openLexicon=if(lexical.isNotEmpty()){language->manager.openLexicon(language,lexical)}else null,
             syntax=if(syntax.isNotEmpty()){content->manager.analyzeSyntax(content,syntax)
                 ?:error("Selected syntax resource is no longer available")}else null,
-            explain=understanding?.let{id->{evidence->AndroidUnderstandingTasks.explain(context,evidence,subject.target,id)}},
+            explain=understanding?.let{id->{evidence->owner.explain(evidence,subject.target,id)}},
+            openIndependent={kind,language->
+                plan.installedFor(kind).takeIf{it.isNotEmpty()}?.let{manager.openLexicon(language,it.toList())}
+            },
+            independentSyntax=plan.installedFor(WorkspaceTaskKind.SYNTAX).takeIf{it.isNotEmpty()}?.let{ids->{content->manager.analyzeSyntax(content,ids.toList())}},
             resources=plan
         )
     }

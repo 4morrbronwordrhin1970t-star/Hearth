@@ -148,6 +148,13 @@ internal fun LanguageResourceSections(
     val zh=context.resources.configuration.locales[0].language=="zh"
     fun t(a:String,b:String)=if(zh)a else b
     var section by remember(language,other,initialSection){mutableStateOf(initialSection)}
+    var prepareBundle by remember(language,other){mutableStateOf(false)}
+    Button(onClick={prepareBundle=true},modifier=Modifier.fillMaxWidth()){
+        Text(t("選擇並安裝資源","Prepare language resources"))
+    }
+    if(prepareBundle)LanguageBundlePreparation(language,other,preferences,{prepareBundle=false},onDownloads,initialCapabilities=emptySet(),stayInWorkspace=false)
+    ResourceVersionUpdates(language,onDownloads)
+    InstalledResourceRemoval(language)
     @Composable fun sectionRow(key:String,title:String,content:@Composable ()->Unit){
         TextButton(onClick={section=if(section==key)null else key},modifier=Modifier.fillMaxWidth()){
             Text(title,Modifier.weight(1f));Text(if(section==key)"−" else "+")
@@ -166,8 +173,10 @@ internal fun LanguageResourceSections(
             else CompactOcrResources(language,selectedOcr,onOcr)
         }
     }
-    sectionRow("dictionary",t("詞典","Dictionary")){LexiconResources(language)}
-    sectionRow("analysis",t("文字分析","Text analysis")){LexiconResources(language,true)}
+    sectionRow("dictionary",t("詞典與音標","Dictionary and pronunciation")){LexiconResources(language)}
+    sectionRow("spelling",t("拼寫","Spelling")){LexiconResourcesForCapability(language,com.sal7one.hearth.core.registry.ModelCapability.SPELLING)}
+    sectionRow("morphology",t("詞形","Word forms")){LexiconResourcesForCapability(language,com.sal7one.hearth.core.registry.ModelCapability.MORPHOLOGY)}
+    sectionRow("analysis",t("句法","Syntax")){LexiconResourcesForCapability(language,com.sal7one.hearth.core.registry.ModelCapability.SYNTAX)}
     if(localAllowed)sectionRow("understanding",t("語言理解","Language understanding")){UnderstandingResources(language,other)}
     sectionRow("voice",t("朗讀語音","Read-aloud voice")){CompactVoiceResources(language)}
 }

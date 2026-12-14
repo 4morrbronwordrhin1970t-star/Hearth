@@ -103,6 +103,21 @@ extern "C" JNIEXPORT jbyteArray JNICALL HEARTH_TRANSLATION_JNI(translate)(JNIEnv
     } catch (const std::exception& e) { fail(env, e.what()); return nullptr; }
     catch (...) { fail(env, "Unknown local translation inference failure"); return nullptr; }
 }
+extern "C" JNIEXPORT jint JNICALL HEARTH_TRANSLATION_JNI(documentBudgetProtocolVersion)(JNIEnv*, jobject) {
+    return 1;
+}
+extern "C" JNIEXPORT jintArray JNICALL HEARTH_TRANSLATION_JNI(measurePrompt)(JNIEnv* env, jobject, jlong id, jbyteArray prompt, jbyteArray source) {
+    try {
+        auto model = models.acquire(id);
+        if (!model) throw std::invalid_argument("Translation model is closed");
+        const auto budget = model->measurePrompt(bytes(env, prompt), bytes(env, source));
+        const jint values[] = {budget[0], budget[1], budget[2], budget[3]};
+        auto result = env->NewIntArray(4);
+        if (result) env->SetIntArrayRegion(result, 0, 4, values);
+        return result;
+    } catch (const std::exception& e) { fail(env, e.what()); return nullptr; }
+    catch (...) { fail(env, "Unknown local translation token measurement failure"); return nullptr; }
+}
 extern "C" JNIEXPORT void JNICALL HEARTH_TRANSLATION_JNI(cancel)(JNIEnv*, jobject, jlong id) {
     auto model = models.acquire(id); if (model) model->cancelled.store(true);
 }

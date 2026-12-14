@@ -2,7 +2,7 @@
   {
     "id": "workspace",
     "title": "雙向翻譯工作區",
-    "action": "任一面板輸入或修改文字，另一面板顯示翻譯；交換語言保留原文。",
+    "action": "在任一面板輸入。單詞和短語優先顯示詞義與讀音，句子和文章優先顯示譯文。缺少翻譯資源時保留原文，點選後才開啟準備頁。 全文翻譯執行中可取消，保留原文及已選片段，再次翻譯需明確操作。 全文翻譯執行期間可繼續獨立詞庫查詢，不另啟動互相競爭的原生推理。",
     "android": [
       "TypedTranslateScreen.kt",
       "TranslationWorkspacePanel.kt",
@@ -12,7 +12,11 @@
       "InstalledOfflineTranslator.kt",
       "WorkspaceInput.kt",
       "WorkspaceDirection.kt",
-      "TypedTranslationPreferences.kt"
+      "TypedTranslationPreferences.kt",
+      "WorkspaceLexicon.kt",
+      "ProductFlowOwners.kt",
+      "LanguageWorkspace.kt",
+      "WorkspaceResourcePlan.kt"
     ],
     "desktop": [
       "TranslationWorkspaceBinding.kt",
@@ -23,8 +27,23 @@
       "DesktopLanguageResources.kt",
       "DesktopEngines.kt",
       "WorkspaceTask.kt",
-      "WorkspaceInput.kt"
-    ]
+      "WorkspaceInput.kt",
+      "WorkspaceLanguageResults.kt",
+      "LanguageWorkspace.kt",
+      "WorkspaceResourcePlan.kt"
+    ],
+    "bindings": {
+      "TypedTranslationController.kt": [
+        "submit",
+        "cancelTranslation"
+      ],
+      "TranslationWorkspaceBinding.kt": [
+        "rememberTranslationWorkspace"
+      ],
+      "LanguageWorkspace.kt": [
+        "beginTranslation"
+      ]
+    }
   },
   {
     "id": "recognition",
@@ -45,8 +64,20 @@
       "DesktopWorkspaceController.kt",
       "DesktopAudio.kt",
       "HearthPipeline.kt",
-      "DesktopEngines.kt"
-    ]
+      "DesktopEngines.kt",
+      "DesktopWorkspaceTasks.kt"
+    ],
+    "bindings": {
+      "TypedTranslateScreen.kt": [
+        "startMic"
+      ],
+      "WorkspaceSpeechRoutes.kt": [
+        "resolve"
+      ],
+      "DesktopWorkspaceTasks.kt": [
+        "microphone"
+      ]
+    }
   },
   {
     "id": "voice",
@@ -65,8 +96,17 @@
       "DesktopLanguageCapabilities.kt",
       "DesktopWorkspaceController.kt",
       "HearthPipeline.kt",
-      "DesktopEngines.kt"
-    ]
+      "DesktopEngines.kt",
+      "DesktopWorkspaceTasks.kt"
+    ],
+    "bindings": {
+      "VoiceSettings.kt": [
+        "choiceForLanguage"
+      ],
+      "DesktopWorkspaceTasks.kt": [
+        "read"
+      ]
+    }
   },
   {
     "id": "face",
@@ -87,7 +127,15 @@
       "HearthDesktopRoot.kt",
       "HearthPipeline.kt"
     ],
-    "desktopNote": "桌面雙向面板支援翻轉、交替輸入及本次對話記錄；不是多人聲紋辨識。"
+    "desktopNote": "桌面雙向面板支援翻轉、交替輸入及本次對話記錄；不是多人聲紋辨識。",
+    "bindings": {
+      "ConversationScreen.kt": [
+        "ConversationScreen"
+      ],
+      "TranslationWorkspacePanel.kt": [
+        "TranslationWorkspacePanel"
+      ]
+    }
   },
   {
     "id": "image",
@@ -115,12 +163,23 @@
       "WorkspaceLanguageResources.kt",
       "HearthPipeline.kt"
     ],
-    "desktopNote": "面板相機拍照及圖片匯入走同一辨識任務；Windows / macOS 原生相機實作已接入，尚未實機執行。"
+    "desktopNote": "面板相機拍照及圖片匯入走同一辨識任務；Windows / macOS 原生相機實作已接入，尚未實機執行。",
+    "bindings": {
+      "CameraTranslateScreen.kt": [
+        "recognizePhoto"
+      ],
+      "CameraOcrController.kt": [
+        "start"
+      ],
+      "ReadingScreen.kt": [
+        "ReadingScreen"
+      ]
+    }
   },
   {
     "id": "files",
     "title": "檔案任務",
-    "action": "文字直接讀入；其他支援格式走原生／外部提供者任務，可將文字結果回填。",
+    "action": "文字直接讀入；其他支援格式走原生／外部提供者任務，可將文字結果回填。 辨識無文字或翻譯返回空白時標記對應階段失敗；重試僅執行未完成階段，保留已完成文字。",
     "android": [
       "TypedTranslateScreen.kt",
       "OfflineExtensionsPanel.kt",
@@ -139,7 +198,19 @@
       "OfflineTaskService.kt",
       "DesktopMediaDecoder.kt",
       "HearthPipeline.kt"
-    ]
+    ],
+    "bindings": {
+      "AndroidOfflineProviders.kt": [
+        "recognizeFile"
+      ],
+      "DesktopWorkspaceInputs.kt": [
+        "text"
+      ],
+      "OfflineTaskService.kt": [
+        "recognizeFile",
+        "run"
+      ]
+    }
   },
   {
     "id": "captions",
@@ -159,7 +230,18 @@
       "DesktopWorkspaceController.kt",
       "HearthPipeline.kt",
       "DesktopEngines.kt"
-    ]
+    ],
+    "bindings": {
+      "CaptionHome.kt": [
+        "startSession"
+      ],
+      "CaptionCaptureService.kt": [
+        "startForegroundCapture"
+      ],
+      "CaptionsScreen.kt": [
+        "CaptionsScreen"
+      ]
+    }
   },
   {
     "id": "screen",
@@ -180,7 +262,15 @@
       "DesktopReadingService.kt",
       "DesktopScreenCapture.kt",
       "HearthPipeline.kt"
-    ]
+    ],
+    "bindings": {
+      "ReadingOverlayService.kt": [
+        "prepareSession"
+      ],
+      "DesktopReadingController.kt": [
+        "readFrame"
+      ]
+    }
   },
   {
     "id": "language",
@@ -189,7 +279,7 @@
     "android": [
       "TranslationModelRegistry.kt",
       "TranslationLanguageSetup.kt",
-      "LanguagePreparation.kt",
+      "app/src/main/java/com/sal7one/transiber/ui/resources/LanguagePreparation.kt",
       "TranslationLanguagePlan.kt",
       "OfflineTranslationRoutes.kt",
       "ResourceManager.kt",
@@ -213,12 +303,20 @@
       "WorkspaceLanguageResources.kt",
       "ResourceCoordinator.kt",
       "WorkspaceDirection.kt"
-    ]
+    ],
+    "bindings": {
+      "TranslationLanguageSetup.kt": [
+        "plan"
+      ],
+      "DesktopLanguageResources.kt": [
+        "prepareLanguage"
+      ]
+    }
   },
   {
     "id": "resources",
     "title": "資源與批次下載",
-    "action": "共同清點模型、下載狀態及安裝狀態，按所選語言合併資產並預算空間。",
+    "action": "選語言和能力，先看釋義語言、授權與容量，再確認安裝。自動選詞典先匹配釋義語言，並補充已內建的讀音版。批次準備、更新與單語言準備共用資源規劃；內建檔先驗證安裝，缺少的遠端檔案去重後進入下載佇列。 查詞與分析不要求生成式模型；AI 解釋單獨選擇並顯示模型名稱。 已完成的確定性查詢按實際資源身份變更刷新，保留原文、選區與譯文；不自動重跑生成式解釋。",
     "android": [
       "ModelsScreen.kt",
       "CompactResourceLibrary.kt",
@@ -229,7 +327,15 @@
       "FileDownloads.kt",
       "DownloadService.kt",
       "DownloadsScreen.kt",
-      "LocalModuleArchive.kt"
+      "LocalModuleArchive.kt",
+      "LanguageBundlePreparation.kt",
+      "CompactResourceChoices.kt",
+      "LexiconResources.kt",
+      "CompactDownloadQueue.kt",
+      "ResourceCoordinator.kt",
+      "LanguagePreparationPlanner.kt",
+      "ResourceVersionUpdates.kt",
+      "WorkspaceResourcePlan.kt"
     ],
     "desktop": [
       "ModelsScreen.kt",
@@ -241,25 +347,72 @@
       "LanguageResourceBrowser.kt",
       "DesktopCapabilityInventory.kt",
       "ResourceInventory.kt",
-      "WorkspaceLanguageResources.kt"
-    ]
+      "WorkspaceLanguageResources.kt",
+      "ResourceCoordinator.kt",
+      "LanguagePreparationPlanner.kt",
+      "WorkspaceResourcePlan.kt"
+    ],
+    "bindings": {
+      "LanguageBundlePreparation.kt": [
+        "LanguageBundlePreparation"
+      ],
+      "ResourceManager.kt": [
+        "installLanguage",
+        "installBundledLanguageResource",
+        "prepareModels",
+        "enqueuePreparedModels",
+        "prepareLanguage"
+      ],
+      "DesktopModelLibrary.kt": [
+        "download"
+      ],
+      "LanguagePreparationPlanner.kt": [
+        "prepareLanguage"
+      ],
+      "CompactDownloadQueue.kt": [
+        "CompactDownloadQueue"
+      ],
+      "FileDownloads.kt": [
+        "clearCompleted",
+        "remove"
+      ],
+      "WorkspaceResourcePlan.kt": [
+        "evidenceResources",
+        "changedEvidenceKeys"
+      ]
+    }
   },
   {
     "id": "settings",
     "title": "設定與進階管理",
-    "action": "主入口只有翻譯與設定，語言資源、下載、外觀及原有進階設定由此進入。",
+    "action": "手機保留翻譯和設定兩個入口。設定按語言與模型、下載、應用程式分組。管理頁多選跨篩選保留，移除操作確認範圍。下載佇列顯示進度與速度。清除已完成記錄會保留檔案，移除下載會刪除所選下載檔，兩者都保留已安裝模型。",
     "android": [
       "MainActivity.kt",
       "AppNavigation.kt",
       "settings_screen.kt",
-      "SettingsDirectory.kt"
+      "SettingsDirectory.kt",
+      "settings_common.kt",
+      "CompactResourceLibrary.kt",
+      "CompactDownloadQueue.kt"
     ],
     "desktop": [
       "HearthDesktopRoot.kt",
       "TopBar.kt",
       "AppearanceScreen.kt",
-      "SettingsShell.kt"
-    ]
+      "SettingsShell.kt",
+      "WorkspaceLanguageResources.kt"
+    ],
+    "bindings": {
+      "SettingsDirectory.kt": [
+        "settingsSearchMatches"
+      ],
+      "AppNavigation.kt": [
+        "openSettingsRoot"
+      ],
+      "HearthDesktopRoot.kt": [
+        "navigate"
+      ]
+    }
   },
   {
     "id": "theme",
@@ -274,7 +427,18 @@
       "HearthTheme.kt",
       "TranslationWorkspacePanel.kt",
       "AppearanceScreen.kt"
-    ]
+    ],
+    "bindings": {
+      "AppDesign.kt": [
+        "HearthTheme"
+      ],
+      "FeatureBackdrop.kt": [
+        "glassPanel"
+      ],
+      "HearthTheme.kt": [
+        "HearthTheme"
+      ]
+    }
   },
   {
     "id": "history",
@@ -290,7 +454,15 @@
       "CaptionsScreen.kt",
       "DesktopWorkspaceController.kt"
     ],
-    "desktopNote": "此處為桌面目前的字幕工作階段；不是手機歷史與效能測試的完整桌面移植。"
+    "desktopNote": "此處為桌面目前的字幕工作階段；不是手機歷史與效能測試的完整桌面移植。",
+    "bindings": {
+      "CaptionHistoryRepository.kt": [
+        "session"
+      ],
+      "CaptionsScreen.kt": [
+        "CaptionsScreen"
+      ]
+    }
   },
   {
     "id": "integration",
@@ -307,6 +479,248 @@
       "DesktopIntegrationServer.kt",
       "DesktopOfflineProviders.kt",
       "OfflineTaskService.kt"
-    ]
+    ],
+    "bindings": {
+      "OfflineExtensionsPanel.kt": [
+        "OfflineExtensionsPanel"
+      ],
+      "DesktopIntegrationServer.kt": [
+        "start"
+      ]
+    }
+  },
+  {
+    "id": "selection",
+    "title": "選取、返回與局部翻譯",
+    "android": [
+      "TypedTranslateScreen.kt",
+      "TranslationWorkspacePanel.kt",
+      "WorkspaceLexicon.kt",
+      "TypedTranslationController.kt",
+      "WorkspaceSelection.kt",
+      "WorkspaceOperationKey.kt",
+      "LanguageWorkspace.kt"
+    ],
+    "desktop": [
+      "TranslationWorkspaceBinding.kt",
+      "WorkspaceLanguageResults.kt",
+      "DesktopWorkspaceController.kt",
+      "WorkspaceSelection.kt",
+      "WorkspaceOperationKey.kt",
+      "LanguageWorkspace.kt"
+    ],
+    "action": "選取原文後分析、朗讀、翻譯或回到最近片段。父片段中的已對齊詞元提供選區證據，相同文字按位置區分，局部結果保留全文譯文。修改原文後舊請求失效。",
+    "bindings": {
+      "TypedTranslationController.kt": [
+        "requestSelectionTranslation"
+      ],
+      "DesktopWorkspaceController.kt": [
+        "selectionTranslation"
+      ],
+      "WorkspaceSelection.kt": [
+        "recent",
+        "occurrence",
+        "evidence"
+      ],
+      "LanguageWorkspace.kt": [
+        "selectPassage",
+        "cancelPending"
+      ]
+    }
+  },
+  {
+    "id": "lexical",
+    "title": "詞典、音標、拼寫與詞形",
+    "android": [
+      "WorkspaceLexicon.kt",
+      "TypedTranslationController.kt",
+      "LexiconStore.kt",
+      "DictionaryTask.kt",
+      "LexicalPronunciation.kt",
+      "SpellingTask.kt",
+      "MorphologyTask.kt",
+      "LanguageDatabaseReader.kt",
+      "LanguageUnderstandingTask.kt",
+      "LanguageWorkspace.kt"
+    ],
+    "desktop": [
+      "WorkspaceLanguageResults.kt",
+      "DesktopWorkspaceTasks.kt",
+      "DesktopWorkspaceController.kt",
+      "DictionaryTask.kt",
+      "LexicalPronunciation.kt",
+      "SpellingTask.kt",
+      "MorphologyTask.kt",
+      "LanguageDatabaseReader.kt",
+      "LanguageUnderstandingTask.kt",
+      "LanguageWorkspace.kt"
+    ],
+    "action": "查詞優先顯示參考語言的釋義。相同詞形與相容詞性的真實音標可合併，保留地區讀法及來源；詞性歧義、原形和當前讀音分開。拼寫候選可替換當前範圍，詞形表按原形翻頁。 句法推測原形僅供原句查詞，不算詞形收錄或拼寫正確證據；詞形保留實際來源。舊詞庫只在來源表明另一原形且同詞性原形具有完全相同范式表時排除重複反向索引，保留直接詞條。 詞形資源依實測原形覆蓋排序，拼寫候選保留詞庫真實大小寫。 先顯示有真實釋義的詞條；例句可完整展開，原形朗讀明確標示，逐詞釋義使用相同參考語言投影。 原文選詞的綜合查詞沿用相同原句原形證據，不把句法推測算成詞庫收錄；等待查詞資源的意圖可取消。 組合查詞只執行已安裝的獨立能力；詞典、詞形與拼寫各自記錄成功及失敗，部分完成不吞掉其他成功結果。",
+    "bindings": {
+      "WorkspaceLexicon.kt": [
+        "WorkspacePronunciation"
+      ],
+      "WorkspaceLanguageResults.kt": [
+        "WorkspacePronunciation"
+      ],
+      "DictionaryTask.kt": [
+        "lookup"
+      ],
+      "SpellingTask.kt": [
+        "assess"
+      ],
+      "MorphologyTask.kt": [
+        "paradigm"
+      ],
+      "LexicalPronunciation.kt": [
+        "dictionaryReading",
+        "pronunciationGroups",
+        "dictionaryEntries"
+      ],
+      "LanguageDatabaseReader.kt": [
+        "lookup",
+        "ownsFormTable",
+        "formBatch"
+      ],
+      "LanguageUnderstandingTask.kt": [
+        "definitionTexts",
+        "previewDefinition",
+        "executeAvailable"
+      ],
+      "LanguageWorkspace.kt": [
+        "lexicalResult",
+        "withinCurrentLimits"
+      ]
+    }
+  },
+  {
+    "id": "syntax",
+    "title": "逐詞與句法分析",
+    "android": [
+      "WorkspaceLexicon.kt",
+      "SyntaxModelStore.kt",
+      "SyntaxTask.kt",
+      "SyntaxAlignment.kt",
+      "EwtPluralEvidence.kt",
+      "LexicalTextAnalysis.kt",
+      "SyntaxAnalysis.kt",
+      "WorkspaceSelection.kt",
+      "LanguageWorkspace.kt",
+      "WorkspaceResourcePlan.kt"
+    ],
+    "desktop": [
+      "WorkspaceLanguageResults.kt",
+      "DesktopUdpipe.kt",
+      "SyntaxTask.kt",
+      "SyntaxAlignment.kt",
+      "EwtPluralEvidence.kt",
+      "LexicalTextAnalysis.kt",
+      "SyntaxAnalysis.kt",
+      "WorkspaceSelection.kt",
+      "LanguageWorkspace.kt",
+      "WorkspaceResourcePlan.kt"
+    ],
+    "action": "點選有原文位置的句法詞元回查該處，保留父片段中的詞性、原形、依存關係與來源；相同文字不同位置分開。多詞合併表面形式只選取實際對齊範圍，不猜測子詞位置。英語複數名詞僅在模型版本、原文位置、詞性、數與原始分析均符合詞庫證據時校正原形，保留原始分析和校正來源。 組合分析只完成其中一部分時，分別顯示詞典與句法缺失資源及準備入口，不把缺資源當作詞庫未收錄。",
+    "bindings": {
+      "WorkspaceLexicon.kt": [
+        "WorkspaceSyntax"
+      ],
+      "WorkspaceLanguageResults.kt": [
+        "WorkspaceSyntax"
+      ],
+      "DesktopUdpipe.kt": [
+        "analyze"
+      ],
+      "SyntaxTask.kt": [
+        "execute",
+        "resolveLemmas"
+      ],
+      "WorkspaceSelection.kt": [
+        "occurrence",
+        "evidence"
+      ],
+      "LanguageWorkspace.kt": [
+        "selectPassage",
+        "execute"
+      ],
+      "SyntaxAlignment.kt": [
+        "attach"
+      ],
+      "WorkspaceResourcePlan.kt": [
+        "analysisComponents"
+      ]
+    }
+  },
+  {
+    "id": "understanding",
+    "title": "深入理解",
+    "android": [
+      "WorkspaceLexicon.kt",
+      "AndroidUnderstandingTasks.kt",
+      "UnderstandingPrompt.kt",
+      "UnderstandingOutput.kt",
+      "UnderstandingTask.kt",
+      "LanguageWorkspace.kt"
+    ],
+    "desktop": [
+      "WorkspaceLanguageResults.kt",
+      "DesktopEngines.kt",
+      "UnderstandingPrompt.kt",
+      "UnderstandingOutput.kt",
+      "UnderstandingTask.kt",
+      "LanguageWorkspace.kt"
+    ],
+    "action": "主動要求解釋，按當前範圍引用上下文與已有證據。分項展示含義、語法、語氣及其他表達。 僅依使用者明確操作啟動 AI 解釋，不替代字典、讀音、拼寫或詞形的來源資料。 提示詞包含已取得的目標語釋義及有準確原文位置的逐詞詞典證據，不把未分義譯詞當作詞義。 參考詞典、分析或譯文改變時保留原生成結果並提示可重新生成，不自動調用生成模型。 Android 理解模型由既有工作區的原生准入與 EngineLifecycle 管理，同配置重用，切換、失敗、取消、離開及採集交接時釋放。",
+    "bindings": {
+      "AndroidUnderstandingTasks.kt": [
+        "explain",
+        "release"
+      ],
+      "WorkspaceLanguageResults.kt": [
+        "WorkspaceLanguageResults"
+      ],
+      "UnderstandingPrompt.kt": [
+        "fit"
+      ],
+      "UnderstandingOutput.kt": [
+        "parse"
+      ],
+      "LanguageWorkspace.kt": [
+        "completedEvidence",
+        "explanationEvidenceChanged"
+      ]
+    }
+  },
+  {
+    "id": "document",
+    "title": "長文翻譯及段落",
+    "android": [
+      "TypedTranslateScreen.kt",
+      "TypedTranslationController.kt",
+      "TextTranslationChunks.kt",
+      "DocumentTranslation.kt",
+      "WorkspacePassage.kt"
+    ],
+    "desktop": [
+      "TranslationWorkspaceBinding.kt",
+      "DesktopEngines.kt",
+      "DocumentTranslation.kt",
+      "WorkspacePassage.kt"
+    ],
+    "action": "切換段落與子片段，保留全文。按運行庫能力計量提示、保留輸出預算並傳遞雙語上下文和術語。 原生路徑回報當前翻譯階段的已完成／總段數；段落失敗保留位置及原始原因，不發布不完整譯文。",
+    "bindings": {
+      "TextTranslationChunks.kt": [
+        "translateDocument"
+      ],
+      "TranslationWorkspaceBinding.kt": [
+        "rememberTranslationWorkspace"
+      ],
+      "WorkspacePassage.kt": [
+        "split"
+      ],
+      "DocumentTranslation.kt": [
+        "translateMeasured"
+      ]
+    }
   }
 ]

@@ -3,6 +3,19 @@ package com.sal7one.hearth.desktop
 import com.sal7one.hearth.desktop.features.workspace.DesktopWorkspaceController
 
 import com.sal7one.hearth.core.*
+import com.sal7one.hearth.core.workspace.WorkspaceAvailability
+import com.sal7one.hearth.core.workspace.WorkspaceResourceStatus
+import com.sal7one.hearth.core.workspace.WorkspaceOperationOptions
+import com.sal7one.hearth.core.workspace.WorkspaceSubject
+import com.sal7one.hearth.core.workspace.WorkspacePassage
+import com.sal7one.hearth.core.workspace.WorkspaceTaskKind
+import com.sal7one.hearth.core.tasks.*
+import com.sal7one.hearth.core.registry.*
+import com.sal7one.hearth.core.resources.ResourceInventory
+import com.sal7one.hearth.core.workspace.WorkspaceResourcePlan
+import com.sal7one.hearth.core.workspace.WorkspacePorts
+import com.sal7one.hearth.core.workspace.WorkspacePhase
+import com.sal7one.hearth.core.workspace.explanationEvidenceChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
@@ -182,6 +195,89 @@ class DesktopWorkspaceControllerTest {
         assertEquals(original, controller.state.value.sessionConfig)
         pipeline.session.releaseCancellation.complete(Unit)
         controller.close()
+    }
+
+    @Test fun selectionUsesVerifiedRouteAndNeverOverwritesFullTranslation()=runTest {
+        val pipeline=FakePipeline()
+        val controller=controller(pipeline)
+        val original=LanguageContent("id","bank near bank","en",ContentOrigin.TYPED)
+        val subject=WorkspaceSubject(original,"fr")
+        val options=WorkspaceOperationOptions(modelId="test")
+        val cfg=PipelineConfig(sourceLanguage="en",targetLanguage="fr",translation=EngineSelection("local","test"))
+        val ready=WorkspaceAvailability(WorkspaceResourceStatus.READY)
+        val first=WorkspacePassage(0,4)
+        controller.bindContent(original,"fr")
+        controller.selectPassage(first)
+        controller.selectionTranslation(subject,options,WorkspaceAvailability(WorkspaceResourceStatus.NEEDS_RESOURCES,setOf("test")),null)
+        controller.suspendEnrichment()
+        controller.selectPassage(WorkspacePassage(10,14))
+        controller.selectionTranslation(subject,options,ready,cfg,resume=true)
+        runCurrent()
+        assertEquals("bank",(pipeline.requests.single().input as PipelineInput.Text).text)
+        pipeline.session.state.value=PipelineSnapshot("test",PipelineStatus.COMPLETED,segments=listOf(CaptionSegment("a","bank","rive")))
+        runCurrent()
+        val state=controller.languageState.value
+        assertEquals("rive",state.operation(state.key(WorkspaceTaskKind.TRANSLATION,first).copy(options=options))?.result?.translation?.text)
+        assertNull(state.translation)
+        assertNull(state.operation(state.key(WorkspaceTaskKind.TRANSLATION,state.passage).copy(options=options)))
+        controller.close()
+    }
+
+    @Test fun changedDictionariesRefreshSelectionWithoutRerunningAiExplanation()=runTest{
+        val c=controller(FakePipeline())
+        val input=LanguageContent("doc","The first and second.","en",ContentOrigin.TYPED)
+        val subject=WorkspaceSubject(input,"zh")
+        val selection=WorkspacePassage(14,20)
+        val a=ModelDescriptor("first","First",ModelCapability.DICTIONARY,setOf("en"),"sqlite-lexicon",setOf("first"))
+        val b=a.copy(id="second",label="Second",assets=setOf("second"))
+        val ai=ModelDescriptor("explain","Explain",ModelCapability.LANGUAGE_UNDERSTANDING,setOf("en","zh"),"fixture",setOf("explain"))
+        val registry=CapabilityRegistry(listOf(a,b,ai))
+        var generations=0
+        fun ports(vararg ids:String):WorkspacePorts{
+            val installed=ids.map{ModelCapability.DICTIONARY to it}.toSet()+(ai.capability to ai.id)
+            val plan=WorkspaceResourcePlan(ResourceInventory(registry,installed,emptyMap()),subject)
+            return WorkspacePorts(resources=plan,openIndependent={_,_->object:LexiconReader{
+                override suspend fun lookup(language:String,word:String)=plan.installedFor(WorkspaceTaskKind.DICTIONARY).sorted().map{id->
+                    LexicalHit(LexicalEntry(id,word,language,"noun","{}",LexiconSource(id,"1","test","zh"),
+                        senses=listOf(LexicalSense(listOf(id)))),LexicalMatch.EXACT,word)
+                }
+                override suspend fun candidates(language:String,word:String)=emptyList<SpellingCandidate>()
+                override fun close()=Unit
+            }},explain={generations++;LanguageExplanation("existing explanation",source="fixture")})
+        }
+        try{
+            c.bindContent(input,"zh")
+            c.refreshContentResources(ports(a.id))
+            c.selectPassage(selection)
+            c.requestContentOperation(WorkspaceTaskKind.DICTIONARY,WorkspaceAvailability(WorkspaceResourceStatus.READY),ports(a.id))
+            runCurrent()
+            assertEquals(listOf("first"),c.languageState.value[WorkspaceTaskKind.DICTIONARY]?.result?.hits?.map{it.entry.id})
+            c.requestContentOperation(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING,WorkspaceAvailability(WorkspaceResourceStatus.READY),ports(a.id))
+            runCurrent()
+            assertEquals(1,generations)
+            assertFalse(c.languageState.value.explanationEvidenceChanged())
+            c.suspendEnrichment()
+            c.refreshContentResources(ports(a.id,b.id))
+            runCurrent()
+            assertEquals(listOf("first","second"),c.languageState.value[WorkspaceTaskKind.DICTIONARY]?.result?.hits?.map{it.entry.id})
+            assertEquals(selection,c.languageState.value.passage)
+            assertEquals("existing explanation",c.languageState.value[WorkspaceTaskKind.LANGUAGE_UNDERSTANDING]?.result?.structuredExplanation?.meaning)
+            assertEquals(1,generations)
+            assertTrue(c.languageState.value.explanationEvidenceChanged())
+            c.refreshContentResources(ports())
+            runCurrent()
+            assertEquals(WorkspacePhase.NEEDS_RESOURCES,c.languageState.value[WorkspaceTaskKind.DICTIONARY]?.phase)
+            assertNull(c.languageState.value[WorkspaceTaskKind.DICTIONARY]?.result)
+            c.refreshContentResources(ports(b.id))
+            runCurrent()
+            assertEquals(listOf("second"),c.languageState.value[WorkspaceTaskKind.DICTIONARY]?.result?.hits?.map{it.entry.id})
+            assertEquals(1,generations)
+            assertTrue(c.languageState.value.explanationEvidenceChanged())
+            c.requestContentOperation(WorkspaceTaskKind.LANGUAGE_UNDERSTANDING,WorkspaceAvailability(WorkspaceResourceStatus.READY),ports(b.id))
+            runCurrent()
+            assertEquals(2,generations)
+            assertFalse(c.languageState.value.explanationEvidenceChanged())
+        }finally{c.close()}
     }
 
     private fun TestScope.controller(

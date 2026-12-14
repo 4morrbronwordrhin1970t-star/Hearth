@@ -31,7 +31,7 @@ internal class InstalledOfflineTranslator(
     private val documentMode:Boolean=false,
     private val documentOptions:com.sal7one.hearth.core.tasks.DocumentTranslationOptions=com.sal7one.hearth.core.tasks.DocumentTranslationOptions(),
     private val openModel: (String) -> CancellableTextTranslator,
-) : CancellableTextTranslator {
+) : ProgressTextTranslator {
     private val graph = Routes.Graph(models)
     private val owner=com.sal7one.hearth.core.engines.EngineLifecycle<String,CancellableTextTranslator>(
         {openModel(it)},CancellableTextTranslator::cancel,{it.close()})
@@ -40,7 +40,9 @@ internal class InstalledOfflineTranslator(
     override val directions by lazy { graph.directions().map { TranslationDirection(it.source,it.target) }.toSet() }
 
     private val calls=Mutex()
-    override suspend fun translate(text: String, direction: TranslationDirection): String = calls.withLock {
+    override suspend fun translate(text:String,direction:TranslationDirection):String =
+        translateWithProgress(text,direction){_,_->}
+    override suspend fun translateWithProgress(text:String,direction:TranslationDirection,progress:(Int,Int)->Unit):String = calls.withLock {
         val path=resolvedPath ?: checkNotNull(graph.find(direction.source,direction.target)){"No installed offline translation route"}
         com.sal7one.hearth.core.tasks.TaskService.translatePath(
             com.sal7one.hearth.core.tasks.LanguageContent("route",text,direction.source,com.sal7one.hearth.core.tasks.ContentOrigin.PROVIDER),
@@ -50,8 +52,8 @@ internal class InstalledOfflineTranslator(
                 val leg=TranslationDirection(step.source,step.target)
                 check(leg in backend.directions) {"${step.modelId} does not support ${step.source} → ${step.target}"}
                 try {
-                    val translated=if(documentMode)TextTranslationChunks.translateDocument(backend,input,leg,documentOptions){_,_->owner.checkActive()}
-                        else TextTranslationChunks.translate(backend,input,leg){_,_->owner.checkActive()}
+                    val translated=if(documentMode)TextTranslationChunks.translateDocument(backend,input,leg,documentOptions){done,total->owner.checkActive();progress(done,total)}
+                        else TextTranslationChunks.translate(backend,input,leg){done,total->owner.checkActive();progress(done,total)}
                     content.translated(translated,step.target)
                 } catch(e: kotlinx.coroutines.CancellationException){throw e}
                 catch(e: Exception){throw IllegalStateException("${step.modelId} · ${step.source} → ${step.target}: ${e.message ?: e}",e)}

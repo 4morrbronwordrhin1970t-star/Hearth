@@ -8,6 +8,8 @@ parser.add_argument('--android',type=Path,required=True)
 parser.add_argument('--desktop',type=Path,required=True)
 parser.add_argument('--out',type=Path,required=True)
 args=parser.parse_args()
+import subprocess,sys
+subprocess.run([sys.executable,str(Path(__file__).with_name('sync-workspace.py'))],check=True)
 features=json.loads(Path(__file__).with_name('product-features.json').read_text())
 data={}
 for platform,graph in [('android',args.android),('desktop',args.desktop)]:
@@ -21,7 +23,7 @@ for platform,graph in [('android',args.android),('desktop',args.desktop)]:
     for feature in features:
         roots=[]
         for name in feature[platform]:
-            choices=names[name]
+            choices=([name] if name in files else []) if '/' in name else names[name]
             if len(choices)!=1:raise ValueError((platform,feature['id'],name,choices))
             roots.append(choices[0])
         reached=set(roots);queue=collections.deque(roots)

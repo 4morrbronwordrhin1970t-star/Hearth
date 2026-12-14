@@ -5,6 +5,9 @@ import com.sal7one.hearth.desktop.*
 import com.sal7one.hearth.core.*
 import com.sal7one.hearth.core.workspace.WorkspaceTask
 import com.sal7one.hearth.core.workspace.WorkspaceTaskKind
+import com.sal7one.hearth.core.workspace.WorkspaceOperationKey
+import com.sal7one.hearth.core.workspace.WorkspaceOperationOptions
+import com.sal7one.hearth.core.workspace.WorkspacePassage
 import com.sal7one.hearth.core.workspace.WorkspaceSubject
 import com.sal7one.hearth.core.workspace.WorkspaceTicket
 import com.sal7one.hearth.core.workspace.LanguageWorkspace
@@ -83,48 +86,111 @@ internal class DesktopWorkspaceController(
     private val languageWorkspace=LanguageWorkspace()
     val languageState=languageWorkspace.state
     private var translationTicket:WorkspaceTicket?=null
-    private val contentJobs=mutableMapOf<WorkspaceTaskKind,Job>()
-    private val contentTickets=mutableMapOf<WorkspaceTaskKind,WorkspaceTicket>()
+    private val contentJobs=mutableMapOf<WorkspaceOperationKey,Job>()
+    private val contentTickets=mutableMapOf<WorkspaceOperationKey,WorkspaceTicket>()
+    private val lastEvidenceResources=mutableMapOf<WorkspaceOperationKey,Set<String>>()
     private val contentAdmission=Mutex()
+    private val enrichmentAccess=Mutex()
+    suspend fun exclusiveLanguageResources(block:suspend ()->Unit)=enrichmentAccess.withLock{block()}
     fun bindContent(content:LanguageContent,target:String){
         if(languageState.value.subject!=WorkspaceSubject(content,target)){
             cancelContentOperations()
+            lastEvidenceResources.clear()
             languageWorkspace.bind(content,target)
         }
     }
-    fun invalidateContent(){cancelContentOperations();languageWorkspace.invalidate()}
+    fun invalidateContent(){cancelContentOperations();lastEvidenceResources.clear();languageWorkspace.invalidate()}
     private fun cancelContentOperations(){
         contentTickets.values.forEach(languageWorkspace::cancel)
         contentJobs.values.forEach{it.cancel()}
         contentTickets.clear();contentJobs.clear()
     }
-    fun cancelContentOperation(kind:WorkspaceTaskKind){
-        contentTickets.remove(kind)?.let(languageWorkspace::cancel)
-        contentJobs.remove(kind)?.cancel()
-        languageWorkspace.cancelPending(kind)
+    fun cancelContentOperation(kind:WorkspaceTaskKind)=cancelContentOperation(languageState.value.key(kind))
+    private fun cancelContentOperation(key:WorkspaceOperationKey){
+        contentTickets.remove(key)?.let(languageWorkspace::cancel)
+        contentJobs.remove(key)?.cancel()
+        languageWorkspace.cancelPending(key)
     }
     /** The platform fills these ports from its verified adapters; fixtures exercise this
      * same admission/execution path without claiming real desktop model support. */
-    fun requestContentOperation(kind:WorkspaceTaskKind,availability:WorkspaceAvailability,ports:WorkspacePorts):Job?{
-        require(kind in LanguageWorkspace.contentOperations && kind!=WorkspaceTaskKind.TRANSLATION)
+    fun selectPassage(passage:WorkspacePassage){
+        if(languageState.value.passage==passage)return
+        languageWorkspace.selectPassage(passage)
+    }
+    fun clearPassage(){languageWorkspace.clearSelection()}
+    fun cancelParadigm(lemma:String,page:Int=0){
+        val key=languageState.value.key(WorkspaceTaskKind.MORPHOLOGY)
+        cancelContentOperation(key.copy(options=key.options.copy(inflectionLemma=lemma,inflectionPage=page)))
+    }
+    fun requestParadigm(lemma:String,availability:WorkspaceAvailability,ports:WorkspacePorts,page:Int=0):Job?{
+        val key=languageState.value.key(WorkspaceTaskKind.MORPHOLOGY)
+        return requestContentOperation(key.copy(options=key.options.copy(inflectionLemma=lemma,inflectionPage=page)),availability,ports)
+    }
+    fun cancelSelectionTranslation(options:WorkspaceOperationOptions){
+        val snapshot=languageState.value
+        val range=snapshot.passage?:return
+        cancelContentOperation(snapshot.key(WorkspaceTaskKind.TRANSLATION,range).copy(options=options))
+    }
+    fun selectionTranslation(subject:WorkspaceSubject,options:WorkspaceOperationOptions,availability:WorkspaceAvailability,
+                             request:PipelineConfig?,resume:Boolean=false){
+        val snapshot=languageState.value
+        if(snapshot.subject!=subject || !owner.isActive)return
+        val keys=if(resume){
+            snapshot.scopedOperations.filter{(key,stage)->
+                if(key.kind!=WorkspaceTaskKind.TRANSLATION || key.range==null)return@filter false
+                if(key.options!=options && stage.phase in setOf(WorkspacePhase.NEEDS_RESOURCES,WorkspacePhase.RUNNING))
+                    cancelContentOperation(key)
+                key.options==options && stage.phase==WorkspacePhase.NEEDS_RESOURCES && availability.ready
+            }.keys
+        }else setOf(snapshot.key(WorkspaceTaskKind.TRANSLATION,snapshot.passage?:return).copy(options=options.frozen()))
+        for(key in keys){
+            requestContentOperation(key,availability,WorkspacePorts(translate={input,target->
+                val cfg=resolveConfig(checkNotNull(request).copy(voice=null,speech=null))
+                check(cfg.sourceLanguage==input.language && cfg.targetLanguage==target)
+                val session=pipeline.start(PipelineRequest(PipelineInput.Text(input.text,input,key.options.document),cfg))
+                try{
+                    val result=session.state.first{it.terminal}
+                    when(result.status){
+                        PipelineStatus.COMPLETED->input.translated(result.translatedText,target)
+                        PipelineStatus.CANCELLED->throw CancellationException("Selection translation cancelled")
+                        else->error(result.error?:"Selection translation failed")
+                    }
+                }finally{
+                    if(!session.state.value.terminal)withContext(NonCancellable){session.cancel()}
+                }
+            }))
+        }
+    }
+    fun requestContentOperation(kind:WorkspaceTaskKind,availability:WorkspaceAvailability,ports:WorkspacePorts):Job?=
+        requestContentOperation(languageState.value.key(kind),availability,ports)
+    private fun requestContentOperation(key:WorkspaceOperationKey,availability:WorkspaceAvailability,ports:WorkspacePorts):Job?{
+        val kind=key.kind
+        require(kind in LanguageWorkspace.contentOperations && (kind!=WorkspaceTaskKind.TRANSLATION || key.range!=null))
         if(!owner.isActive)return null
-        val subject=languageState.value.subject ?: return null
-        if(!WorkspaceOperationPolicy.allowed(subject,kind))return null
-        cancelContentOperation(kind)
-        val ticket=languageWorkspace.begin(kind)
+        val snapshot=languageState.value
+        val subject=snapshot.subject ?: return null
+        if(key.contentVersion!=snapshot.contentVersion)return null
+        val scoped=subject.copy(original=subject.original.copy(text=key.range?.text(subject.original.text)?:subject.original.text))
+        if(!WorkspaceOperationPolicy.allowed(scoped,kind))return null
+        if(subject.kind==com.sal7one.hearth.core.tasks.LanguageInputKind.LONG_TEXT && key.range==null)return null
+        cancelContentOperation(key)
+        val ticket=languageWorkspace.begin(key)
+        ports.resources?.evidenceResources(kind)?.let{lastEvidenceResources[key]=it}
         if(!languageWorkspace.admit(ticket,availability))return null
-        contentTickets[kind]=ticket
+        contentTickets[key]=ticket
         val job=scope.launch(start=CoroutineStart.LAZY){
             try{
-                if(kind==WorkspaceTaskKind.LEXICAL_LOOKUP || kind==WorkspaceTaskKind.TEXT_ANALYSIS && ports.syntax==null)
-                    languageWorkspace.execute(ticket,ports)
-                else contentAdmission.withLock{languageWorkspace.execute(ticket,ports)}
+                enrichmentAccess.withLock {
+                    if(kind in setOf(WorkspaceTaskKind.LEXICAL_LOOKUP,WorkspaceTaskKind.DICTIONARY,WorkspaceTaskKind.SPELLING,WorkspaceTaskKind.MORPHOLOGY) || kind==WorkspaceTaskKind.TEXT_ANALYSIS && ports.syntax==null)
+                        languageWorkspace.execute(ticket,ports)
+                    else contentAdmission.withLock{languageWorkspace.execute(ticket,ports)}
+                }
             }catch(e:CancellationException){languageWorkspace.cancel(ticket);throw e}
             catch(e:Exception){languageWorkspace.fail(ticket,e.message?:e.toString())}
             catch(e:LinkageError){languageWorkspace.fail(ticket,e.message?:e.toString())}
-            finally{if(contentTickets[kind]===ticket){contentTickets.remove(kind);contentJobs.remove(kind)}}
+            finally{if(contentTickets[key]===ticket){contentTickets.remove(key);contentJobs.remove(key)}}
         }
-        contentJobs[kind]=job;job.start();return job
+        contentJobs[key]=job;job.start();return job
     }
     /** A verified inventory update may resume pending work, or run inexpensive
      * lookup once for a new content/resource identity. No view owns these decisions. */
@@ -134,20 +200,20 @@ internal class DesktopWorkspaceController(
         if(current.subject!=plan.subject)return
         val previous=current.resources
         languageWorkspace.updateResources(plan.subject,plan)
-        val resume=languageWorkspace.pendingReady(plan::availability).filter{it!=WorkspaceTaskKind.TRANSLATION}
+        val resume=languageWorkspace.pendingReadyKeys{plan.availability(it.kind,it.range)}.filter{it.kind!=WorkspaceTaskKind.TRANSLATION}
         val automatic=WorkspaceOperationPolicy.automatic(plan.subject).filter{
             plan.availability(it).ready && previous?.installedLexical!=plan.installedLexical
-        }
-        val analysisChanged=current[WorkspaceTaskKind.TEXT_ANALYSIS]?.phase==WorkspacePhase.COMPLETE &&
-            previous!=null && (previous.installedLexical!=plan.installedLexical || previous.installedSyntax!=plan.installedSyntax) &&
-            plan.availability(WorkspaceTaskKind.TEXT_ANALYSIS).ready
-        for(kind in (resume+automatic+if(analysisChanged)listOf(WorkspaceTaskKind.TEXT_ANALYSIS)else emptyList()).distinct()){
-            requestContentOperation(kind,plan.availability(kind),ports)
+        }.map{current.key(it,null)}
+        lastEvidenceResources.keys.retainAll(current.scopedOperations.keys)
+        val evidenceChanged=plan.changedEvidenceKeys(current,lastEvidenceResources)
+        for(key in (resume+automatic+evidenceChanged).distinct()){
+            requestContentOperation(key,plan.availability(key.kind,key.range),ports)
         }
     }
     fun suspendEnrichment(){
         cancelContentOperations()
-        LanguageWorkspace.contentOperations.filter{it!=WorkspaceTaskKind.TRANSLATION}.forEach(languageWorkspace::cancelPending)
+        // Keep verified-resource waiters attached to the same document until
+        // explicit cancellation, invalidation or owner shutdown.
     }
     fun awaitTranslationResources(content:LanguageContent,target:String,availability:WorkspaceAvailability){
         if(content.text.isBlank() || availability.ready)return
@@ -211,7 +277,9 @@ internal class DesktopWorkspaceController(
             if(languageState.value.subject!=WorkspaceSubject(content,task.direction.target)){
                 showError("Workspace content changed");return
             }
-            languageWorkspace.begin(WorkspaceTaskKind.TRANSLATION).also{translationTicket=it}
+            val selection=requestConfig.translation
+            languageWorkspace.beginTranslation(WorkspaceOperationOptions(document?:DocumentTranslationOptions(),
+                selection?.engineId,selection?.modelId?.takeIf{it.isNotBlank()})).also{translationTicket=it}
         }else null
         startFailed = false
         val oldObservation=observation

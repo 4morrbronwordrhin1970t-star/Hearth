@@ -32,6 +32,7 @@ def build(stream,output,source):
         db.executemany("INSERT OR IGNORE INTO morphology VALUES(?,?,?)",batch)
         count=db.execute("SELECT count(*) FROM morphology").fetchone()[0]
         if not count:raise ValueError("No inflection rows")
+        db.execute("CREATE INDEX morphology_lemma ON morphology(lemma)")
         db.execute("INSERT INTO metadata VALUES('entries',?)",(str(count),))
         db.commit()
         if db.execute("PRAGMA quick_check").fetchone()!=("ok",):raise ValueError("Invalid morphology database")

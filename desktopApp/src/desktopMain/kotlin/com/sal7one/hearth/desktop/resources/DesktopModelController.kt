@@ -276,10 +276,41 @@ internal class DesktopModelController(
             com.sal7one.common_jni.syntax.DesktopUdpipe.available,understandingAvailable() && explainModel!=null)
 
     fun acceptSyntaxLicense(id:String){journal.acceptSyntaxLicense(id)}
+    fun importLanguageResource(id:String,path:Path){
+        if(com.sal7one.hearth.core.registry.LanguageResourceCatalog.find(id)==null){verify(id,path);return}
+        launch(id,importing=true){
+            val selection=library.importLanguageArchive(id,path,progressReporter(id))
+            journal.forgetImport(id);journal.remove(id)
+            val key=modelCopyKey(id,selection.modelPath)
+            mutableState.update{it.copy(verifiedImports=it.verifiedImports-id,
+                verifiedCopies=boundedProofs(it,key,selection),copyIssues=it.copyIssues-key)}
+        }
+    }
+    fun removeLanguageResource(id:String,exclusive:suspend (suspend ()->Unit)->Unit)=launch(id,importing=true,removing=true){
+        exclusive{
+            library.removeLanguageResource(id)
+            mutableState.update{it.copy(verifiedImports=it.verifiedImports-id,
+                verifiedCopies=it.verifiedCopies.filterKeys{key->key.id!=id},
+                copyIssues=it.copyIssues.filterKeys{key->key.id!=id})}
+        }
+    }
+
     fun languagePorts(plan:com.sal7one.hearth.core.workspace.WorkspaceResourcePlan):com.sal7one.hearth.core.workspace.WorkspacePorts {
         val ids=plan.installedLexical
         return com.sal7one.hearth.core.workspace.WorkspacePorts(
             resources=plan,
+            openIndependent={kind,language->
+                val selected=plan.installedFor(kind)
+                if(selected.isEmpty())null else library.openLanguageResources(language,selected.map{id->
+                    checkNotNull(verifiedSelection(id)){"Language resource is no longer verified: $id"}
+                })
+            },
+            independentSyntax=plan.syntaxOnly.firstOrNull{it.id in plan.installedFor(com.sal7one.hearth.core.workspace.WorkspaceTaskKind.SYNTAX)}?.let{model->{content->
+                library.requireSyntaxLicense(model.id)
+                val selection=checkNotNull(verifiedSelection(model.id)){"Syntax resource is no longer verified"}
+                val pack=checkNotNull(com.sal7one.hearth.core.registry.SyntaxResourceCatalog.find(model.id))
+                com.sal7one.common_jni.syntax.DesktopUdpipe.analyze(pack,Path.of(selection.modelPath),content)
+            }},
             openLexicon=if(ids.isNotEmpty()){language->
                 val selections=ids.map{id->checkNotNull(verifiedSelection(id)){"Language resource is no longer verified: $id"}}
                 library.openLanguageResources(language,selections)
@@ -311,6 +342,11 @@ internal class DesktopModelController(
         desktopLanguageSelection(stage,language,preferred,library.catalog,
             library.catalog.mapNotNull{card->verifiedSelection(card.id)?.let{card.id to it}}.toMap(),capabilities,state.value.verifiedProviders)
 
+    fun prepareLanguage(resources:DesktopLanguageResources,approved:com.sal7one.hearth.core.resources.LanguagePreparationPlan){
+        val current=resources.prepareLanguage(approved.request)
+        require(current.models.toSet().all{it in approved.models} && current.missingAssets.all{it in approved.missingAssets}){"Resource plan changed; review it again"}
+        prepareResources(resources,current.missingAssets.toList())
+    }
     fun prepareLanguages(resources:DesktopLanguageResources,pairs:List<Pair<String,String>>) {
         prepareResources(resources,resources.downloadIds(pairs))
     }
@@ -417,7 +453,7 @@ internal class DesktopModelController(
             root.resolve(card.artifacts.single().filename) else root
     }
 
-    private fun launch(id: String, importing: Boolean, selectedPath:Path?=null, block: suspend () -> Unit) = synchronized(lock) {
+    private fun launch(id: String, importing: Boolean, selectedPath:Path?=null, removing:Boolean=false, block: suspend () -> Unit) = synchronized(lock) {
         if (closed) return@synchronized
         val name = library.find(id).name
         if (id in operations) {
@@ -431,7 +467,7 @@ internal class DesktopModelController(
         val previous = state.value.transfers[id]
         if (!importing) journal.queue(DesktopQueueEntry(id, DesktopQueuePhase.WAITING, previous?.downloaded ?: 0, library.find(id).bytes))
         mutableState.update { it.copy(transfers = it.transfers + (id to ModelTransfer(id, downloaded = previous?.downloaded ?: 0, total = library.find(id).bytes, queued = true, importing = importing)),
-            notice = if (importing) "Checking $name import" else "$name added to Downloads", issues = it.issues - id,
+            notice = if(removing)"Removing $name" else if (importing) "Checking $name import" else "$name added to Downloads", issues = it.issues - id,
             checkingCopies=it.checkingCopies+copyKey,verifiedCopies=it.verifiedCopies-copyKey,copyIssues=it.copyIssues-copyKey) }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -440,7 +476,7 @@ internal class DesktopModelController(
                     block()
                     if(!importing)library.installedSelection(id)?.let {verified ->mutableState.update {it.copy(verifiedCopies=boundedProofs(it,copyKey,verified),copyIssues=it.copyIssues-copyKey)}}
                     if (!importing) journal.queue(DesktopQueueEntry(id, DesktopQueuePhase.COMPLETE, library.find(id).bytes, library.find(id).bytes))
-                    mutableState.update { it.copy(measurements = journal.state.value.measurements, notice = "$name ${if (importing) "import verified" else "installed"}. Choose Use to activate it.", issues = it.issues - id) }
+                    mutableState.update { it.copy(measurements = journal.state.value.measurements, notice = if(removing)"$name removed" else "$name ${if (importing) "import verified" else "installed"}. Choose Use to activate it.", issues = it.issues - id) }
                 }
                 if (importing) imports.withPermit { perform() } else perform()
             } catch(e: CancellationException) {

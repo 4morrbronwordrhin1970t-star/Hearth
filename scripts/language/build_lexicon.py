@@ -49,6 +49,12 @@ def build(lines, output, language, source, revision, license, gloss_language):
             senses=record.get("senses") or []
             if not senses: continue
             payload={k:record[k] for k in ("word","lang_code","pos","etymology_number","etymology_text","senses","sounds","forms","translations","synonyms","antonyms","related","derived","proverbs","original_title") if k in record}
+            # Wiktextract editions can supply one etymology or an ordered list.
+            parts=record.get("etymology_texts")
+            if isinstance(parts,list):
+                texts=[record.get("etymology_text"),*parts]
+                texts=list(dict.fromkeys(x.strip() for x in texts if isinstance(x,str) and x.strip()))
+                if texts: payload["etymology_text"]="\n".join(texts)
             # Keep entry-level translations separate; do not assign an ambiguous translation to a sense.
             encoded=dump(payload)
             key=hashlib.sha256(encoded.encode()).hexdigest()
@@ -57,7 +63,7 @@ def build(lines, output, language, source, revision, license, gloss_language):
             if cursor.rowcount==0: continue
             count+=1
             db.execute("INSERT OR IGNORE INTO spelling(normalized) VALUES(?)",(norm,))
-            db.executemany("INSERT OR IGNORE INTO deletion VALUES(?,?)",((d,norm) for d in signatures(norm)))
+            db.executemany("INSERT OR IGNORE INTO deletion VALUES(?,?)",((d,norm) for d in sorted(signatures(norm))))
             forms=record.get("forms") or []
             # Some extractors attach the entire conjugation table to every inflected
             # entry. Only its canonical owner may contribute reverse form links.

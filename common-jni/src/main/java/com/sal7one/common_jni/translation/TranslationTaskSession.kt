@@ -8,6 +8,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** A graph adapter owns physical document spans and can report the current route leg's progress. */
+interface ProgressTextTranslator : CancellableTextTranslator {
+    suspend fun translateWithProgress(text:String,direction:TranslationDirection,progress:(Int,Int)->Unit):String
+}
+
 /**
  * One immutable engine/route for a feature session. The caller owns the workload lease
  * and must await its worker before closing; this session owns engine cancellation and
@@ -35,7 +40,10 @@ class TranslationTaskSession(
             require(direction in directions) { "$id does not support ${direction.source} → ${direction.target}" }
             require(text.length <= TextTranslationChunks.MAX_TEXT_CHARACTERS) { "Translation text exceeds the task limit" }
             if(text.isBlank()) return@withLock ""
-            val output=if(graphOwnsChunks) {
+            val output=if(graphOwnsChunks && engine is ProgressTextTranslator) {
+                engine.translateWithProgress(text,direction){a,b->checkActive();progress(a,b)}
+                    .also{check(it.isNotBlank()){"$id returned empty translation"}}
+            } else if(graphOwnsChunks) {
                 TaskService.translate(LanguageContent("text",text,direction.source,ContentOrigin.PROVIDER),
                     direction.target,id,maximumInputCharacters=TextTranslationChunks.MAX_TEXT_CHARACTERS,
                     progress={a,b->checkActive();progress(a,b)}){part,_,_->engine.translate(part,direction)}.text

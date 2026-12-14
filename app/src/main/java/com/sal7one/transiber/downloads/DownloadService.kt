@@ -91,17 +91,20 @@ class DownloadService : Service() {
                         queueChanged = false
                         downloads.pendingIds().forEach { id ->
                         if (DownloadSessionPort.jobs.containsKey(id)) return@forEach
-                        val task = launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-                            try { runDownload(id) }
+                        val task = launch(Dispatchers.IO, start = CoroutineStart.LAZY) workerJob@{
+                            val worker=try{downloads.claimAttempt(id)}catch(e:Exception){
+                                runCatching{downloads.fail(id,e)}
+                                publish(e.message?:"Cannot save download attempt")
+                                throw CancellationException("Download journal unavailable",e)
+                            }?:return@workerJob
+                            try { runDownload(id,worker) }
                             catch (e: CancellationException) {
-                                if (downloads.record(id)?.optString("phase") !in setOf(null, "Paused", "Waiting"))
-                                    downloads.update(id) { it.put("phase", "Paused").put("error", "Transfer interrupted. Resume continues saved bytes.") }
+                                downloads.finishInterrupted(id,worker)
                                 throw e
                             } catch (e: Exception) {
                                 // Socket close after Pause is cancellation, even if Resume
                                 // has already journaled the next attempt as Waiting.
-                                currentCoroutineContext().ensureActive()
-                                if (downloads.record(id)?.optString("phase") !in setOf(null, "Paused")) downloads.fail(id, e)
+                                downloads.finishInterrupted(id,worker,e.takeIf{isActive})
                             } finally {
                                 if (downloads.record(id) == null) { stagingFile(id).delete(); File(stagingFile(id).path + ".aria2").delete() }
                             }
@@ -135,7 +138,7 @@ class DownloadService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else startForeground(NOTIFICATION, notification)
     }
-    private suspend fun runDownload(id: Long) {
+    private suspend fun runDownload(id: Long,worker:String) {
         val record = downloads.record(id) ?: return
         if (record.optString("phase") != "Waiting") return
         val modelId = record.optString("model")
@@ -148,19 +151,30 @@ class DownloadService : Service() {
         if (modelId == DownloadAssets.MAGPIE_TOKENIZER) com.sal7one.transiber.platform.android.runtime.MagpiePolicy.requireAllowed(this, "Magpie tokenizer download")
         com.sal7one.transiber.platform.android.registry.speech.VoiceCatalog.find(modelId)?.let { com.sal7one.transiber.platform.android.registry.speech.LocalVoiceFamilies.requireAllowed(this, it.family, "speech model download") }
         val asset = DownloadAssets.find(modelId)
+        com.sal7one.transiber.platform.android.resources.formats.AndroidLanguageResourceFormats.find(modelId)?.requireDownload?.invoke(this)
         require(com.sal7one.transiber.platform.android.runtime.ByokPolicy.FEATURE_BYOK || (asset != null && asset.url == record.getString("url"))) { "Only verified model catalog downloads are supported." }
         val title = record.getString("title")
         if (record.optBoolean("downloadComplete")) {
-            downloads.progress(id) { it.put("phase", "Verifying").put("preparingQueued", true) }
+            downloads.progress(id,worker) { it.put("phase", "Verifying").put("preparingQueued", true) }
             preparationSlots.withSlot {
-                verifySaved(id, asset)
+                try{verifySaved(id,worker,asset)}catch(e:CancellationException){throw e}catch(e:Exception){
+                    if(asset!=null){
+                        downloads.progress(id,worker){it.put("downloadComplete",false).put("restart",true).put("bytes",0).remove("previousPhase")}
+                    }
+                    throw e
+                }
                 if (record.optString("previousPhase") == "Installed" && record.optString("installed").isNotBlank()) {
                     val health = downloads.inspect(id, checkOriginal = false)
-                    check(health.installed == DownloadHealth.VERIFIED) {
-                        "Installed model folder is missing or damaged. Original download is verified; reinstall from the downloaded file."
+                    if(health.installed==DownloadHealth.VERIFIED){
+                        downloads.progress(id,worker) { it.put("phase", "Installed"); it.remove("previousPhase"); it.remove("error") }
+                    }else{
+                        check(com.sal7one.transiber.platform.android.resources.formats.AndroidLanguageResourceFormats.find(modelId)!=null){
+                            "Installed model folder is missing or damaged. Original download is verified; reinstall from the downloaded file."
+                        }
+                        downloads.progress(id,worker){it.remove("previousPhase");it.remove("installed")}
+                        install(id,worker,modelId,asset)
                     }
-                    downloads.progress(id) { it.put("phase", "Installed"); it.remove("previousPhase"); it.remove("error") }
-                } else install(id, modelId, asset)
+                } else install(id,worker, modelId, asset)
             }
             return
         }
@@ -168,17 +182,17 @@ class DownloadService : Service() {
         var target: Uri? = null
         while (settings.read().unmeteredOnly && !unmetered()) {
             currentCoroutineContext().ensureActive()
-            downloads.progress(id) { it.put("networkWait", true) }
+            downloads.progress(id,worker) { it.put("networkWait", true) }
             publish("Waiting for an unmetered network")
             delay(1500)
         }
-        downloads.progress(id) { it.remove("networkWait") }
+        downloads.progress(id,worker) { it.remove("networkWait") }
         transferSlots.withSlot {
             val policy = settings.read()
             val selection = if (asset != null && asset.ranges.isEmpty()) selectAria2Runtime(policy.backend) { Aria2Backend.prepare(this) }
                 else Aria2RuntimeSelection(null)
             val runtime = selection.runtime
-            downloads.progress(id) {
+            downloads.progress(id,worker) {
                 it.remove("backendNotice")
                 selection.notice?.let { notice -> it.put("backendNotice", notice) }
             }
@@ -196,7 +210,7 @@ class DownloadService : Service() {
                 val publicCopy = if (record.optString("tree").isBlank()) pinned.bytes else 0L
                 val required = Math.addExact(Math.addExact(budget.remainingDownload, maxOf(budget.installation, publicCopy)), budget.reserve)
                 check(DownloadStorage.available(this) >= required) { "Not enough private storage to stage, save and install this aria2 transfer. Select HTTP to write directly to your download folder." }
-                downloads.progress(id) { it.put("phase", "Downloading").put("backend", "aria2").put("connections", policy.connectionsPerFile); it.remove("restart"); it.remove("error") }
+                downloads.progress(id,worker) { it.put("phase", "Downloading").put("backend", "aria2").put("connections", policy.connectionsPerFile); it.remove("restart"); it.remove("error") }
                 var last = 0L
                 var firstProgress = -1L
                 var finalProgress = 0L
@@ -209,51 +223,51 @@ class DownloadService : Service() {
                     val now = SystemClock.elapsedRealtime()
                     if (now - last >= 500 || progress.downloadedBytes == progress.totalBytes) {
                         last = now
-                        downloads.progress(id) { it.put("bytes", progress.downloadedBytes).put("total", progress.totalBytes).put("bytesPerSecond", progress.bytesPerSecond) }
+                        downloads.progress(id,worker) { it.put("bytes", progress.downloadedBytes).put("total", progress.totalBytes).put("bytesPerSecond", progress.bytesPerSecond) }
                         publish("Downloading $title")
                     }
                 }
-                downloads.progress(id) { it.put("transferredBytes", if (freshTransfer) pinned.bytes else (finalProgress - firstProgress.coerceAtLeast(0)).coerceAtLeast(0)) }
+                downloads.progress(id,worker) { it.put("transferredBytes", if (freshTransfer) pinned.bytes else (finalProgress - firstProgress.coerceAtLeast(0)).coerceAtLeast(0)) }
                 staged = file
             } else {
                 if (record.optString("backend") == "aria2" && record.optString("uri").isNotBlank()) {
-                    downloads.progress(id) { it.put("restart", true) }
+                    downloads.progress(id,worker) { it.put("restart", true) }
                 }
-                downloads.progress(id) { it.put("backend", if (asset?.ranges?.isNotEmpty() == true) "http-ranges" else "http").put("connections", 1) }
+                downloads.progress(id,worker) { it.put("backend", if (asset?.ranges?.isNotEmpty() == true) "http-ranges" else "http").put("connections", 1) }
                 var attempt = 0
                 var observedNetworkBytes = 0L
                 val countNetworkBytes: (Int) -> Unit = { count -> observedNetworkBytes = Math.addExact(observedNetworkBytes, count.toLong()) }
-                downloads.progress(id) { it.put("transferredBytes", 0).put("retries", 0) }
+                downloads.progress(id,worker) { it.put("transferredBytes", 0).put("retries", 0) }
                 while (true) {
-                    try { target = if (asset?.ranges?.isNotEmpty() == true) transferRanges(id, asset, policy, countNetworkBytes) else transferHttp(id, asset, policy, countNetworkBytes); break }
+                    try { target = if (asset?.ranges?.isNotEmpty() == true) transferRanges(id,worker, asset, policy, countNetworkBytes) else transferHttp(id,worker, asset, policy, countNetworkBytes); break }
                     catch (e: CancellationException) { throw e }
                     catch (e: IOException) {
                         if (attempt >= policy.retries) throw e
                         attempt++
-                        downloads.progress(id) { it.put("retries", attempt).put("retryMessage", e.message ?: e.toString()) }
+                        downloads.progress(id,worker) { it.put("retries", attempt).put("retryMessage", e.message ?: e.toString()) }
                         delay((1000L shl (attempt - 1).coerceAtMost(4)))
                     }
                 }
-                downloads.progress(id) { it.put("transferredBytes", observedNetworkBytes) }
+                downloads.progress(id,worker) { it.put("transferredBytes", observedNetworkBytes) }
             }
             val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(1)
-            downloads.progress(id) { it.put("transferMillis", elapsed).put("phase", "Verifying").put("preparingQueued", true).remove("retryMessage") }
+            downloads.progress(id,worker) { it.put("transferMillis", elapsed).put("phase", "Verifying").put("preparingQueued", true).remove("retryMessage") }
         }
         // Release the network slot before hashing, copying SAF files or unpacking models.
         preparationSlots.withSlot {
             publish("Verifying $title")
             val actual = (staged?.inputStream() ?: contentResolver.openInputStream(checkNotNull(target)))?.use { input ->
-                fingerprint(id, input, asset?.bytes ?: downloads.record(id)?.optLong("total", MAX_DOWNLOAD)?.takeIf { it > 0 } ?: MAX_DOWNLOAD)
+                fingerprint(id,worker, input, asset?.bytes ?: downloads.record(id)?.optLong("total", MAX_DOWNLOAD)?.takeIf { it > 0 } ?: MAX_DOWNLOAD)
             } ?: error("Cannot verify downloaded file")
             if (asset != null && actual != DownloadIntegrity.Fingerprint(asset.bytes, asset.sha256)) {
-                downloads.progress(id) { it.put("restart", true) }
+                downloads.progress(id,worker) { it.put("restart", true) }
                 error("Downloaded model failed SHA-256 verification. Restart will download it again.")
             }
-            staged?.let { file -> target = exportStaged(id, file, actual.bytes) }
+            staged?.let { file -> target = exportStaged(id,worker, file, actual.bytes) }
             val destination = checkNotNull(target)
             if (Build.VERSION.SDK_INT >= 29 && destination.authority == MediaStore.AUTHORITY)
                 contentResolver.update(destination, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-            downloads.progress(id) { it.put("downloadComplete", true).put("sha256", actual.sha256).put("verifiedBytes", actual.bytes).put("uri", destination.toString()) }
+            downloads.progress(id,worker) { it.put("downloadComplete", true).put("sha256", actual.sha256).put("verifiedBytes", actual.bytes).put("uri", destination.toString()) }
             staged?.delete()
             staged?.let { File(it.path + ".aria2").delete() }
             if (staged == null) {
@@ -261,56 +275,56 @@ class DownloadService : Service() {
                 // Retain those pieces until the replacement payload is actually verified.
                 stagingFile(id).delete(); File(stagingFile(id).path + ".aria2").delete()
             }
-            install(id, modelId, asset)
+            install(id,worker, modelId, asset)
         }
     }
-    private suspend fun verifySaved(id: Long, asset: DownloadAsset?) {
+    private suspend fun verifySaved(id: Long,worker:String, asset: DownloadAsset?) {
         val record = downloads.record(id) ?: throw CancellationException("Download removed")
-        downloads.progress(id) { it.put("phase", "Verifying") }
+        downloads.progress(id,worker) { it.put("phase", "Verifying") }
         publish("Verifying ${record.getString("title")}")
         val expected = asset?.let { DownloadIntegrity.Fingerprint(it.bytes, it.sha256) }
             ?: record.optString("sha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) }
                 ?.let { DownloadIntegrity.Fingerprint(record.optLong("verifiedBytes", -1), it) }
             ?: error("This older download has no saved checksum. Choose Restart download.")
         val actual = record.optString("uri").takeIf(String::isNotBlank)?.let(Uri::parse)?.let { uri ->
-            contentResolver.openInputStream(uri)?.use { input -> fingerprint(id, input, expected.bytes.coerceAtLeast(1)) }
+            contentResolver.openInputStream(uri)?.use { input -> fingerprint(id,worker, input, expected.bytes.coerceAtLeast(1)) }
         }
         check(actual == expected) { "Saved download is missing or failed SHA-256 verification. Choose Restart download." }
     }
-    private suspend fun fingerprint(id: Long, input: java.io.InputStream, bytes: Long): DownloadIntegrity.Fingerprint {
+    private suspend fun fingerprint(id: Long,worker:String, input: java.io.InputStream, bytes: Long): DownloadIntegrity.Fingerprint {
         val job = currentCoroutineContext()
-        downloads.progress(id) { it.put("phase", "Verifying").put("preparingQueued", false).put("preparationAction", "hash")
+        downloads.progress(id,worker) { it.put("phase", "Verifying").put("preparingQueued", false).put("preparationAction", "hash")
             .put("verificationBytes", 0).put("verificationTotal", bytes) }
         var last = 0L
         val actual = DownloadIntegrity.fingerprintProgress(input, bytes, { done ->
             val now = SystemClock.elapsedRealtime()
-            if (now - last >= 500 || done == bytes) { last = now; downloads.progress(id) { it.put("verificationBytes", done) } }
+            if (now - last >= 500 || done == bytes) { last = now; downloads.progress(id,worker) { it.put("verificationBytes", done) } }
         }) {
             job.ensureActive()
             if (downloads.record(id)?.optString("phase") != "Verifying") throw CancellationException("Download paused or removed")
         }
-        downloads.progress(id) { it.put("verificationBytes", actual.bytes) }
+        downloads.progress(id,worker) { it.put("verificationBytes", actual.bytes) }
         return actual
     }
-    private suspend fun install(id: Long, modelId: String, asset: DownloadAsset?) {
+    private suspend fun install(id: Long,worker:String, modelId: String, asset: DownloadAsset?) {
         currentCoroutineContext().ensureActive()
         val record = downloads.record(id) ?: throw CancellationException("Download removed")
         if (modelId.isNotBlank()) {
             DownloadStorage.requireSpace(this, asset, asset?.bytes ?: 0, record.optString("tree").isNotBlank())
-            downloads.progress(id) { it.put("phase", "Installing") }
+            downloads.progress(id,worker) { it.put("phase", "Installing") }
             publish("Installing ${record.getString("title")}")
             val installed = downloads.installModel(id, modelId)
             currentCoroutineContext().ensureActive()
-            downloads.progress(id) {
+            downloads.progress(id,worker) {
                 it.put("phase", if (installed.isBlank()) "Complete" else "Installed").put("installed", installed)
                 it.remove("previousPhase"); it.remove("error")
             }
             com.sal7one.transiber.platform.android.resources.ModelInstallRefresh.schedule(applicationContext) { message ->
-                downloads.update(id) { it.put("diagnosticError", message) }
+                downloads.update(id) { if(it.optString("worker")==worker)it.put("diagnosticError", message) }
             }
-        } else downloads.progress(id) { it.put("phase", "Complete"); it.remove("previousPhase"); it.remove("error") }
+        } else downloads.progress(id,worker) { it.put("phase", "Complete"); it.remove("previousPhase"); it.remove("error") }
     }
-    private suspend fun transferHttp(id: Long, asset: DownloadAsset?, policy: DownloadQueuePolicy, countNetworkBytes: (Int) -> Unit): Uri {
+    private suspend fun transferHttp(id: Long,worker:String, asset: DownloadAsset?, policy: DownloadQueuePolicy, countNetworkBytes: (Int) -> Unit): Uri {
         val record = downloads.record(id) ?: throw CancellationException("Download removed")
         var destination = record.optString("uri").takeIf(String::isNotBlank)?.let(Uri::parse)
         var offset = 0L
@@ -325,7 +339,7 @@ class DownloadService : Service() {
         if (destination == null) destination = createDestination(record)
         val target = checkNotNull(destination)
         DownloadStorage.requireSpace(this, asset, offset, record.optString("tree").isNotBlank())
-        downloads.progress(id) { it.put("uri", target.toString()).put("phase", "Downloading").put("bytes", offset); it.remove("restart"); it.remove("error") }
+        downloads.progress(id,worker) { it.put("uri", target.toString()).put("phase", "Downloading").put("bytes", offset); it.remove("restart"); it.remove("error") }
         if (asset != null && offset == asset.bytes) return target
         val checked = DownloadSpec.parse(record.getString("url"), record.getString("title"))
         val validator = record.optString("validator").takeIf(String::isNotBlank)
@@ -343,7 +357,7 @@ class DownloadService : Service() {
                 val responseValidator = response.header("ETag")?.takeUnless { it.startsWith("W/") } ?: response.header("Last-Modified")
                 val transfer = DownloadResume.response(response.code, offset, response.header("Content-Range"), body.contentLength(), asset?.bytes, validator, responseValidator)
                 var bytes = transfer.offset
-                downloads.progress(id) { it.put("bytes", bytes).put("total", transfer.total)
+                downloads.progress(id,worker) { it.put("bytes", bytes).put("total", transfer.total)
                     if (responseValidator != null) it.put("validator", responseValidator) else it.remove("validator") }
                 contentResolver.openFileDescriptor(target, if (transfer.offset == 0L) "rwt" else "rw")?.use { descriptor ->
                     if (transfer.offset > 0) check(Os.lseek(descriptor.fileDescriptor, transfer.offset, OsConstants.SEEK_SET) == transfer.offset) { "Cannot seek partial download; choose Restart download" }
@@ -368,21 +382,21 @@ class DownloadService : Service() {
                             val now = SystemClock.elapsedRealtime()
                             if (now - last >= 500) {
                                 last = now
-                                downloads.progress(id) { it.put("bytes", bytes).put("bytesPerSecond", (bytes - transfer.offset) * 1000 / (now - began).coerceAtLeast(1)) }
+                                downloads.progress(id,worker) { it.put("bytes", bytes).put("bytesPerSecond", (bytes - transfer.offset) * 1000 / (now - began).coerceAtLeast(1)) }
                                 publish("Downloading ${record.getString("title")}")
                             }
                         }
                         if (transfer.total >= 0 && bytes != transfer.total) throw IOException("Download truncated: $bytes bytes, expected ${transfer.total}")
                         require(bytes > 0) { "Downloaded file is empty" }
                         output.flush(); output.fd.sync()
-                        downloads.progress(id) { it.put("bytes", bytes).put("total", bytes).put("transferredBytes", it.optLong("transferredBytes") + bytes - transfer.offset) }
+                        downloads.progress(id,worker) { it.put("bytes", bytes).put("total", bytes).put("transferredBytes", it.optLong("transferredBytes") + bytes - transfer.offset) }
                     } }
                 } ?: error("Cannot write to the selected download folder")
             }
         } finally { cancel.cancel() }
         return target
     }
-    private suspend fun transferRanges(id: Long, asset: DownloadAsset, policy: DownloadQueuePolicy, countNetworkBytes: (Int) -> Unit): Uri {
+    private suspend fun transferRanges(id: Long,worker:String, asset: DownloadAsset, policy: DownloadQueuePolicy, countNetworkBytes: (Int) -> Unit): Uri {
         val record = downloads.record(id) ?: throw CancellationException("Download removed")
         val sourceBytes = checkNotNull(asset.sourceBytes) { "Pinned range source length is missing" }
         check(asset.ranges.sumOf { Math.addExact(it.last - it.first, 1) } == asset.bytes) { "Pinned range payload length is inconsistent" }
@@ -397,7 +411,7 @@ class DownloadService : Service() {
         if (destination == null) destination = createDestination(record)
         val target = checkNotNull(destination)
         DownloadStorage.requireSpace(this, asset, offset, record.optString("tree").isNotBlank())
-        downloads.progress(id) { it.put("uri", target.toString()).put("phase", "Downloading").put("bytes", offset).put("total", asset.bytes); it.remove("restart"); it.remove("error") }
+        downloads.progress(id,worker) { it.put("uri", target.toString()).put("phase", "Downloading").put("bytes", offset).put("total", asset.bytes); it.remove("restart"); it.remove("error") }
         val started = SystemClock.elapsedRealtime()
         val initial = offset
         val previousTransferred = record.optLong("transferredBytes")
@@ -433,7 +447,7 @@ class DownloadService : Service() {
                                         if (expected > elapsed) delay(expected - elapsed)
                                     }
                                     val now = SystemClock.elapsedRealtime()
-                                    if (now - last >= 500) { last = now; downloads.progress(id) {
+                                    if (now - last >= 500) { last = now; downloads.progress(id,worker) {
                                         it.put("bytes", offset).put("transferredBytes", previousTransferred + offset - initial)
                                             .put("bytesPerSecond", (offset - initial) * 1000 / elapsed)
                                     }; publish("Downloading Magpie tokenizer") }
@@ -447,7 +461,7 @@ class DownloadService : Service() {
             }
         } ?: error("Cannot write tokenizer ranges to the chosen folder")
         check(offset == asset.bytes) { "Tokenizer ranges are incomplete" }
-        downloads.progress(id) { it.put("bytes", offset).put("transferredBytes", previousTransferred + offset - initial) }
+        downloads.progress(id,worker) { it.put("bytes", offset).put("transferredBytes", previousTransferred + offset - initial) }
         return target
     }
     private fun stagingFile(id: Long): File {
@@ -457,10 +471,10 @@ class DownloadService : Service() {
         check(file.canonicalFile == file.absoluteFile) { "Unsafe partial download path" }
         return file
     }
-    private suspend fun exportStaged(id: Long, file: File, bytes: Long): Uri {
+    private suspend fun exportStaged(id: Long,worker:String, file: File, bytes: Long): Uri {
         val record = downloads.record(id) ?: throw CancellationException("Download removed")
         val target = record.optString("uri").takeIf(String::isNotBlank)?.let(Uri::parse) ?: createDestination(record)
-        downloads.progress(id) { it.put("uri", target.toString()).put("preparationAction", "export").put("verificationBytes", 0).put("verificationTotal", bytes) }
+        downloads.progress(id,worker) { it.put("uri", target.toString()).put("preparationAction", "export").put("verificationBytes", 0).put("verificationTotal", bytes) }
         publish("Saving ${record.getString("title")}")
         contentResolver.openFileDescriptor(target, "rwt")?.use { descriptor ->
             FileOutputStream(descriptor.fileDescriptor).use { output -> file.inputStream().use { input ->
@@ -470,7 +484,7 @@ class DownloadService : Service() {
                     val n = input.read(buffer); if (n < 0) break
                     output.write(buffer, 0, n); copied += n
                     val now = SystemClock.elapsedRealtime()
-                    if (now - last >= 500 || copied == bytes) { last = now; downloads.progress(id) { it.put("verificationBytes", copied) } }
+                    if (now - last >= 500 || copied == bytes) { last = now; downloads.progress(id,worker) { it.put("verificationBytes", copied) } }
                 }
                 check(copied == bytes) { "Downloaded file changed while saving" }; output.flush(); output.fd.sync()
             } }

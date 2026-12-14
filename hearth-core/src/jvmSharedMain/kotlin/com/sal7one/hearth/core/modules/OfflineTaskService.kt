@@ -63,7 +63,14 @@ class OfflineTaskService<F> {
                 require((result.artifact!=null)==(step.operation.output=="file")){"Provider returned the wrong artifact type"}
                 require(result.text.toByteArray(Charsets.UTF_8).size<=Protocol.MAX_TEXT_BYTES){"Provider result exceeds text limit"}
                 result.artifact?.let{require(it.isFile && it.length() in 1..Protocol.MAX_FILE_BYTES)}
-                if(index<plan.lastIndex)require(result.text.isNotBlank()){"No recognized text to pass to the next stage"}
+                // Validate usable language results before publishing COMPLETE.
+                // A blank final translation must remain a retryable failed stage;
+                // standalone recognition must report that no text was recognized.
+                when(step.operation.taskKind()){
+                    OfflineTaskKind.RECOGNITION -> require(result.text.isNotBlank()){"No text was recognized in the selected file"}
+                    OfflineTaskKind.TRANSLATION -> require(result.text.isNotBlank()){"Translation provider returned empty text"}
+                    else -> if(index<plan.lastIndex)require(result.text.isNotBlank()){"No text to pass to the next stage"}
+                }
                 if(result.text.isNotBlank())results+=OfflineStageText(step.operation.label,result.text)
                 progress(index,OfflineStageStatus.COMPLETE,result.text,null)
                 return result

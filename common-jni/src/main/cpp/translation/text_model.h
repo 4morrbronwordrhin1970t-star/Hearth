@@ -67,6 +67,32 @@ class TextModel {
         tokens.resize(n);
         return tokens;
     }
+    std::vector<llama_token> promptTokens(const std::string& prompt) const {
+        if (prompt.empty() || prompt.size() > 12000) throw std::invalid_argument("Translation prompt exceeds 12000 UTF-8 bytes or is empty");
+        // Explicit publisher-compatible Hunyuan chat envelope. The text itself
+        // is tokenized without special-token parsing, so caption text cannot
+        // inject a synthetic end-of-turn marker.
+        std::vector<llama_token> tokens = promptPrefix;
+        std::string userContent = prompt;
+        if (riva) {
+            const auto separator = prompt.find("\n\n");
+            if (separator == std::string::npos || separator > 180 || separator + 2 == prompt.size() ||
+                prompt.rfind("You are an expert at translating text from ", 0) != 0)
+                throw std::invalid_argument("Riva translation instruction is missing or invalid");
+            const auto instruction = tokenize(prompt.substr(0, separator), false);
+            tokens.insert(tokens.end(), instruction.begin(), instruction.end());
+            // Jinja decodes the publisher template's quoted \n escapes to
+            // real line breaks. User text is never parsed as control tokens.
+            const auto boundary = tokenize("</s>\n<s>User\n", true);
+            tokens.insert(tokens.end(), boundary.begin(), boundary.end());
+            userContent = prompt.substr(separator + 2);
+        }
+        const auto content = tokenize(userContent, false);
+        tokens.insert(tokens.end(), content.begin(), content.end());
+        tokens.insert(tokens.end(), promptSuffix.begin(), promptSuffix.end());
+        return tokens;
+    }
+    int outputLimit() const { return qwenUnderstanding ? 768 : 384; }
     static bool abortDecode(void* p) {
         auto& self = *static_cast<TextModel*>(p);
         return self.cancelled.load() || std::chrono::steady_clock::now() >= self.deadline;
@@ -147,38 +173,27 @@ public:
     ~TextModel() {
         if (context) llama_detach_threadpool(context.get());
     }
+    // Read the exact same template/tokenizer as inference, without mutating the KV cache.
+    std::array<int, 4> measurePrompt(const std::string& prompt, const std::string& source) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (cancelled.load()) throw std::runtime_error("Local translation cancelled");
+        const auto tokens = promptTokens(prompt);
+        return {static_cast<int>(tokens.size()), static_cast<int>(tokenize(source, false).size()),
+            static_cast<int>(llama_n_ctx_seq(context.get())), outputLimit()};
+    }
     std::string translate(const std::string& prompt) {
         std::lock_guard<std::mutex> lock(mutex);
         try {
             if (cancelled.load()) throw std::runtime_error("Local translation cancelled");
             nativeError.clear();
             deadline = std::chrono::steady_clock::now() + std::chrono::seconds(qwenUnderstanding ? 120 : 20);
-            if (prompt.empty() || prompt.size() > 12000) throw std::invalid_argument("Translation prompt exceeds 12000 UTF-8 bytes or is empty");
-            // Explicit publisher-compatible Hunyuan chat envelope. The text itself
-            // is tokenized without special-token parsing, so caption text cannot
-            // inject a synthetic end-of-turn marker.
             const auto* vocab = llama_model_get_vocab(model.get());
-            std::vector<llama_token> tokens = promptPrefix;
-            std::string userContent = prompt;
-            if (riva) {
-                const auto separator = prompt.find("\n\n");
-                if (separator == std::string::npos || separator > 180 || separator + 2 == prompt.size() ||
-                    prompt.rfind("You are an expert at translating text from ", 0) != 0)
-                    throw std::invalid_argument("Riva translation instruction is missing or invalid");
-                const auto instruction = tokenize(prompt.substr(0, separator), false);
-                tokens.insert(tokens.end(), instruction.begin(), instruction.end());
-                // Jinja decodes the publisher template's quoted \n escapes to
-                // real line breaks. User text is never parsed as control tokens.
-                const auto boundary = tokenize("</s>\n<s>User\n", true);
-                tokens.insert(tokens.end(), boundary.begin(), boundary.end());
-                userContent = prompt.substr(separator + 2);
-            }
-            const auto content = tokenize(userContent, false);
-            tokens.insert(tokens.end(), content.begin(), content.end());
-            tokens.insert(tokens.end(), promptSuffix.begin(), promptSuffix.end());
-            const int maxOutput = qwenUnderstanding ? 768 : 384;
-            const size_t contextLimit = qwenUnderstanding ? 4096 : 2048;
-            if (tokens.size() + maxOutput > contextLimit) throw std::runtime_error(qwenUnderstanding ? "Input exceeds the local understanding context (4096 tokens)" : "Caption exceeds the local translation context (2048 tokens)");
+            auto tokens = promptTokens(prompt);
+            const int maxOutput = outputLimit();
+            const size_t contextLimit = llama_n_ctx_seq(context.get());
+            if (tokens.size() + maxOutput > contextLimit) throw std::runtime_error(
+                std::string(qwenUnderstanding ? "Input exceeds the local understanding context (" : "Caption exceeds the local translation context (") +
+                std::to_string(contextLimit) + " tokens)");
             if (tokens.empty()) throw std::runtime_error("llama_tokenize returned no translation tokens");
             auto memory = llama_get_memory(context.get());
             size_t reused = 0;

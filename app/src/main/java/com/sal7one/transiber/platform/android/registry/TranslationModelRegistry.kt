@@ -15,7 +15,7 @@ import com.sal7one.hearth.core.registry.*
 import com.sal7one.hearth.core.resources.ResourceInventory
 import com.sal7one.hearth.core.routing.CapabilityRouter
 import com.sal7one.transiber.platform.android.resources.downloads.DownloadAsset
-import com.sal7one.transiber.platform.android.resources.downloads.DownloadAssets
+import com.sal7one.transiber.platform.android.resources.downloads.starterDownloadAsset
 import com.sal7one.transiber.platform.android.resources.downloads.DownloadSpec
 import java.io.File
 
@@ -41,7 +41,7 @@ internal object TranslationModelRegistry {
         val bytes get() = transfers.distinctBy { it.asset.id }.sumOf { it.asset.bytes }
     }
     private fun starter(part: StarterModels.Part) = Transfer(
-        checkNotNull(DownloadAssets.find(part.downloadId)),part.name)
+        starterDownloadAsset(part),part.name)
     private fun ct2(spec: Ct2ModelSpec): Registration {
         val route = Routes.Model(spec.id,spec.sources,spec.targets,
             spec.directions.map { Routes.Direction(it.source,it.target) }.toSet())
@@ -103,11 +103,35 @@ internal object TranslationModelRegistry {
     private fun imported() = Ct2Catalog.models.filter { it.localModule!=null }.map(::ct2) +
         TranslationCatalog.models.filter { it.localModule!=null }.map(::gguf)
     fun snapshot(): List<Registration> = (imported() + builtIn + announced).distinctBy { it.id }
+    // Keep the existing file-stamp verifier process-owned; previews and execution use
+    // the same verification receipts, not a size-only "installed" flag.
+    private val verifier=com.sal7one.transiber.platform.android.resources.SetupModelVerifier()
+    private fun verified(context:Context,model:Registration):Boolean{
+        if(!model.installed(context))return false
+        return runCatching{
+            when(model.backend){
+                Backend.GGUF->{
+                    val spec=checkNotNull(TranslationCatalog.models.firstOrNull{it.id==model.id})
+                    val file=LocalTranslationModels(File(context.filesDir,"translation-models")).file(spec)
+                    check(verifier.inspect(file,spec.sha256).sizeBytes==spec.bytes)
+                }
+                Backend.CT2->{
+                    val spec=checkNotNull(Ct2Catalog.models.firstOrNull{it.id==model.id})
+                    val root=Ct2Package.directory(context,spec)
+                    for(part in spec.files)check(verifier.inspect(File(root,part.name),part.sha256).sizeBytes==part.bytes)
+                }
+                Backend.MARIAN->{
+                    val pair=MarianPackage.pairs.first{it.id==model.id}
+                    verifier.inspect(MarianPackage.modelDirectory(context,pair),pair.treeSha256)
+                }
+            }
+        }.isSuccess
+    }
     /** Single projection for the resource browser, installed route lookup and execution. */
     fun inventory(context: Context): ResourceInventory {
         val registrations=snapshot()
         val downloads=downloadable.associateBy{it.id}
-        val ready=registrations.filter{it.installed(context)}.map{ModelCapability.TRANSLATION to it.id}.toSet()
+        val ready=registrations.filter{verified(context,it)}.map{ModelCapability.TRANSLATION to it.id}.toSet()
         val descriptors=registrations.map{model->
             val assets=downloads[model.id]?.transfers.orEmpty().map{it.asset}.distinctBy{it.id}
             ModelDescriptor(model.id,model.label,ModelCapability.TRANSLATION,model.route.sources+model.route.targets,
@@ -115,7 +139,7 @@ internal object TranslationModelRegistry {
                 ModelProvenance(model.source,model.license,model.revision,assets.map{it.pin()},installation=model.installation),
                 model.backend!=Backend.CT2 || Ct2Package.runtimeSupported())
         }
-        return ResourceInventory(CapabilityRegistry(descriptors),ready,emptyMap())
+        return ResourceInventory(CapabilityRegistry(descriptors,emptyMap(),CatalogResourceVersions.relations(descriptors)),ready,emptyMap())
     }
     fun installed(context: Context, preferred: String = ""): List<Routes.Model> =
         CapabilityRouter(inventory(context)).translationModels(true,preferred)

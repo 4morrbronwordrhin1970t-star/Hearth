@@ -23,6 +23,8 @@ import java.util.zip.GZIPInputStream
 import com.sal7one.hearth.core.registry.LanguageResourceCatalog
 import com.sal7one.hearth.core.registry.SyntaxResourceCatalog
 import com.sal7one.hearth.core.resources.LanguageDatabaseReader
+import com.sal7one.hearth.core.resources.PinnedLanguageDatabaseInstaller
+import com.sal7one.hearth.core.resources.OwnedResourceFiles
 import com.sal7one.hearth.core.resources.CombinedLanguageReader
 import com.sal7one.hearth.core.tasks.LexiconReader
 import java.net.URI
@@ -82,7 +84,7 @@ data class ModelInstallProgress(val phase: ModelInstallPhase, val completed: Lon
 
 /** Downloads only pinned catalog artifacts. Requests contain no provider headers or credentials. */
 class DesktopModelLibrary internal constructor(val directory: Path, catalog: List<DesktopModelCard>, private val transferEngine: DesktopArtifactTransfer = DesktopArtifactTransfer()) {
-    constructor(directory: Path) : this(directory, (readCatalog()+DesktopSetupPackages.catalog()+desktopLanguageCards()+desktopSyntaxCards()+desktopUnderstandingCards()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
+    constructor(directory: Path) : this(directory, (readCatalog()+DesktopSetupPackages.catalog()+DesktopLanguageResourceFormats.cards()+mangaLinePageCard()+mangaPageCard()+koharuMangaPageCard()+koharuCleanupMangaPageCard()).filter { it.platforms == null || desktopPlatform() in it.platforms })
     private val builtInCatalog = catalog
     private val localCards = ConcurrentHashMap<String, DesktopModelCard>()
     private val moduleImportLock = Mutex()
@@ -275,6 +277,7 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
                 mutableInstallations.update { it + (id to DesktopModelStatus(false, null, e.message ?: e.toString())) }
             }
             check(card.localModule == null) { "Local modules cannot be downloaded; import a verified ZIP from local storage" }
+            check(LanguageResourceCatalog.find(id)?.downloadable!=false){"Import the pinned local language archive; no download is available"}
             fun transfer(done: Long) {
                 progress(done, card.bytes)
                 activity(ModelInstallProgress(ModelInstallPhase.DOWNLOADING, done, card.bytes))
@@ -354,6 +357,63 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
         } else verifyFiles(card, root, activity)
         selection(card, if (single) path.toAbsolutePath() else root)
     } } }
+    /** Same pinned archive installer for an already downloaded local file. */
+    suspend fun importLanguageArchive(id:String,path:Path,activity:(ModelInstallProgress)->Unit={}):EngineSelection =
+        installers.getValue(find(id).id).withLock { withContext(Dispatchers.IO) { verification.withPermit {
+            val card=find(id)
+            require(LanguageResourceCatalog.find(id)!=null && card.archive?.format=="gzip")
+            val artifact=card.artifacts.single()
+            require(Files.isRegularFile(path) && !Files.isSymbolicLink(path) && Files.size(path)==artifact.bytes)
+            val root=modelDirectory(card)
+            Files.createDirectories(root)
+            require(!Files.isSymbolicLink(root) && !Files.isSymbolicLink(root.parent))
+            val target=root.resolve(artifact.filename)
+            require(!Files.isSymbolicLink(target))
+            val context=currentCoroutineContext()
+            val stage=Files.createTempFile(root,".import-",".part")
+            try{
+                val hash=MessageDigest.getInstance("SHA-256")
+                var count=0L
+                Files.newInputStream(path).use{input->Files.newOutputStream(stage).use{output->
+                    val buffer=ByteArray(65536)
+                    while(true){
+                        context.ensureActive()
+                        val n=input.read(buffer);if(n<0)break
+                        count+=n;require(count<=artifact.bytes)
+                        hash.update(buffer,0,n);output.write(buffer,0,n)
+                        activity(ModelInstallProgress(ModelInstallPhase.VERIFYING,count,artifact.bytes,artifact.filename))
+                    }
+                }}
+                require(count==artifact.bytes && hash.digest().hex()==artifact.sha256){"Local archive does not match publisher pin"}
+                Files.move(stage,target,StandardCopyOption.REPLACE_EXISTING)
+                installLanguageDatabase(card,root,activity){context.ensureActive()}
+                verifyFiles(card,root,activity)
+                mutableInstallations.update{it+(id to DesktopModelStatus(true,runtimePath(card,root)))}
+                selection(card,runtimePath(card,root))
+            }finally{Files.deleteIfExists(stage)}
+        } } }
+
+    /** Remove only dedicated, app-managed language files. External imports are forgotten. */
+    suspend fun removeLanguageResource(id:String)=installers.getValue(find(id).id).withLock {
+        withContext(Dispatchers.IO){
+            val card=find(id)
+            require(DesktopLanguageResourceFormats.find(id)!=null || DesktopCapabilityInventory.capability(card)!=null){"Resource has no removal adapter"}
+            val installed=catalog.mapNotNull{entry->installedSelection(entry.id)?.let{entry.id to it}}.toMap()
+            val inventory=DesktopCapabilityInventory.build(catalog,installed,emptyList(),
+                syntaxRuntimeAvailable=true,understandingRuntimeAvailable=true)
+            val dependents=inventory.registry.models.filter{it.id==id}.flatMap{inventory.removalDependents(it)}.distinctBy{it.id}
+            check(dependents.isEmpty()){"Other installed resources depend on this file: "+dependents.joinToString{it.label}}
+            val root=modelDirectory(card).toAbsolutePath().normalize()
+            require(!Files.isSymbolicLink(root) && !Files.isSymbolicLink(root.parent))
+            require(id.matches(Regex("[a-zA-Z0-9_.-]{1,100}")) && id!="." && id!="..")
+            OwnedResourceFiles.remove(directory.resolve("models"),root)
+            mutableInstallations.update{it+(id to DesktopModelStatus(false,null))}
+            if(card.localModule!=null)localCards.remove(id)
+            downloads.forgetImport(id)
+            downloads.remove(id)
+        }
+    }
+
     suspend fun discardPartial(id: String) = installers.getValue(find(id).id).withLock {
         withContext(Dispatchers.IO) {
             val card = find(id)
@@ -537,36 +597,10 @@ class DesktopModelLibrary internal constructor(val directory: Path, catalog: Lis
         require(pin.path==pack.installedSha256+".sqlite" && pin.bytes==pack.installedBytes && pin.sha256==pack.installedSha256)
         val compressed=root.resolve(card.artifacts.single().filename)
         require(Files.isRegularFile(compressed) && !Files.isSymbolicLink(compressed))
-        val stage=Files.createTempFile(root,".language-",".sqlite")
-        try{
-            val hash=MessageDigest.getInstance("SHA-256")
-            var total=0L
-            activity(ModelInstallProgress(ModelInstallPhase.EXTRACTING,0,pin.bytes,pin.path))
-            GZIPInputStream(Files.newInputStream(compressed),65536).use{input->
-                Files.newOutputStream(stage).use{output->
-                    val buffer=ByteArray(65536)
-                    while(true){
-                        checkActive();val count=input.read(buffer);if(count<0)break
-                        total+=count;require(total<=pin.bytes){"Expanded language database exceeds pinned size"}
-                        hash.update(buffer,0,count);output.write(buffer,0,count)
-                        activity(ModelInstallProgress(ModelInstallPhase.EXTRACTING,total,pin.bytes,pin.path))
-                    }
-                }
-            }
-            require(total==pin.bytes && hash.digest().hex()==pin.sha256){"Expanded language database failed verification"}
-            LanguageDatabaseReader(DesktopLanguageDatabase(stage)).use{reader->
-                require(reader.language==pack.language && reader.morphology==pack.morphology &&
-                    reader.source.source==pack.source && reader.source.revision==pack.revision &&
-                    reader.source.license==pack.license && reader.source.glossLanguage==pack.glossLanguage)
-                reader.validate()
-            }
-            checkActive()
-            val target=root.resolve(pin.path)
-            require(!Files.isSymbolicLink(target)){"Unsafe language resource destination"}
-            try{Files.move(stage,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)}
-            catch(_:java.nio.file.AtomicMoveNotSupportedException){Files.move(stage,target,StandardCopyOption.REPLACE_EXISTING)}
-            Files.deleteIfExists(compressed)
-        }finally{Files.deleteIfExists(stage)}
+        val installed=PinnedLanguageDatabaseInstaller.install(Files.newInputStream(compressed),root,pack,::DesktopLanguageDatabase,
+            progress={done->activity(ModelInstallProgress(ModelInstallPhase.EXTRACTING,done,pin.bytes,pin.path))},checkActive=checkActive)
+        require(installed==root.resolve(pin.path))
+        Files.deleteIfExists(compressed)
     }
 
     suspend fun openLanguageResources(language:String,selections:List<EngineSelection>):LexiconReader?{

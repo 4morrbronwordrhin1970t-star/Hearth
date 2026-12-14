@@ -8,10 +8,19 @@ gradle.projectsEvaluated {
     def variant = root.findProperty('hearthArchitectureVariant')?.toString() ?: 'foss'
     if (!(variant in ['foss','play'])) throw new GradleException('hearthArchitectureVariant must be foss or play')
     def cap = variant.capitalize() + 'Qa'
+    def mapTask = root.tasks.register('checkWorkspaceMap', Exec) {
+        group = 'verification'
+        commandLine 'python3', root.file('scripts/architecture/sync-workspace.py').absolutePath
+    }
+    root.tasks.register('syncWorkspaceMap', Exec) {
+        group = 'documentation'
+        commandLine 'python3', root.file('scripts/architecture/sync-workspace.py').absolutePath, '--write'
+    }
     ['architectureReport','architectureCheck'].each { name ->
         root.tasks.register(name, Exec) {
             group = 'verification'
             description = 'Generate and verify the architecture from the current compiled source tree'
+            dependsOn mapTask
             dependsOn app.tasks.named("compile${cap}Kotlin")
             libraries.each { lib -> dependsOn lib.tasks.named('bundleLibCompileToJarRelease') }
             doFirst {

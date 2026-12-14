@@ -1,0 +1,69 @@
+[
+  {
+    "file": "es-de-2026-12-13.jsonl.gz",
+    "language": "es",
+    "edition": "de",
+    "url": "https://kaikki.org/dewiktionary/Spanisch/kaikki.org-dictionary-Spanisch.jsonl",
+    "revision": "2026-12-13",
+    "sha256": "8684bfee8e0a831447cb7ddd74782944f9e402aea4b3d58e08ef4e7a92c35313",
+    "formats": [
+      "dictionary"
+    ]
+  },
+  {
+    "file": "ca-de-2026-12-13.jsonl.gz",
+    "language": "ca",
+    "edition": "de",
+    "url": "https://kaikki.org/dewiktionary/Katalanisch/kaikki.org-dictionary-Katalanisch.jsonl",
+    "revision": "2026-12-13",
+    "sha256": "d23ceb5e3b84a7b4158257104d3d123e1ab059a95385815370e73802b1ccd957",
+    "formats": [
+      "dictionary"
+    ]
+  },
+  {
+    "file": "it-es-2026-12-11.jsonl.gz",
+    "language": "it",
+    "edition": "es",
+    "url": "https://kaikki.org/eswiktionary/Italiano/kaikki.org-dictionary-Italiano.jsonl",
+    "revision": "2026-12-11",
+    "sha256": "ddc0fac90b677b3d18ce9311059f08f8f286bb9ae8113af5aaa7ccf6f518e31c",
+    "formats": [
+      "dictionary"
+    ]
+  },
+  {
+    "file": "pt-es-2026-12-11.jsonl.gz",
+    "language": "pt",
+    "edition": "es",
+    "url": "https://kaikki.org/eswiktionary/Portugu%C3%A9s/kaikki.org-dictionary-Portugu%C3%A9s.jsonl",
+    "revision": "2026-12-11",
+    "sha256": "8625ed1e852b094bab8350a93c36569ed29111d6d60ec068a0955cdd3a41bd5f",
+    "formats": [
+      "dictionary"
+    ]
+  },
+  {
+    "file": "la-es-2026-12-11.jsonl.gz",
+    "language": "la",
+    "edition": "es",
+    "url": "https://kaikki.org/eswiktionary/Lat%C3%ADn/kaikki.org-dictionary-Lat%C3%ADn.jsonl",
+    "revision": "2026-12-11",
+    "sha256": "54eddc2fad7db40b9234c01c4a8536b35d15cba39c501ed288decf8f3710ae7a",
+    "formats": [
+      "dictionary",
+      "forms"
+    ]
+  },
+  {
+    "file": "la-de-2026-12-13.jsonl.gz",
+    "language": "la",
+    "edition": "de",
+    "url": "https://kaikki.org/dewiktionary/Latein/kaikki.org-dictionary-Latein.jsonl",
+    "revision": "2026-12-13",
+    "sha256": "c6ba382287b7d88ea1632115fa27ceef5257a9b52574411133adfbc7e0fc60e1",
+    "formats": [
+      "forms"
+    ]
+  }
+]

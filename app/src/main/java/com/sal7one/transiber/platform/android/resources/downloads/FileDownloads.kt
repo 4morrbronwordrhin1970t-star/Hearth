@@ -25,6 +25,8 @@ import androidx.documentfile.provider.DocumentFile
 import com.sal7one.common_jni.translation.TranslationCatalog
 import com.sal7one.common_jni.translation.TranslationModelSpec
 import com.sal7one.transiber.platform.android.runtime.ByokPolicy
+import com.sal7one.transiber.platform.android.resources.formats.AndroidLanguageResourceFormats
+import com.sal7one.transiber.platform.android.resources.formats.importPinnedGguf
 
 import com.sal7one.transiber.platform.android.registry.recognition.SpeechDownloads
 import com.sal7one.transiber.platform.android.registry.recognition.SpeechArtifactCatalog
@@ -49,6 +51,24 @@ internal fun reusableDownload(records: List<JSONObject>, url: String, modelId: S
  return newest(setOf("Waiting", "Downloading", "Verifying", "Installing", "Paused"))
   ?: newest(setOf("Complete", "Installed"))
   ?: newest(setOf("Failed", "Interrupted"))
+}
+
+/** The persisted generation follows a single worker from transfer through installation.
+ * A quick pause and resume can otherwise turn a late write into progress for the next job. */
+internal object DownloadAttempt {
+ fun claim(record:JSONObject):String? {
+  if(record.optString("phase")!="Waiting")return null
+  return java.util.UUID.randomUUID().toString().also{record.put("worker",it)}
+ }
+ fun invalidate(record:JSONObject){record.remove("worker")}
+ fun current(record:JSONObject,worker:String)=worker.isNotBlank() && record.optString("worker")==worker &&
+     record.optString("phase") in setOf("Waiting","Downloading","Verifying","Installing")
+ fun interrupt(record:JSONObject,worker:String,error:Throwable?){
+  if(!current(record,worker))return
+  invalidate(record)
+  if(error==null)record.put("phase","Paused").put("error","Transfer interrupted. Resume continues saved bytes.")
+  else record.put("phase","Failed").put("error",generateSequence(error){it.cause}.joinToString("\n"){it.message?:it.toString()})
+ }
 }
 
 /** Downloaded originals live in a public folder; verified runtime installs remain app-owned. */
@@ -86,10 +106,7 @@ class FileDownloads(private val context: Context) : DownloadAccess {
  override fun enqueue(spec: DownloadSpec, modelPackage: Boolean, installModelId: String, duplicate: Boolean): Long {
   com.sal7one.transiber.platform.android.resources.recognition.SpeechAbiPolicy.requireCatalogModel(installModelId)
   check(ByokPolicy.MODEL_DOWNLOADS) { "Downloads are unavailable in the offline build" }
-  com.sal7one.transiber.platform.android.resources.SyntaxResourceCatalog.find(installModelId)?.let{
-   com.sal7one.transiber.platform.android.resources.SyntaxModelStore(context).requireAccepted(it)
-   check(ByokPolicy.FEATURE_BYOK){"Import this pinned syntax model from a local file in the offline edition"}
-  }
+  AndroidLanguageResourceFormats.find(installModelId)?.requireDownload?.invoke(context)
   if (installModelId == DownloadAssets.MAGPIE_TOKENIZER) com.sal7one.transiber.platform.android.runtime.MagpiePolicy.requireAllowed(context, "Magpie tokenizer download")
   VoiceCatalog.find(installModelId)?.let { com.sal7one.transiber.platform.android.registry.speech.LocalVoiceFamilies.requireAllowed(context,it.family,"speech model download") }
   if (com.sal7one.transiber.platform.android.resources.translation.Ct2Package.part(installModelId) != null) com.sal7one.transiber.platform.android.resources.translation.Ct2Package.requireRuntime(context)
@@ -111,12 +128,15 @@ class FileDownloads(private val context: Context) : DownloadAccess {
      phase in setOf("Complete", "Installed") -> {
       // The foreground worker rehashes the saved original and checks the installed
       // model before restoring this state. Never trust a saved phase by itself.
+      DownloadAttempt.invalidate(existing)
       existing.put("phase", "Waiting").put("previousPhase", phase)
       check(prefs.edit().putString("download_${existing.getLong("id")}", existing.toString()).commit())
       existing.getLong("id") to true
      }
+     phase=="Waiting" && existing.has("worker") && DownloadRunner.running -> existing.getLong("id") to false
      phase in setOf("Downloading", "Verifying", "Installing") && DownloadRunner.running -> existing.getLong("id") to false
      else -> {
+      DownloadAttempt.invalidate(existing)
       existing.put("phase", "Waiting")
       existing.remove("error")
       check(prefs.edit().putString("download_${existing.getLong("id")}", existing.toString()).commit()) { "Cannot resume download" }
@@ -141,11 +161,24 @@ class FileDownloads(private val context: Context) : DownloadAccess {
  internal fun update(id: Long, change: (JSONObject) -> Unit) = synchronized(lock) {
   val json = record(id) ?: return@synchronized
   change(json)
+  if(json.optString("phase") in setOf("Paused","Failed"))DownloadAttempt.invalidate(json)
   check(prefs.edit().putString("download_$id", json.toString()).commit()) { "Cannot save download progress" }
  }
- internal fun progress(id: Long, change: (JSONObject) -> Unit) = synchronized(lock) {
+ internal fun claimAttempt(id:Long):String?=synchronized(lock){
+  val json=record(id)?:return@synchronized null
+  val worker=DownloadAttempt.claim(json)?:return@synchronized null
+  check(prefs.edit().putString("download_$id",json.toString()).commit()){"Cannot save download attempt"}
+  worker
+ }
+ internal fun finishInterrupted(id:Long,worker:String,error:Throwable?=null)=synchronized(lock){
+  val json=record(id)?:return@synchronized
+  if(!DownloadAttempt.current(json,worker))return@synchronized
+  DownloadAttempt.interrupt(json,worker,error)
+  check(prefs.edit().putString("download_$id",json.toString()).commit()){"Cannot save download interruption"}
+ }
+ internal fun progress(id: Long, worker:String, change: (JSONObject) -> Unit) = synchronized(lock) {
   val json = record(id) ?: throw CancellationException("Download removed")
-  if (json.optString("phase") == "Paused") throw CancellationException("Download paused")
+  if (!DownloadAttempt.current(json,worker)) throw CancellationException("Download paused or superseded")
   change(json)
   check(prefs.edit().putString("download_$id", json.toString()).commit()) { "Cannot save download progress" }
  }
@@ -168,7 +201,7 @@ class FileDownloads(private val context: Context) : DownloadAccess {
    val active = newIds().mapNotNull(String::toLongOrNull).mapNotNull { id -> record(id)?.let { id to it } }
     .filter { (_, saved) -> saved.optString("phase") in setOf("Waiting", "Downloading", "Verifying", "Installing") }
    val editor = prefs.edit()
-   active.forEach { (id, saved) -> editor.putString("download_$id", saved.put("phase", "Paused").toString()) }
+   active.forEach { (id, saved) -> DownloadAttempt.invalidate(saved); editor.putString("download_$id", saved.put("phase", "Paused").toString()) }
    check(editor.commit()) { "Cannot pause download queue" }
    active.map { it.first }
   }
@@ -190,7 +223,7 @@ class FileDownloads(private val context: Context) : DownloadAccess {
     if (com.sal7one.transiber.platform.android.resources.translation.Ct2Package.part(modelId) != null) com.sal7one.transiber.platform.android.resources.translation.Ct2Package.requireRuntime(context)
    }
    val editor = prefs.edit()
-   candidates.forEach { (id, saved) -> saved.put("phase", "Waiting").remove("error"); editor.putString("download_$id", saved.toString()) }
+   candidates.forEach { (id, saved) -> if(saved.optString("phase")!="Waiting")DownloadAttempt.invalidate(saved); saved.put("phase", "Waiting").remove("error"); editor.putString("download_$id", saved.toString()) }
    check(editor.commit()) { "Cannot resume download queue" }
    candidates.map { it.first }
   }
@@ -219,7 +252,7 @@ class FileDownloads(private val context: Context) : DownloadAccess {
    com.sal7one.transiber.platform.android.resources.translation.Ct2Package.requireRuntime(context)
   record(id)?.let { if (it.optBoolean("modelsFolder") || it.optString("model").isNotBlank())
    com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.requireAllowed(context, "model downloads") }
-  update(id) { it.put("phase", "Waiting").remove("error") }
+  update(id) { DownloadAttempt.invalidate(it); it.put("phase", "Waiting").remove("error") }
   try { DownloadRunner.start(context) } catch (e: Exception) { fail(id, e); throw e }
  }
  /** Inspect the actual public file on IO before offering reuse, repair or another copy. */
@@ -270,21 +303,8 @@ class FileDownloads(private val context: Context) : DownloadAccess {
     }
     SpeechDownloads.find(modelId) != null ->
      com.sal7one.common_jni.speech.SpeechModelPackage.verify(File(context.filesDir, "speech-models/$installedId"))
-    com.sal7one.transiber.platform.android.resources.SyntaxResourceCatalog.find(modelId)!=null -> {
-     val pack=checkNotNull(com.sal7one.transiber.platform.android.resources.SyntaxResourceCatalog.find(modelId))
-     require(installedId==pack.id)
-     com.sal7one.common_jni.model.ModelIntegrity.inspect(com.sal7one.transiber.platform.android.resources.SyntaxModelStore(context).file(pack),pack.sha256)
-    }
-    com.sal7one.common_jni.translation.UnderstandingModelCatalog.find(modelId)!=null -> {
-     val spec=checkNotNull(com.sal7one.common_jni.translation.UnderstandingModelCatalog.find(modelId))
-     require(installedId==spec.id)
-     com.sal7one.common_jni.model.ModelIntegrity.inspect(LocalTranslationModels(File(context.filesDir,"translation-models")).file(spec),spec.sha256)
-    }
-    com.sal7one.transiber.platform.android.resources.LanguageResourceCatalog.find(modelId)!=null -> {
-     val pack=checkNotNull(com.sal7one.transiber.platform.android.resources.LanguageResourceCatalog.find(modelId))
-     require(installedId==pack.id)
-     com.sal7one.common_jni.model.ModelIntegrity.inspect(File(context.filesDir,"language-lexicons/"+pack.installedSha256+".sqlite"),pack.installedSha256)
-    }
+    AndroidLanguageResourceFormats.find(modelId)!=null ->
+     checkNotNull(AndroidLanguageResourceFormats.find(modelId)).inspectInstalled(context,installedId)
     TranslationCatalog.models.any { it.id == modelId } -> {
      val spec = TranslationCatalog.models.first { it.id == modelId }
      com.sal7one.common_jni.model.ModelIntegrity.inspect(LocalTranslationModels(File(context.filesDir, "translation-models")).file(spec), spec.sha256)
@@ -339,6 +359,31 @@ class FileDownloads(private val context: Context) : DownloadAccess {
   }
   return local.sortedBy { it.id } + legacy.sortedByDescending { it.id }
  }
+ /** Installation removal preserves any previously downloaded original and invalidates
+  * only the installed receipt. Re-enqueue therefore verifies and installs again. */
+ internal fun markUninstalled(assets:Set<String>)=synchronized(lock){
+  if(assets.isEmpty())return@synchronized
+  val editor=prefs.edit()
+  for(id in newIds().mapNotNull(String::toLongOrNull)){
+   val saved=record(id)?:continue
+   if(saved.optString("model") !in assets)continue
+   if(saved.optString("phase") in setOf("Waiting","Downloading","Verifying","Installing"))continue
+   saved.remove("installed");saved.remove("previousPhase")
+   if(saved.optString("phase")=="Installed")saved.put("phase",if(saved.optBoolean("downloadComplete"))"Complete" else "Failed")
+   editor.putString("download_$id",saved.toString())
+  }
+  check(editor.commit()){"Cannot update removed resource records"}
+ }
+ /** Forget completed app queue rows without deleting archives or installed files. */
+ fun clearCompleted(ids:Set<Long>)=synchronized(lock){
+  check(ByokPolicy.MODEL_DOWNLOADS)
+  require(ids.isNotEmpty() && ids.all{it<0})
+  val records=ids.map{checkNotNull(record(it)){"Download no longer exists"}}
+  check(records.all{it.optString("phase") in setOf("Installed","Complete")}){"Download state changed"}
+  val edit=prefs.edit()
+  ids.forEach{edit.remove("download_$it")}
+  check(edit.putStringSet("public_ids",newIds()-ids.map{it.toString()}.toSet()).commit()){"Cannot clear download records"}
+ }
  fun remove(id: Long) {
   check(ByokPolicy.MODEL_DOWNLOADS)
   if (id > 0) { synchronized(lock) { manager.remove(id); check(prefs.edit().putStringSet("ids", prefs.getStringSet("ids", emptySet()).orEmpty() - id.toString()).commit()) }; return }
@@ -348,31 +393,13 @@ class FileDownloads(private val context: Context) : DownloadAccess {
   File(context.filesDir, "download-staging/$id.part").delete()
   File(context.filesDir, "download-staging/$id.part.aria2").delete()
  }
- suspend fun installTranslation(id: Long, spec: TranslationModelSpec) = withContext(Dispatchers.IO) {
-  check(ByokPolicy.MODEL_DOWNLOADS) { "Downloads are unavailable in the offline build" }
-  com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.requireAllowed(context, "model installation")
-  val job = currentCoroutineContext()
-  context.contentResolver.openInputStream(uri(id))?.use {
-   LocalTranslationModels(File(context.filesDir, "translation-models")).import(it, spec) { job.ensureActive() }
-  } ?: error("Cannot open downloaded translation model")
- }
+ suspend fun installTranslation(id: Long, spec: TranslationModelSpec) =
+  importPinnedGguf(context,uri(id),spec)
  internal suspend fun installModel(id: Long, modelId: String): String = withContext(Dispatchers.IO) {
-  com.sal7one.transiber.platform.android.resources.SyntaxResourceCatalog.find(modelId)?.let{pack->
-   val result=com.sal7one.transiber.platform.android.resources.SyntaxModelStore(context).install(pack,uri(id))
+  AndroidLanguageResourceFormats.find(modelId)?.let{binding->
+   val installed=binding.install(context,uri(id))
    com.sal7one.transiber.platform.android.resources.ResourceManager.get(context).invalidate()
-   return@withContext result
-  }
-  com.sal7one.transiber.platform.android.resources.LanguageResourceCatalog.find(modelId)?.let{pack->
-   val job=currentCoroutineContext()
-   val installed=com.sal7one.transiber.platform.android.resources.LexiconStore(context).install(uri(id),pack){job.ensureActive()}
-   com.sal7one.transiber.platform.android.resources.ResourceManager.get(context).invalidate()
-   return@withContext installed.id
-  }
-  com.sal7one.common_jni.translation.UnderstandingModelCatalog.find(modelId)?.let{spec->
-   check(com.sal7one.common_jni.translation.LocalTranslationSession.qwenUnderstandingAvailable()){"Qwen understanding runtime unavailable"}
-   installTranslation(id,spec)
-   com.sal7one.transiber.platform.android.resources.ResourceManager.get(context).invalidate()
-   return@withContext spec.id
+   return@withContext installed
   }
   com.sal7one.transiber.platform.android.resources.recognition.SpeechAbiPolicy.requireCatalogModel(modelId)
   com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.requireAllowed(context, "model installation")
@@ -485,7 +512,7 @@ class FileDownloads(private val context: Context) : DownloadAccess {
  suspend fun selectInstalled(item: FileDownload) {
   com.sal7one.transiber.platform.android.runtime.LocalModelPolicy.requireAllowed(context, "model selection")
   val modelId = record(item.id)?.optString("model").orEmpty()
-  if(com.sal7one.transiber.platform.android.resources.SyntaxResourceCatalog.find(modelId)!=null || com.sal7one.common_jni.translation.UnderstandingModelCatalog.find(modelId)!=null || com.sal7one.transiber.platform.android.resources.LanguageResourceCatalog.find(modelId)!=null){
+  if(AndroidLanguageResourceFormats.find(modelId)!=null){
    require(item.installed){"Language resource not installed"}
    com.sal7one.transiber.platform.android.resources.ResourceManager.get(context).invalidate()
    return

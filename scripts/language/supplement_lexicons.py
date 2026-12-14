@@ -4,16 +4,16 @@ import concurrent.futures, gzip, hashlib, json, pathlib, re, sqlite3, time, urll
 from fetch_zh_lexicons import fetch_gzip
 from build_lexicon import build, dump
 ROOT=pathlib.Path(__file__).resolve().parents[3]/"language-data"
-NAMES={"it":"意大利語","ro":"羅馬尼亞語","en":"英語","fr":"法語"}
+NAMES={"it":"意大利語","ro":"羅馬尼亞語","en":"英語","fr":"法語","es":"西班牙語","ca":"加泰羅尼亞語","de":"德語","pt":"葡萄牙語","la":"拉丁語"}
 def fetch_retry(url,path,encoded=True,validate_gzip=True):
-    for i in range(25):
+    for i in range(5):
         try:
-            result=fetch_gzip(url,path,25,encoded=encoded,validate_gzip=validate_gzip)
+            result=fetch_gzip(url,path,90,encoded=encoded,validate_gzip=validate_gzip)
             if result:return result
             print(path.name,"partial",flush=True)
-        except Exception as e:
+        except OSError as e:
             print(path.name,str(e),flush=True)
-            if "representation changed" in str(e):raise
+            time.sleep(2)
     raise TimeoutError(path)
 def manifest(path,src,metadata):
     with sqlite3.connect(path) as db:
@@ -27,8 +27,13 @@ def manifest(path,src,metadata):
     print(path.name,"VERIFIED",entries,forms,flush=True)
 def wiktionary(code):
     q=urllib.parse.quote(NAMES[code]);base=f"https://kaikki.org/zhwiktionary/{q}"
-    with urllib.request.urlopen(base+"/index.html",timeout=12) as res:
-        match=re.search(r"data extracted on ([0-9-]+)",res.read().decode())
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(base+"/index.html",timeout=12) as res:
+                match=re.search(r"data extracted on ([0-9-]+)",res.read().decode())
+            break
+        except (OSError, TimeoutError):
+            if attempt==2: raise
     assert match
     rev=match[1];url=base+f"/kaikki.org-dictionary-{q}.jsonl"
     src=fetch_retry(url,ROOT/f"{code}-zh-traditional-{rev}.jsonl.gz")

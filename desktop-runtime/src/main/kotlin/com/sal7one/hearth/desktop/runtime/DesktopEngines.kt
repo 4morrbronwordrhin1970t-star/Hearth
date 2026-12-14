@@ -414,22 +414,26 @@ class DesktopEngines(
         require(selection.engineId==UnderstandingResource.adapter && selection.modelId==UnderstandingResource.id &&
             selection.options["sha256"]==UnderstandingResource.sha256){"Select the pinned Qwen understanding model"}
         require(lookup.original.language in UnderstandingResource.languages && target in UnderstandingResource.languages)
-        val prompt=UnderstandingPrompt.create(lookup,target).toByteArray(Charsets.UTF_8)
-        require(prompt.size<=6000)
         val key=withContext(Dispatchers.IO){
             val path=Path.of(selection.modelPath).toAbsolutePath().normalize()
             require(Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS) && Files.size(path)==UnderstandingResource.bytes)
             TranslationKey.Gguf(path,4,DesktopCompute("cpu",0,0),threads(selection),selection,Files.size(path),Files.getLastModifiedTime(path))
         }
-        return translationOwner.use(key,discardOnFailure=true){engine->
+        return try{translationOwner.use(key,discardOnFailure=true){engine->
             val native=engine as TranslationEngine.Gguf
             val owner=currentCoroutineContext()
             val raw=joinedBlocking({native.cancel()}){
                 owner.ensureActive()
-                LocalTranslationNative.translate(native.handle,prompt).toString(Charsets.UTF_8)
+                val source=lookup.original.text.toByteArray()
+                val prompt=if(LocalTranslationNative.supportsDocumentBudget())UnderstandingPrompt.fit(lookup,target){candidate->
+                    owner.ensureActive()
+                    DocumentPromptBudget.fromNative(LocalTranslationNative.measurePrompt(native.handle,candidate.toByteArray(),source))
+                }else UnderstandingPrompt.create(lookup,target)
+                owner.ensureActive()
+                LocalTranslationNative.translate(native.handle,prompt.toByteArray()).toString(Charsets.UTF_8)
             }
             UnderstandingOutput.parse(raw,UnderstandingResource.label)
-        }
+        }}finally{translationOwner.discardIf(key)}
     }
 
     override suspend fun translate(text:String,selection:EngineSelection,sourceLanguage:String,targetLanguage:String):String =
@@ -493,7 +497,23 @@ class DesktopEngines(
                         }
                     }
                 }
-            if(document!=null)DocumentTranslation.translate(input,targetLanguage,style=document.style,terminology=document.terminology){part,context->
+            if(document!=null && hy && engine is TranslationEngine.Gguf && LocalTranslationNative.supportsDocumentBudget()){
+                DocumentTranslation.translateMeasured(input,targetLanguage,style=document.style,terminology=document.terminology,
+                    measure={part,context->
+                        val instruction=DesktopTranslationPrompts.contextual(part,sourceLanguage,targetLanguage,"hy-mt2",context)
+                        val bytes=instruction.toByteArray()
+                        if(bytes.size>12000)throw DocumentTokenBudgetExceeded("Document prompt exceeds native UTF-8 transport limit")
+                        val owner=currentCoroutineContext()
+                        joinedBlocking({engine.cancel()}){
+                            owner.ensureActive()
+                            try{
+                                DocumentPromptBudget.fromNative(LocalTranslationNative.measurePrompt(engine.handle,bytes,part.toByteArray()))
+                            }catch(e:LinkageError){
+                                throw IllegalStateException("Desktop translation runtime requires document token measurement support",e)
+                            }
+                        }
+                    }){part,context->infer(part,sourceLanguage,targetLanguage,context)}.text
+            }else if(document!=null)DocumentTranslation.translate(input,targetLanguage,style=document.style,terminology=document.terminology){part,context->
                 infer(part,sourceLanguage,targetLanguage,context)
             }.text
             else TaskService.translate(input,targetLanguage,selection.modelId,maximumCharacters=500,separator="\n"){part,from,to->infer(part,from,to)}.text

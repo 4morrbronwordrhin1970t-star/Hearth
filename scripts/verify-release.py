@@ -319,7 +319,7 @@ for flavor, architecture in [(f, a) for f in ('play','foss') for a in (*ABIS, 'u
                 prefix = 'Java_com_sal7one_common_1jni_translation_' + ({'libtransiber_translation_vulkan.so': 'LocalTranslationVulkanNative_', 'libtransiber_translation_opencl.so': 'LocalTranslationOpenClNative_'}.get(file.name, 'LocalTranslationNative_'))
                 symbols = subprocess.check_output([readelf, '--dyn-syms', '-W', file], text=True)
                 exports = [line.split()[-1] for line in symbols.splitlines() if re.search(r'\b(?:GLOBAL|WEAK)\s+DEFAULT\s+\d+\s+', line)]
-                methods = {'promptProtocolVersion', 'create', 'translate', 'cancel', 'destroy'}
+                methods = {'promptProtocolVersion', 'create', 'documentBudgetProtocolVersion', 'measurePrompt', 'translate', 'cancel', 'destroy'}
                 if file.name == 'libtransiber_translation.so': methods.add('understandingProtocolVersion')
                 if file.name in gpu_artifacts: methods.add('executionInfo')
                 if file.name == opencl_binary['name']: methods.add('configureCache')

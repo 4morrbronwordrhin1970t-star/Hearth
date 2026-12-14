@@ -14,6 +14,9 @@ internal object LocalTranslationNative {
     external fun gpuAvailable(backend: Int, deviceIndex: Int): Boolean
     external fun gpuDevices(backend: Int): ByteArray
     external fun executionInfo(handle: Long): ByteArray
+    external fun documentBudgetProtocolVersion():Int
+    fun supportsDocumentBudget():Boolean=try{documentBudgetProtocolVersion()==1}catch(_:UnsatisfiedLinkError){false}
+    external fun measurePrompt(handle:Long,prompt:ByteArray,source:ByteArray):IntArray
     external fun translate(handle: Long, prompt: ByteArray): ByteArray
     external fun cancel(handle: Long)
     external fun destroy(handle: Long)

@@ -3,13 +3,16 @@ package com.sal7one.hearth.core.registry
 /** Generated from pinned upstream UD 2.5 model manifests. No model weights are bundled. */
 object SyntaxResourceCatalog {
     data class Pack(val language:String,val treebank:String,val filename:String,val url:String,
-        val revision:String,val bytes:Long,val sha256:String,val license:String,val licenseUrl:String){
+        val revision:String,val bytes:Long,val sha256:String,val license:String,val licenseUrl:String,val replaces:Set<String> = emptySet()){
         val id get()="udpipe-"+sha256
         fun descriptor(runtimeAvailable:Boolean)=ModelDescriptor(id,"UDPipe · "+treebank,ModelCapability.TEXT_ANALYSIS,
             setOf(language),"udpipe-1.4",setOf(id),
             provenance=ModelProvenance(url,license,revision,listOf(ResourcePin(id,url,bytes,sha256,revision)),
                 installation=ModelInstallContract("udpipe-1.4",files=listOf(ModelFileRequirement(sha256+".udpipe",bytes,sha256)))),
             runtimeAvailable=runtimeAvailable)
+        fun descriptors(runtimeAvailable:Boolean)=descriptor(runtimeAvailable).let{
+            listOf(it,it.copy(capability=ModelCapability.SYNTAX))
+        }
     }
     val packs=listOf(
         Pack("ca","catalan-ancora","catalan-ancora-ud-2.5-191206.udpipe","https://raw.githubusercontent.com/jwijffels/udpipe.models.ud.2.5/17d6bbfb7f138f9ba2cf04692f15d892becf0246/inst/udpipe-ud-2.5-191206/catalan-ancora-ud-2.5-191206.udpipe","17d6bbfb7f138f9ba2cf04692f15d892becf0246",18142787L,"a706a200017c3968e2c23ee229d7680d22140d948358e5a667cdece4a997d8ad","CC BY-NC-SA 4.0 (additional treebank conditions may apply)","https://ufal.mff.cuni.cz/udpipe/1/models"),
@@ -23,5 +26,8 @@ object SyntaxResourceCatalog {
         Pack("ro","romanian-rrt","romanian-rrt-ud-2.5-191206.udpipe","https://raw.githubusercontent.com/jwijffels/udpipe.models.ud.2.5/17d6bbfb7f138f9ba2cf04692f15d892becf0246/inst/udpipe-ud-2.5-191206/romanian-rrt-ud-2.5-191206.udpipe","17d6bbfb7f138f9ba2cf04692f15d892becf0246",15083269L,"396a0ab7fb21d0148c18049ee72e855e02248ca95897aa51ec8a7f60cd769340","CC BY-NC-SA 4.0 (additional treebank conditions may apply)","https://ufal.mff.cuni.cz/udpipe/1/models"),
         Pack("es","spanish-ancora","spanish-ancora-ud-2.5-191206.udpipe","https://raw.githubusercontent.com/jwijffels/udpipe.models.ud.2.5/17d6bbfb7f138f9ba2cf04692f15d892becf0246/inst/udpipe-ud-2.5-191206/spanish-ancora-ud-2.5-191206.udpipe","17d6bbfb7f138f9ba2cf04692f15d892becf0246",20400504L,"eb7c37977de18072d1f63740c06c588620d48b51dc0c0d0a3604a21db12600fc","CC BY-NC-SA 4.0 (additional treebank conditions may apply)","https://ufal.mff.cuni.cz/udpipe/1/models")
     )
+    val supersedes:Map<ResourceIdentity,Set<ResourceIdentity>> get()=packs.filter{it.replaces.isNotEmpty()}
+        .flatMap{pack->listOf(ModelCapability.TEXT_ANALYSIS,ModelCapability.SYNTAX).map{cap->
+            ResourceIdentity(cap,pack.id) to pack.replaces.map{ResourceIdentity(cap,it)}.toSet()}}.toMap()
     fun find(id:String)=packs.firstOrNull{it.id==id}
 }

@@ -2,7 +2,7 @@ package com.sal7one.hearth.core.registry
 
 import com.sal7one.hearth.core.OfflineTranslationRoutes
 
-enum class ModelCapability { TRANSLATION, SPEECH_RECOGNITION, TEXT_RECOGNITION, SPEECH_OUTPUT, DICTIONARY, TEXT_ANALYSIS, LANGUAGE_UNDERSTANDING }
+enum class ModelCapability { TRANSLATION, SPEECH_RECOGNITION, TEXT_RECOGNITION, SPEECH_OUTPUT, DICTIONARY, TEXT_ANALYSIS, LANGUAGE_UNDERSTANDING, SPELLING, MORPHOLOGY, SYNTAX }
 
 /** A transport pin is separate from model identity and the installation directory.
  * Range packages pin the transferred concatenation rather than pretending it is the entire source file.

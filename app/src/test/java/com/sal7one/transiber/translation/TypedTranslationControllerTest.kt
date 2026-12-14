@@ -110,4 +110,32 @@ class TypedTranslationControllerTest {
         }
     }
 
+    @Test fun cancelFullTranslationKeepsInputAndSelectionAndRejectsLateOutput()=runTest {
+        val dispatcher=StandardTestDispatcher(testScheduler)
+        val engine=Engine();var held=0
+        val c=TypedTranslationController({engine},{held++;AutoCloseable{held--}},dispatcher,dispatcher)
+        val original=com.sal7one.hearth.core.tasks.LanguageContent("cancel-fixture","first second","en",com.sal7one.hearth.core.tasks.ContentOrigin.TYPED)
+        val range=com.sal7one.hearth.core.workspace.WorkspacePassage(6,12)
+        val route=ConversationTranslatorSnapshot("test")
+        try {
+            c.bindWorkspace(original,"ar")
+            c.selectPassage(range)
+            c.update(original,"ar",route,true)
+            runCurrent()
+            assertEquals(listOf(original.text),engine.inputs)
+            c.cancelTranslation()
+            assertEquals(com.sal7one.hearth.core.workspace.WorkspacePhase.CANCELLED,c.workspaceState.value[com.sal7one.hearth.core.workspace.WorkspaceTaskKind.TRANSLATION]?.phase)
+            assertEquals(original,c.workspaceState.value.subject?.original)
+            assertEquals(range,c.workspaceState.value.passage)
+            assertFalse(c.state.value.busy)
+            assertEquals(1,engine.cancelled)
+            engine.pending.single().complete("late result")
+            runCurrent()
+            assertNull(c.workspaceState.value.translation)
+            assertEquals("",c.state.value.output)
+            assertEquals(0,held)
+            assertEquals(1,engine.closed)
+        } finally {c.close();runCurrent()}
+    }
+
 }

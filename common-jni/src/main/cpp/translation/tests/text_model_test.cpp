@@ -13,6 +13,7 @@ struct llama_memory_i { std::vector<llama_token> tokens; };
 struct llama_context {
     llama_memory_i memory;
     ggml_threadpool* pool = nullptr;
+    uint32_t contextLimit = 0;
 };
 
 namespace {
@@ -109,8 +110,11 @@ llama_context* llama_init_from_model(llama_model*, llama_context_params paramete
     check(parameters.n_threads == parameters.n_threads_batch && parameters.n_threads == 2,
           "generation and prefill preserve configured CPU budget");
     ++contextsAlive;
-    return new llama_context;
+    auto* result = new llama_context;
+    result->contextLimit = parameters.n_ctx;
+    return result;
 }
+uint32_t llama_n_ctx_seq(const llama_context* context) { return context->contextLimit; }
 void llama_free(llama_context* context) {
     check(context->pool == nullptr, "context detached before destruction");
     --contextsAlive;
@@ -267,6 +271,15 @@ int main() {
     }
     check(poolsCreated == 1 && poolsFreed == 1 && attaches == 1 && detaches == 1,
           "worker pool lifetime spans all requests and is released once");
+    reset();
+    {
+        transiber::TextModel model("fake.gguf");
+        const auto budget = model.measurePrompt("translate this", "this");
+        check(budget == std::array<int, 4>{16, 4, 2048, 384}, "measure uses chat envelope, source tokens and real context/output limits");
+        check(decodedTokens == 0 && clears == 0, "preflight cannot decode or mutate KV cache");
+        model.translate("translate this");
+        check(sampleInputs.back().size() == static_cast<size_t>(budget[0]), "measured prompt matches actual prefill");
+    }
     reset(); swa = 1024; architecture = "gemma3";
     {
         transiber::TextModel model("fake-gemma.gguf");

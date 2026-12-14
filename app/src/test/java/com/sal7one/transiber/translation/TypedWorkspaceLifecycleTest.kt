@@ -134,4 +134,59 @@ class TypedWorkspaceLifecycleTest {
         }
     }
 
+
+    @Test fun pendingSelectedWordSurvivesDownloadsNavigationAndResumesOnlyOnReturn()=runBlocking{
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use{dispatcher->
+            val model=ModelDescriptor("fixture-explain","Fixture",ModelCapability.LANGUAGE_UNDERSTANDING,
+                setOf("en","zh"),"llama-instruct-qwen3",setOf("fixture-file"))
+            fun inventory(ready:Boolean)=ResourceInventory(CapabilityRegistry(listOf(model)),
+                if(ready)setOf(model.capability to model.id)else emptySet(),emptyMap())
+            val updates=MutableStateFlow(inventory(false))
+            val calls=AtomicInteger()
+            val controller=TypedTranslationController({error("Unexpected translation model")},{error("Unexpected lease")},
+                dispatcher,dispatcher,inventoryUpdates=updates,prepareEnrichment={subject->
+                    val plan=WorkspaceResourcePlan(updates.value,subject)
+                    WorkspacePorts(resources=plan,explain={evidence->
+                        assertEquals("second",evidence.original.text)
+                        calls.incrementAndGet()
+                        LanguageExplanation("Explanation",source="fixture")
+                    })
+                })
+            try{
+                val original=LanguageContent("draft","first second","en",ContentOrigin.TYPED)
+                val range=WorkspacePassage(6,12)
+                val kind=WorkspaceTaskKind.LANGUAGE_UNDERSTANDING
+                withContext(dispatcher){
+                    controller.bindWorkspace(original,"zh","第一 第二")
+                    controller.selectPassage(range)
+                    controller.requestOperation(original,"zh",kind)
+                }
+                withTimeout(3000){controller.workspaceState.first{it[kind]?.phase==WorkspacePhase.NEEDS_RESOURCES}}
+                val key=controller.workspaceState.value.key(kind)
+                withContext(dispatcher){
+                    controller.suspendPresentation()
+                    updates.value=inventory(true)
+                }
+                // Yield to the actual single-threaded controller's inventory collector.
+                withContext(dispatcher){yield()}
+                assertEquals(0,calls.get())
+                assertEquals(WorkspacePhase.NEEDS_RESOURCES,controller.workspaceState.value.operation(key)?.phase)
+                assertEquals("第一 第二",controller.workspaceState.value.translation?.text)
+                withContext(dispatcher){
+                    controller.bindWorkspace(original,"zh","第一 第二")
+                    controller.setEnrichmentActive(true)
+                }
+                withTimeout(3000){controller.workspaceState.first{it.operation(key)?.phase==WorkspacePhase.COMPLETE}}
+                assertEquals(1,calls.get())
+                assertEquals(range,controller.workspaceState.value.passage)
+                assertEquals("第一 第二",controller.workspaceState.value.translation?.text)
+                withContext(dispatcher){
+                    controller.suspendPresentation()
+                    controller.bindWorkspace(original.copy(text="new"),"zh")
+                    controller.setEnrichmentActive(true)
+                }
+                assertNull(controller.workspaceState.value.operation(key))
+            }finally{withContext(dispatcher){controller.close()}}
+        }
+    }
 }
